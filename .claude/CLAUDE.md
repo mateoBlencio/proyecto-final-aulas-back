@@ -41,8 +41,9 @@
 - Afirmaciones concretas: nombrá archivos, clases, métodos y números reales.
 - Variá el largo de las oraciones; evitá listas de tres ítems por reflejo.
 
-Catálogo y rúbrica para textos largos: skill `stop-slop`
-(`.claude/skills/stop-slop/`).
+Para textos largos (planes, descripciones de PR, hallazgos) cargá la skill
+`antislop:antislop-copywriting`: pesa unos 20K tokens, no la uses en un commit de una línea.
+
 
 ### Verificación real
 

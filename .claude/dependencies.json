@@ -19,64 +19,10 @@
       "install": "git checkout origin/develop -- .claude/skills/no-comments"
     },
     {
-      "name": "ponytail",
-      "usedBy": "implementer",
-      "source": "github.com/DietrichGebert/ponytail (MIT, ver LICENSE)",
-      "install": "git checkout origin/develop -- .claude/skills/ponytail"
-    },
-    {
-      "name": "ponytail-audit",
-      "usedBy": "diff-reviewer",
-      "source": "github.com/DietrichGebert/ponytail (MIT, ver LICENSE)",
-      "install": "git checkout origin/develop -- .claude/skills/ponytail-audit"
-    },
-    {
-      "name": "ponytail-debt",
-      "usedBy": "diff-reviewer",
-      "source": "github.com/DietrichGebert/ponytail (MIT, ver LICENSE)",
-      "install": "git checkout origin/develop -- .claude/skills/ponytail-debt"
-    },
-    {
-      "name": "ponytail-review",
-      "usedBy": "diff-reviewer",
-      "source": "github.com/DietrichGebert/ponytail (MIT, ver LICENSE)",
-      "install": "git checkout origin/develop -- .claude/skills/ponytail-review"
-    },
-    {
-      "name": "security-audit",
-      "usedBy": "security-reviewer",
-      "source": "github.com/cloudflare/security-audit-skill (MIT, ver LICENSE)",
-      "install": "git checkout origin/develop -- .claude/skills/security-audit"
-    },
-    {
-      "name": "software-design",
-      "usedBy": "implementer, planner",
-      "install": "git checkout origin/develop -- .claude/skills/software-design",
-      "source": "propia (armada con Claude para este repo)"
-    },
-    {
       "name": "spring-boot-modulith",
       "usedBy": "implementer, planner",
       "source": "github.com/joaquimscosta/arkhe-claude-plugins (MIT, ver LICENSE)",
       "install": "git checkout origin/develop -- .claude/skills/spring-boot-modulith"
-    },
-    {
-      "name": "stop-slop",
-      "usedBy": "CLAUDE.md, todos los agentes",
-      "install": "git checkout origin/develop -- .claude/skills/stop-slop",
-      "source": "propia (armada con Claude para este repo)"
-    },
-    {
-      "name": "testing-pyramid",
-      "usedBy": "test-writer",
-      "install": "git checkout origin/develop -- .claude/skills/testing-pyramid",
-      "source": "propia (armada con Claude para este repo)"
-    },
-    {
-      "name": "unslop",
-      "usedBy": "implementer, planner",
-      "source": "github.com/cursor/plugins/tree/main/pstack (MIT, ver LICENSE)",
-      "install": "git checkout origin/develop -- .claude/skills/unslop"
     },
     {
       "name": "why",
@@ -116,6 +62,11 @@
       "name": "siga-kit@siga",
       "usedBy": "agente explorer y hook de verificación de sesión",
       "install": "claude plugin marketplace add ezemgil/SIGA && claude plugin install siga-kit@siga"
+    },
+    {
+      "name": "antislop@anti-slop",
+      "usedBy": "prosa de planes, PR y hallazgos largos (antislop:antislop-copywriting)",
+      "install": "claude plugin marketplace add https://github.com/miqdadbadjuber/anti-slop.git && claude plugin install antislop@anti-slop"
     }
   ],
   "agents": [

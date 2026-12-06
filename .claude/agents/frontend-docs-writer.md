@@ -121,7 +121,7 @@ produzcas, no solo a comentarios de código). Además, específico de este
 agente: sin citas entre paréntesis tipo "(según el código)" o "(ver ticket
 X)" — si hace falta trazabilidad, escribila como una oración propia.
 
-Antes de dar el documento por terminado, cargá la skill `stop-slop` (Skill
+Antes de dar el documento por terminado, cargá la skill `antislop:antislop-copywriting` (Skill
 tool) y aplicá su rúbrica a cada sección de prosa (no a la tabla de
 endpoints ni a los modelos): menos de 35/50 significa reescribir esa
 sección.

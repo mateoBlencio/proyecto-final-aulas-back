@@ -13,8 +13,7 @@ Identificadores y mensajes de código en inglés. En el dominio se usa
 Sin comentarios: el código se entiende leyéndolo. Si algo necesita
 explicación, renombrá, extraé un método con nombre descriptivo o expresalo
 en un tipo. Excepciones: licencias, contrato de API pública (Javadoc),
-comportamiento impuesto por una dependencia externa que no se puede cambiar
-y los marcadores `ponytail:` de atajos deliberados.
+comportamiento impuesto por una dependencia externa que no se puede cambiar.
 Nunca comentarios que narran, banners, código comentado ni justificaciones de
 workarounds. Limpieza de existentes: skill `no-comments`.
 

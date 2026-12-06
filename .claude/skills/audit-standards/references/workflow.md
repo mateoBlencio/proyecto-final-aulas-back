@@ -21,8 +21,8 @@ auditar una sola dimensión con el mismo formato.
 | 2 | Modelo de datos y DER | general-purpose | `data-persistence.md` |
 | 3 | Rendimiento barato | (mismo que 2) | `data-persistence.md` |
 | 4 | Seguridad | `security-reviewer` | `security.md` |
-| 5 | Testing | general-purpose | skill `testing-pyramid`, `tooling.md` |
-| 6 | Calidad de código | `diff-reviewer` (por grupo de módulos) + `comment-sicko` | `quality-iso25010.md`, skills `ponytail-*` |
+| 5 | Testing | general-purpose | skill `siga-kit:testing-pyramid`, `tooling.md` |
+| 6 | Calidad de código | `diff-reviewer` (por grupo de módulos) + `comment-sicko` | `quality-iso25010.md`, `siga-kit:siga-engineering` |
 | 7 | API y UX de errores | general-purpose | `api-design-ux.md` |
 | 8 | Operación, configuración y CI | general-purpose | `ops-ci.md` |
 
