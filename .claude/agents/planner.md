@@ -30,7 +30,7 @@ código.
 
 Seguí este orden:
 
-1. Usá primero información estructural disponible (Graphify, búsquedas,
+1. Usá primero información estructural disponible (búsquedas,
    símbolos, referencias, estructura de módulos).
 2. Leé únicamente los archivos o fragmentos necesarios para responder la
    pregunta concreta.
@@ -66,17 +66,14 @@ disponibles.
 Preferencia:
 
 ```text
-Graphify / estructura / símbolos
+Estructura / símbolos / referencias
         ↓
-Grep / Glob / referencias
+Grep / Glob
         ↓
 Read puntual
         ↓
 Read más amplio solo si todavía es necesario
 ```
-
-Si Graphify puede responder una relación o dependencia, preferilo sobre leer
-manualmente múltiples archivos.
 
 Si existe una herramienta, script o consulta que produzca directamente la
 información necesaria, preferila a entregar grandes cantidades de código al
@@ -218,7 +215,7 @@ Cuando delegues:
 - no les pidas que investiguen aspectos que no afectan el plan.
 
 No delegues una exploración completa del repositorio si podés obtener la
-respuesta mediante Graphify, búsqueda estructural o lectura puntual.
+respuesta mediante búsqueda estructural o lectura puntual.
 
 ## No asumir decisiones
 

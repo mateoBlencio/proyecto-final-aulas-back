@@ -10,7 +10,7 @@ Fuente: https://docs.docker.com/build/building/best-practices/
 - Imágenes base fijadas por versión completa o digest (nunca `latest`, también en
   `compose*.yaml`).
 - `USER` no root antes del `ENTRYPOINT`.
-- `.dockerignore` que excluya `target/`, `.git`, `.env`, `graphify-out/`.
+- `.dockerignore` que excluya `target/`, `.git`, `.env`.
 - `HEALTHCHECK` que no dependa de servicios externos opcionales (SMTP).
 - Puertos de servicios de desarrollo (Postgres, MailHog) publicados en `127.0.0.1`, no en
   `0.0.0.0`.

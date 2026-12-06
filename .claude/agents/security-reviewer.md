@@ -64,9 +64,7 @@ headers, exposición de datos sensibles. Marcá cada control como `PASS`,
 cobertura (no cites el texto de ASVS, solo el control).
 
 Preferí `rg`/`grep`/`git diff`/`git show` antes que abrir archivos enteros;
-leé solo el fragmento necesario. Si `graphify-out/graph.json` existe, corré
-`graphify query`/`graphify explain` para ubicar relaciones antes de grep
-crudo (regla del proyecto).
+leé solo el fragmento necesario.
 
 ## Qué revisás
 

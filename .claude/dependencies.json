@@ -7,12 +7,6 @@
       "source": "propia (armada con Claude para este repo, a partir de las fuentes que cita)"
     },
     {
-      "name": "graphify",
-      "usedBy": "CLAUDE.md (graphify), frontend-docs-writer",
-      "install": "git checkout origin/develop -- .claude/skills/graphify",
-      "source": "github.com/Graphify-Labs/graphify (Apache-2.0, ver LICENSE y NOTICE)"
-    },
-    {
       "name": "how",
       "usedBy": "no-comments, comment-sicko",
       "source": "github.com/cursor/plugins/tree/main/pstack (MIT, ver LICENSE)",
@@ -105,12 +99,6 @@
       "install": "sudo dnf install gh && gh auth login"
     },
     {
-      "name": "graphify",
-      "command": ".venv/bin/graphify",
-      "usedBy": "CLAUDE.md (graphify), MCP graphify, hooks hook-guard",
-      "install": "python3 -m venv .venv && .venv/bin/pip install 'graphifyy[sql]==0.9.64'"
-    },
-    {
       "name": "headroom",
       "command": "headroom",
       "onlyIfPlugin": "headroom@headroom-marketplace",
@@ -128,6 +116,18 @@
       "name": "siga-kit@siga",
       "usedBy": "agente explorer y hook de verificación de sesión",
       "install": "claude plugin marketplace add ezemgil/SIGA && claude plugin install siga-kit@siga"
+    }
+  ],
+  "agents": [
+    {
+      "name": "explorer",
+      "usedBy": "hilo principal: búsquedas en el código",
+      "install": "claude plugin install siga-kit@siga"
+    },
+    {
+      "name": "business-rules",
+      "usedBy": "planner, implementer, diff-reviewer y docs: dudas de negocio",
+      "install": "claude plugin install siga-kit@siga"
     }
   ]
 }

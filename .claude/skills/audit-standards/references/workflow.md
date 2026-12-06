@@ -5,8 +5,6 @@ auditar una sola dimensión con el mismo formato.
 
 ## 1. Preparación
 
-- Actualizar el grafo: `.venv/bin/graphify update .` (graphify vive en el venv del repo, no en
-  el PATH).
 - Fijar el commit auditado y compararlo con `origin/develop` (`git diff --stat HEAD origin/develop`).
 - Compilar: `./mvnw -q -DskipTests test-compile`.
 - Pedir al usuario que levante Docker y, si hace falta base real, `dev-snapshot`
@@ -41,8 +39,8 @@ Todos los agentes reciben el mismo brief en el scratchpad. Reglas que lo hiciero
   "modo solo reporte".
 - Ningún agente corre `./mvnw`: dos builds a la vez rompen `target/`. Las herramientas las
   corre el hilo principal y les pasa los resultados.
-- Orientarse con graphify antes de leer código.
-- Consultar la wiki (`../proyecto-final-aulas-front.wiki`) o `business-rules` antes de
+- Delegar las búsquedas en el código a `siga-kit:explorer`.
+- Consultar la wiki (`kb/wiki` del repo SIGA) o `business-rules` antes de
   reportar como bug algo que puede ser regla de negocio; si no se resuelve, "Plausible" con
   la duda explícita.
 - Pocos hallazgos confiables antes que muchos dudosos.
