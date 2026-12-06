@@ -15,7 +15,12 @@
 - Las búsquedas en el código van al agente `siga-kit:explorer` (Haiku, solo
   lectura, devuelve `ruta:línea`), no a lecturas sueltas en el hilo principal.
 - Las dudas de negocio van a `siga-kit:business-rules`. La ruta de la KB de
-  SIGA (`kb/wiki`) llega en el contexto de la sesión.
+  SIGA llega en el contexto de la sesión.
+- Antes de planificar o implementar algo que toque reglas de negocio, estados
+  o validaciones, leé `kb/INDEX.md` y abrí solo la fila del módulo afectado
+  (reglas, historias, casos de prueba, `wont.md`). Si la KB y el código se
+  contradicen, avisá la discrepancia. Si la regla está en "Aspectos sin
+  resolver", preguntá. Al cambiar una regla, actualizá la KB en el mismo cambio.
 
 ## Migraciones (Flyway)
 
