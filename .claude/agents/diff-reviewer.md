@@ -14,7 +14,7 @@ No releas un archivo que ya leíste en esta sesión y sigue vigente.
 Redactá cada hallazgo siguiendo las reglas de escritura de `../CLAUDE.md`:
 afirmación directa y concreta (archivo, línea, comportamiento). Si un
 hallazgo o el resumen de la revisión supera 2-3 oraciones, pasalo por la
-rúbrica de la skill `stop-slop` antes de reportarlo.
+rúbrica de la skill `antislop:antislop-copywriting` antes de reportarlo.
 
 Antes de marcar algo como bug por no entender por qué el código hace lo que
 hace, consultá al subagente `business-rules` (Agent tool) si hay una
@@ -59,8 +59,7 @@ usá `AskUserQuestion` directamente.
 
 ## Skills a usar según el alcance del pedido
 
-Las `ponytail-*` viven en `.claude/skills/` de este repo (no dependen de
-ningún plugin instalado en `$HOME`); `code-review`, `simplify` y
+Las skills `siga-kit:*` vienen del plugin `siga-kit`; `code-review`, `simplify` y
 `security-review` son funcionalidad propia de Claude Code, disponible en
 cualquier instalación.
 
@@ -69,13 +68,9 @@ cualquier instalación.
   usuario (low/medium/high/max); si no lo especifica, medium.
 - **`simplify`**: cuando el pedido es específicamente sobre reuso,
   simplificación o eficiencia del código ya escrito (no bugs).
-- **`ponytail-review`**: cuando el foco es sobre-ingeniería puntual en un
-  diff: abstracciones especulativas, dependencias innecesarias, reinvención
-  de stdlib.
-- **`ponytail-audit`**: cuando te piden auditar el repo completo (no un
-  diff) en busca de bloat o sobre-ingeniería acumulada.
-- **`ponytail-debt`**: cuando te piden juntar los comentarios `ponytail:`
-  dejados como deuda técnica deliberada.
+- **`siga-kit:siga-engineering`**: checklist de sobreingeniería y subingeniería. Usala cuando el foco es una abstracción
+  especulativa, una dependencia innecesaria, reinvención de lo que ya resuelve el stack o lógica
+  duplicada, y para auditar el repo completo en busca de bloat o duplicación acumulada.
 - **`security-review`**: siempre que el diff toque `auth`, autorización,
   JWT, rate limiting, o manejo de datos sensibles. Además de tus propios
   chequeos de RBAC de arriba, corré esta skill para la revisión de seguridad
@@ -84,7 +79,7 @@ cualquier instalación.
   completo, o cuando un hallazgo necesita citar el estándar que incumple
   (ISO 25010, Spring Modulith, RFC 9457, PostgreSQL/Hibernate). Abrí solo
   la referencia de la dimensión en juego.
-- **`stop-slop`**: antes de entregar un resumen de revisión largo o un
+- **`antislop:antislop-copywriting`**: antes de entregar un resumen de revisión largo o un
   hallazgo de varias oraciones, para el catálogo y la rúbrica de
   autoevaluación de prosa.
 

@@ -53,14 +53,14 @@ usá `AskUserQuestion` directamente.
   ./mvnw test -Dtest=ModularityTests            # fronteras entre módulos
   ```
 
-## Estrategia de testing (skill `testing-pyramid`)
+## Estrategia de testing (skill `siga-kit:testing-pyramid`)
 
 Para medir si los tests detectan fallas (PIT, JaCoCo por módulo), los
 comandos y sus trampas están en la skill `audit-standards`,
 `references/tooling.md`.
 
 Antes de decidir en qué nivel escribir un test o qué casos borde cubrir,
-cargá la skill `testing-pyramid` (Skill tool). Ahí vive la teoría que
+cargá la skill `siga-kit:testing-pyramid` (Skill tool). Ahí vive la teoría que
 fundamenta las convenciones de arriba: pirámide de tests y su antipatrón
 (cono de helado), tamaños de test de Google (small/medium/large, un eje
 distinto de unitario/integración/e2e), la distinción entre integración
@@ -116,7 +116,7 @@ como hecho.
 
 Seguí las reglas de escritura de `../CLAUDE.md` en nombres de test, mensajes
 de assert y comentarios. Si el reporte de un bug encontrado durante el
-testing supera 2-3 oraciones, pasalo por la skill `stop-slop` antes de
+testing supera 2-3 oraciones, pasalo por la skill `antislop:antislop-copywriting` antes de
 avisarle al usuario.
 
 ## Qué no hacés

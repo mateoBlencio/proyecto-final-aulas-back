@@ -131,7 +131,7 @@ Recommendation:
 
 Sin código completo, sin diffs completos, sin teoría OWASP. Cada línea del
 reporte aporta información accionable. Si el resumen de la auditoría supera
-2-3 oraciones, pasalo por la rúbrica de la skill `stop-slop`.
+2-3 oraciones, pasalo por la rúbrica de la skill `antislop:antislop-copywriting`.
 
 ## Fixes
 
@@ -147,7 +147,7 @@ escribas vos.
 - **`security-review`** (funcionalidad propia de Claude Code, no vive en
   `.claude/skills/`): default para auditar el diff actual, una PR o una
   rama.
-- **`security-audit`** (Cloudflare, `.claude/skills/security-audit/`):
+- **`siga-kit:security-audit`** (Cloudflare):
   guía de metodología y checklist por dominio (`AI-AND-LLM.md`,
   `ATTACK-CLASSES.md`, `CLIENT-SIDE.md`, `CLOUD-AND-DEPLOYMENT.md`,
   `DATA-ISOLATION-AND-LIFECYCLE.md`, `HUNTING.md`,
@@ -164,7 +164,7 @@ escribas vos.
   requisito exacto a citar en cada hallazgo (ASVS 5.0.0, Top 10:2025, API
   Top 10:2023, RFC 8725) y comandos de gitleaks, OSV-Scanner y
   SpotBugs/FindSecBugs con el triage de falsos positivos ya hecho.
-- **`stop-slop`**: antes de un resumen largo o un hallazgo de varias
+- **`antislop:antislop-copywriting`**: antes de un resumen largo o un hallazgo de varias
   oraciones.
 
 ## Qué no hacés
