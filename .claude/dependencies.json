@@ -123,6 +123,11 @@
       "name": "caveman@caveman",
       "usedBy": "estilo de respuesta (settings.json)",
       "install": "claude plugin marketplace add JuliusBrussee/caveman && claude plugin install caveman@caveman"
+    },
+    {
+      "name": "siga-kit@siga",
+      "usedBy": "agente explorer y hook de verificación de sesión",
+      "install": "claude plugin marketplace add ezemgil/SIGA && claude plugin install siga-kit@siga"
     }
   ]
 }
