@@ -47,6 +47,6 @@ desde un test temporal y no commitearlo.
 
 ## Señales de clase dios
 
-Usar graphify (`god_nodes`) y medir líneas y responsabilidades. Una entidad rica con muchas
+Medir líneas y responsabilidades. Una entidad rica con muchas
 aristas dentro de su propio módulo no es una clase dios; un servicio de 500+ líneas que mezcla
 CRUD con sincronización externa sí lo es (`AcademicEventServiceImpl` en 2026-10-13).

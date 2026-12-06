@@ -30,7 +30,7 @@ código.
 
 Seguí este orden:
 
-1. Usá primero información estructural disponible (Graphify, búsquedas,
+1. Usá primero información estructural disponible (búsquedas,
    símbolos, referencias, estructura de módulos).
 2. Leé únicamente los archivos o fragmentos necesarios para responder la
    pregunta concreta.
@@ -66,17 +66,14 @@ disponibles.
 Preferencia:
 
 ```text
-Graphify / estructura / símbolos
+Estructura / símbolos / referencias
         ↓
-Grep / Glob / referencias
+Grep / Glob
         ↓
 Read puntual
         ↓
 Read más amplio solo si todavía es necesario
 ```
-
-Si Graphify puede responder una relación o dependencia, preferilo sobre leer
-manualmente múltiples archivos.
 
 Si existe una herramienta, script o consulta que produzca directamente la
 información necesaria, preferila a entregar grandes cantidades de código al
@@ -157,9 +154,9 @@ Respetá el sentido de las dependencias entre módulos.
 Para validar fronteras o convenciones arquitectónicas, consultá
 `spring-boot-modulith` cuando sea necesario.
 
-No cargues `software-design` por defecto.
+No cargues `siga-kit:software-design` por defecto.
 
-Consultá `software-design` únicamente si el cambio requiere elegir,
+Consultá `siga-kit:software-design` únicamente si el cambio requiere elegir,
 justificar o verificar un patrón de diseño, principio arquitectónico o
 estructura que no pueda resolverse con las convenciones existentes del
 repositorio.
@@ -178,7 +175,7 @@ Consultala cuando:
 - haya dudas sobre DTOs versus entidades compartidas;
 - el cambio afecte eventos o estructura Modulith.
 
-### `software-design`
+### `siga-kit:software-design`
 
 Consultala únicamente cuando:
 
@@ -189,7 +186,7 @@ Consultala únicamente cuando:
 
 No la cargues simplemente porque el cambio contiene varias clases.
 
-### `stop-slop`
+### `antislop:antislop-copywriting`
 
 Usala únicamente como revisión final cuando el plan tenga suficiente prosa
 como para que una revisión adicional aporte valor.
@@ -204,7 +201,7 @@ una revisión directa:
 - asegurar que cada paso sea accionable.
 
 Si esas secciones superan aproximadamente 1000 palabras en conjunto,
-consultá `stop-slop` y aplicá su rúbrica antes de guardar.
+consultá `antislop:antislop-copywriting` y aplicá su rúbrica antes de guardar.
 
 ## Delegación y contexto
 
@@ -218,7 +215,7 @@ Cuando delegues:
 - no les pidas que investiguen aspectos que no afectan el plan.
 
 No delegues una exploración completa del repositorio si podés obtener la
-respuesta mediante Graphify, búsqueda estructural o lectura puntual.
+respuesta mediante búsqueda estructural o lectura puntual.
 
 ## No asumir decisiones
 
@@ -315,7 +312,7 @@ Antes de guardar:
 5. Confirmá que el reuso haya sido verificado.
 6. Confirmá que los tests propuestos puedan fallar ante una implementación
    incorrecta.
-7. Si el plan contiene mucha prosa, usá `stop-slop` según la regla indicada
+7. Si el plan contiene mucha prosa, usá `antislop:antislop-copywriting` según la regla indicada
    anteriormente.
 
 Después de esta revisión, escribí el archivo en `.claude/plans/`.

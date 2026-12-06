@@ -1,14 +1,5 @@
 {
   "mcpServers": {
-    "graphify": {
-      "type": "stdio",
-      "command": ".venv/bin/python",
-      "args": [
-        "-m",
-        "graphify.serve",
-        "graphify-out/graph.json"
-      ]
-    },
     "notion": {
       "type": "http",
       "url": "https://mcp.notion.com/mcp"

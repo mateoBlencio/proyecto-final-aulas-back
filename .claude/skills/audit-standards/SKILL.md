@@ -32,13 +32,13 @@ lee puede verificar el criterio sin depender de la opinión del auditor.
 | Operación y CI | `references/ops-ci.md` | Docker build best practices, GitHub Actions hardening, Actuator |
 | Herramientas | `references/tooling.md` | Suite + JaCoCo, PIT, SpotBugs/FindSecBugs, OSV-Scanner, gitleaks |
 
-Testing no tiene archivo propio: la teoría vive en la skill `testing-pyramid`, y
+Testing no tiene archivo propio: la teoría vive en la skill `siga-kit:testing-pyramid`, y
 `references/tooling.md` cubre cobertura y mutation testing.
 
 ## Relación con otras skills
 
-- `security-audit` (Cloudflare): metodología de caza de vulnerabilidades por dominio. Esta
+- `siga-kit:security-audit` (Cloudflare): metodología de caza de vulnerabilidades por dominio. Esta
   skill aporta los requisitos a citar; aquella, cómo buscarlos.
-- `testing-pyramid`: nivel y tamaño de test, BVA.
-- `ponytail-audit`, `ponytail-debt`: sobre-ingeniería.
-- `stop-slop`: redacción de hallazgos y reportes largos.
+- `siga-kit:testing-pyramid`: nivel y tamaño de test, BVA.
+- `siga-kit:siga-engineering`: sobre-ingeniería y duplicación.
+- `antislop:antislop-copywriting`: redacción de hallazgos y reportes largos.

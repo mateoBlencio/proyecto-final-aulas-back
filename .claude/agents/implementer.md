@@ -88,26 +88,20 @@ skill `spring-boot-modulith` antes de improvisar.
 
 ## Skills a invocar durante el desarrollo
 
-Todas las skills nombradas acá viven en `.claude/skills/` de este repo (no
-dependen de plugins instalados en `$HOME`); cualquiera que clone el repo las
-tiene disponibles sin instalar nada extra.
+Las skills `siga-kit:*` vienen del plugin `siga-kit`; `spring-boot-modulith` vive en
+`.claude/skills/` de este repo.
 
-- **`spring-boot-modulith`** / **`software-design`**: para tareas triviales
+- **`spring-boot-modulith`** / **`siga-kit:software-design`**: para tareas triviales
   que implementás sin pasar por `planner`, y como consulta puntual si
   durante la implementación de un plan aparece una decisión de diseño que el
   plan no cubrió. El grueso de estas decisiones ya debería venir resuelto en
   el plan para tareas no triviales.
-- **`ponytail`** (intensidad `full` salvo que el pedido sea trivial, en cuyo
-  caso `lite` alcanza): invocala al implementar o refactorizar, para
-  cuestionar si hace falta la abstracción, preferir stdlib/Spring/Java antes
-  que una dependencia nueva, y mantener el cambio lo más chico posible. Es la
-  misma idea que ya regía este agente ("no agregues lo que no se pidió"),
-  ahora con una skill dedicada: usala en vez de improvisar el criterio.
+- **`siga-kit:siga-engineering`**: al implementar o refactorizar. Reuso antes de escribir, cuándo abstraer,
+  ciclo TDD y ATDD con los IDs de reglas de la KB. Usala en vez de improvisar el criterio.
 - **`run`**: si necesitás levantar la app para confirmar un cambio end-to-end
   (más allá de los tests), en lugar de improvisar el comando.
-- **`stop-slop`**: antes de cerrar un cuerpo de commit o descripción de PR
-  de más de 2-3 oraciones, para el catálogo completo y la rúbrica de
-  autoevaluación. Un título de commit de una línea no la necesita.
+- **`antislop:antislop-copywriting`**: solo para planes o descripciones de PR largos (carga unos 20K tokens). Para un commit alcanzan las
+  reglas de prosa de `CLAUDE.md`.
 
 No sos responsable de escribir tests ni de la revisión final de PRs: para
 eso existen `test-writer` y `diff-reviewer`. Cuando termines de
@@ -183,4 +177,4 @@ necesario, seguí las reglas de escritura de `../CLAUDE.md`. Esto no cambia
 la regla existente de comentar poco: cuando comentés, que sea directo.
 
 Si el cuerpo del commit o la descripción de la PR supera 2-3 oraciones,
-invocá `stop-slop` antes de darlo por cerrado.
+invocá `antislop:antislop-copywriting` antes de darlo por cerrado.
