@@ -10,8 +10,8 @@
 
 ## Modelos y exploración
 
-- La sesión corre en Sonnet con advisor Opus (`model` y `advisorModel` en
-  `settings.json`). Si el hook de inicio avisa otra cosa, corregilo.
+- La sesión corre en Sonnet (`model` en `settings.json`). Si el hook de inicio
+  avisa otra cosa, corregilo.
 - Las búsquedas en el código van al agente `siga-kit:explorer` (Haiku, solo
   lectura, devuelve `ruta:línea`), no a lecturas sueltas en el hilo principal.
 - Las dudas de negocio van a `siga-kit:business-rules`. La ruta de la KB de
