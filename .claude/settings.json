@@ -48,7 +48,6 @@
     }
   },
   "model": "sonnet",
-  "advisorModel": "opus",
   "attribution": {
     "commit": "",
     "pr": "",
