@@ -43,6 +43,7 @@ class ConflictDateRange {
         LocalDate effectiveTo = to != null ? to : periods.stream()
                 .map(AcademicPeriodResponseDto::endDate)
                 .filter(Objects::nonNull)
+                .filter(end -> !end.isBefore(from))
                 .max(Comparator.naturalOrder())
                 .orElseGet(() -> from.plusMonths(6));
         DateRanges.requireNotBefore(effectiveTo, from);
