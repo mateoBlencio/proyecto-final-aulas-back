@@ -39,6 +39,9 @@ siga:
     api-key: dev-local-unused
   camera-count:
     enabled: false
+  occupancy:
+    camera-url-key: ${CAMERA_URL_KEY:}
+    camera-url-key-required: false
 
 logging:
   level:

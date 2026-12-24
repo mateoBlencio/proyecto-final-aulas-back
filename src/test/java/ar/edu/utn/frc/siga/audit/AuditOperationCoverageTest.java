@@ -42,6 +42,7 @@ class AuditOperationCoverageTest {
             "ar.edu.utn.frc.siga.allocation",
             "ar.edu.utn.frc.siga.auth",
             "ar.edu.utn.frc.siga.events",
+            "ar.edu.utn.frc.siga.occupancy",
             "ar.edu.utn.frc.siga.roomrequest",
             "ar.edu.utn.frc.siga.settings",
             "ar.edu.utn.frc.siga.space",

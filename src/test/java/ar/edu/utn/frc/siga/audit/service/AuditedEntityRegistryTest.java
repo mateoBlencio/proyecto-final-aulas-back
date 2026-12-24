@@ -40,7 +40,7 @@ class AuditedEntityRegistryTest extends AbstractIntegrationTest {
                         "Setting", "AuditArchiveRun", "DashboardSnapshotRegeneration",
                         "Building", "Classroom", "ClassroomType", "ClassroomResource", "ClassroomPermission",
                         "ResourceType", "Holiday", "Commission", "Subject", "SubjectCommission", "Specialty", "StudyPlan",
-                        "AcademicPeriod");
+                        "AcademicPeriod", "ClassroomCamera");
     }
 
     @Test

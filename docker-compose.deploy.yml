@@ -41,6 +41,7 @@ services:
       CONTEO_ENABLED: ${CONTEO_ENABLED}
       CONTEO_URL: http://conteo-camara-dev:8000
       CONTEO_API_KEY: ${CONTEO_API_KEY_DEV}
+      CAMERA_URL_KEY: ${CAMERA_URL_KEY_DEV}
       CONTEO_TIMEOUT_SEG: ${CONTEO_TIMEOUT_SEG:-90}
     deploy:
       resources:
@@ -87,6 +88,7 @@ services:
       CONTEO_ENABLED: ${CONTEO_ENABLED}
       CONTEO_URL: http://conteo-camara-test:8000
       CONTEO_API_KEY: ${CONTEO_API_KEY_TEST}
+      CAMERA_URL_KEY: ${CAMERA_URL_KEY_TEST}
       CONTEO_TIMEOUT_SEG: ${CONTEO_TIMEOUT_SEG:-90}
     deploy:
       resources:

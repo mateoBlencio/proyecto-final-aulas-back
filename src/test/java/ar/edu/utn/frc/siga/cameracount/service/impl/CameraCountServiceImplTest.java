@@ -42,9 +42,9 @@ class CameraCountServiceImplTest {
     private static final String DISABLED_DETAIL = "El conteo por cámaras está deshabilitado en este entorno";
 
     private static final CameraCountResponseDto COUNT = new CameraCountResponseDto(CameraCountStatus.OK, 3, 3.4086, 5, 5,
-            Instant.parse("2026-10-24T03:43:43Z"), 24117L);
+            Instant.parse("2026-10-24T03:43:43Z"), 24117L, null);
     private static final CameraProbeResponseDto PROBE = new CameraProbeResponseDto(true, 1920, 1080, null, 850L);
-    private static final CameraCountHealthResponseDto HEALTH = new CameraCountHealthResponseDto(true, "yolo", "0.1.0");
+    private static final CameraCountHealthResponseDto HEALTH = new CameraCountHealthResponseDto(true, "yolo", "0.1.0", null);
 
     @Mock
     private HttpCameraCountClient client;

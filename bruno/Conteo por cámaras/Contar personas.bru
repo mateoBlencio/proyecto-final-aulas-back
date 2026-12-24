@@ -21,7 +21,8 @@ docs {
   Cuenta las personas que ve la cámara: el servicio toma samples fotogramas
   (1 a 10; sin samples usa 5) y devuelve la mediana redondeada en people.
   Tarda unos 25 s y hasta 90 s en el peor caso. status NO_SIGNAL (people null)
-  significa que la cámara no dio fotogramas suficientes.
+  significa que la cámara no dio fotogramas suficientes. model es el modelo
+  que contó, o null si el servicio desplegado no lo informa.
 
   cameraRtspUrl es una variable secreta del entorno (lleva usuario y clave de
   la cámara): cargarla en Bruno, en el entorno, y no escribirla en este

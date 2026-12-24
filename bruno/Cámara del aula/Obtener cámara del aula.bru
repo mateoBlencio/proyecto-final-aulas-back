@@ -1,0 +1,17 @@
+meta {
+  name: Obtener cámara del aula
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/classrooms/1/camera
+  body: none
+  auth: inherit
+}
+
+docs {
+  Cámara del aula, con la URL enmascarada. 404 si el aula no existe o no tiene
+  cámara; 403 si es de un edificio fuera del alcance. Requiere
+  PERM_CLASSROOM_CAMERA_READ.
+}
