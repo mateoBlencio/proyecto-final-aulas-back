@@ -8,7 +8,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.0.8</version>
+		<version>4.0.10</version>
 		<relativePath/>
 	</parent>
 
@@ -27,9 +27,7 @@
 		<mapstruct.version>1.6.3</mapstruct.version>
 		<jjwt.version>0.12.7</jjwt.version>
 		<bucket4j.version>8.19.0</bucket4j.version>
-		<tomcat.version>11.0.25</tomcat.version>
-		<jackson-2-bom.version>2.21.7</jackson-2-bom.version>
-		<jackson-bom.version>3.1.7</jackson-bom.version>
+		<tomcat.version>11.0.29</tomcat.version>
 	</properties>
 
 	<dependencyManagement>
