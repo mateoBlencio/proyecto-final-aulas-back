@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.auth.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.springframework.modulith.NamedInterface;
 
@@ -9,5 +10,7 @@ public record UserResponseDto(
         String email,
         String firstName,
         String lastName,
-        List<RoleAssignmentDto> roleAssignments) {
+        List<RoleAssignmentDto> roleAssignments,
+        @Schema(description = "Versión de la foto de perfil. Nulo si no tiene foto.")
+        Long photoVersion) {
 }

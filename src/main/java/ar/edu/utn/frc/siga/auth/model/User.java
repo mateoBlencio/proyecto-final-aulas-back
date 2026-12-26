@@ -54,6 +54,10 @@ public class User {
     @Column(name = "foto_actualizada_en")
     private Instant photoUpdatedAt;
 
+    public Long getPhotoVersion() {
+        return photoUpdatedAt == null ? null : photoUpdatedAt.toEpochMilli();
+    }
+
     @Builder.Default
     @NotAudited
     @OneToMany(mappedBy = "user", fetch = FetchType.EAGER)

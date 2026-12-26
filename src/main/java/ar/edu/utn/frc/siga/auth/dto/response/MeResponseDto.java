@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.auth.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 public record MeResponseDto(
@@ -8,5 +9,7 @@ public record MeResponseDto(
         String firstName,
         String lastName,
         List<RoleAssignmentDto> roleAssignments,
-        List<PermissionGrantDto> permissions) {
+        List<PermissionGrantDto> permissions,
+        @Schema(description = "Versión de la foto de perfil. Nulo si no tiene foto.")
+        Long photoVersion) {
 }
