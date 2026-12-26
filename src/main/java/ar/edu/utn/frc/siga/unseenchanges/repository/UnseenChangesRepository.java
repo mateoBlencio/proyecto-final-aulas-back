@@ -3,6 +3,7 @@ package ar.edu.utn.frc.siga.unseenchanges.repository;
 import ar.edu.utn.frc.siga.common.security.BuildingScope;
 import ar.edu.utn.frc.siga.unseenchanges.model.UnseenSection;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -30,19 +31,22 @@ public class UnseenChangesRepository {
                                               AND c.id_edificio IN (:buildingIds)))
             """;
 
-    private static final String MODIFIED_EVENTS = """
-            SELECT m.id_evento_academico
-            FROM (SELECT ea.id_evento_academico, ea.rev FROM evento_academico_aud ea WHERE ea.rev > :lastSeen
-                  UNION ALL
-                  SELECT oa.id_evento_academico, oa.rev FROM ocurrencia_aud oa WHERE oa.rev > :lastSeen) m
+    private static final String MODIFIED_EVENTS = modifiedEventsFrom("evento_academico_aud");
+    private static final String EVENTS_WITH_MODIFIED_DATES = modifiedEventsFrom("ocurrencia_aud");
+
+    private static String modifiedEventsFrom(String auditTable) {
+        return "SELECT m.id_evento_academico FROM " + auditTable + """
+             m
             JOIN revinfo r ON r.rev = m.rev
-            WHERE r.usuario IS DISTINCT FROM :user
+            WHERE m.rev > :lastSeen
+              AND r.usuario IS DISTINCT FROM :user
               AND (:unrestricted OR EXISTS (SELECT 1 FROM ocurrencia o
                                             JOIN asignacion_aula a ON a.id_ocurrencia = o.id_ocurrencia
                                             JOIN aula c ON c.id_aula = a.id_aula
                                             WHERE o.id_evento_academico = m.id_evento_academico
                                               AND c.id_edificio IN (:buildingIds)))
             """;
+    }
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -67,29 +71,36 @@ public class UnseenChangesRepository {
     }
 
     public int countEventsWithRoomChanges(String user, int lastSeen, BuildingScope scope) {
-        return countVisibleEvents(EVENTS_WITH_ROOM_CHANGES, user, lastSeen, scope);
+        return countVisibleEvents(List.of(EVENTS_WITH_ROOM_CHANGES), user, lastSeen, scope);
     }
 
     public int countChangedEvents(String user, int lastSeen, BuildingScope scope) {
-        return countVisibleEvents(MODIFIED_EVENTS + " UNION ALL " + EVENTS_WITH_ROOM_CHANGES, user, lastSeen, scope);
+        return countVisibleEvents(
+                List.of(MODIFIED_EVENTS, EVENTS_WITH_MODIFIED_DATES, EVENTS_WITH_ROOM_CHANGES), user, lastSeen, scope);
     }
 
-    private int countVisibleEvents(String changes, String user, int lastSeen, BuildingScope scope) {
-        Integer count = jdbc.queryForObject("""
-                SELECT count(*) FROM (
-                    SELECT DISTINCT e.id_evento_academico
-                    FROM (""" + changes + """
-                    ) cambios
-                    JOIN evento_academico e ON e.id_evento_academico = cambios.id_evento_academico
-                    WHERE e.habilitado_siga
-                    LIMIT :maxCount) eventos
-                """, new MapSqlParameterSource()
+    private int countVisibleEvents(List<String> sources, String user, int lastSeen, BuildingScope scope) {
+        String changedEvents = sources.stream()
+                .map(UnseenChangesRepository::firstVisibleEvents)
+                .collect(Collectors.joining(" UNION "));
+        Integer count = jdbc.queryForObject("SELECT least(count(*), :maxCount) FROM (" + changedEvents + ") eventos", new MapSqlParameterSource()
                 .addValue("user", user)
                 .addValue("lastSeen", lastSeen)
                 .addValue("unrestricted", scope.isUnrestricted())
                 .addValue("buildingIds", scope.isUnrestricted() ? List.of(-1L) : scope.buildingIds())
                 .addValue("maxCount", MAX_COUNT), Integer.class);
         return count == null ? 0 : count;
+    }
+
+    private static String firstVisibleEvents(String changes) {
+        return """
+                (SELECT DISTINCT e.id_evento_academico
+                 FROM (""" + changes + """
+                ) cambios
+                 JOIN evento_academico e ON e.id_evento_academico = cambios.id_evento_academico
+                 WHERE e.habilitado_siga
+                 LIMIT :maxCount)
+                """;
     }
 
     private static MapSqlParameterSource sectionParams(String user, UnseenSection section) {
