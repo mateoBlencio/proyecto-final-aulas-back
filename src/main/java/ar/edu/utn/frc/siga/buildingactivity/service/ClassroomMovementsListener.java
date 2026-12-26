@@ -36,6 +36,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Registra los movimientos de aula por edificio y avisa por mail a los auxiliares. Cuenta lo que hizo
@@ -157,9 +159,13 @@ class ClassroomMovementsListener {
             case EXAMEN_FINAL -> "Examen final";
             case CONFERENCIA -> "Conferencia";
             case OTRO -> "Evento";
-        } : "Clase";
+        } : null;
         SubjectResponseDto subject = event.subject();
-        return subject == null ? type : subject.name() + " · " + type;
+        String commission = event.commission() == null ? null : event.commission().courseCode();
+        String kind = type == null && (subject == null || commission == null) ? "Clase" : type;
+        return Stream.of(subject == null ? null : subject.name(), commission, kind)
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining(" · "));
     }
 
     private static NotificationRecipient toRecipient(UserResponseDto user) {

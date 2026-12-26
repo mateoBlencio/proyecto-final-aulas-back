@@ -34,5 +34,8 @@ docs {
   from/to (yyyy-MM-dd) filtran por el momento del movimiento. buildingId fuera de
   alcance responde 403. "seen" es true si id <= última marca del usuario o si lo hizo él.
   actor es el email; actorFullName es nombre y apellido (null si el actor es el sistema o ya no existe).
+  eventLabel: materia · comisión ("Física I · 1S4") y, en un evento único, también su tipo
+  ("Física I · 1S4 · Parcial"). Sin comisión: "Física I · Clase". Los movimientos
+  registrados antes de este formato conservan el texto anterior, sin comisión.
   Las líneas son una foto: el nombre del aula no cambia si se renombra después.
 }
