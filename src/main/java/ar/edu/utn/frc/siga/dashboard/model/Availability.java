@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.dashboard.model;
 
+import ar.edu.utn.frc.siga.academic.model.ExcludedDay;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;

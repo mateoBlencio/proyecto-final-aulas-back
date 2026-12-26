@@ -1,0 +1,21 @@
+meta {
+  name: Listar años académicos
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/v1/academic-periods/years
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~status: PAST
+}
+
+docs {
+  Años académicos del más nuevo al más viejo, con sus períodos y los días sin clases
+  de cada uno. status (repetible): CURRENT, UPCOMING, PAST. El vigente es el último que
+  ya empezó. nextYear.defaults trae el cuerpo sugerido para cargar el siguiente.
+}

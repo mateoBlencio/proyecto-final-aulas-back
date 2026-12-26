@@ -1,0 +1,27 @@
+meta {
+  name: Cargar año académico siguiente
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/v1/academic-periods/years
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "year": 2027,
+    "startDate": "2027-03-15",
+    "endDate": "2027-11-26",
+    "recessStart": "2027-07-03",
+    "recessEnd": "2027-08-01"
+  }
+}
+
+docs {
+  Crea juntos el anual y los dos cuatrimestres. Requiere rol ADMINISTRADOR.
+  422 si no es el año siguiente al vigente, si una fecha cae fuera del año o si el receso
+  no queda dentro del período; 409 si los tres períodos ya existen.
+}
