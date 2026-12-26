@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 
 import ar.edu.utn.frc.siga.audit.model.RevisionKind;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.modulith.NamedInterface;
 
 @NamedInterface("api")
@@ -11,6 +12,8 @@ public record RevisionDto<T>(
         Integer revision,
         LocalDateTime date,
         String user,
+        @Schema(description = "Nombre y apellido del usuario. Null si user es null o el usuario ya no existe.")
+        String userFullName,
         RevisionKind kind,
         T snapshot,
         @JsonIgnore Object entityId) {

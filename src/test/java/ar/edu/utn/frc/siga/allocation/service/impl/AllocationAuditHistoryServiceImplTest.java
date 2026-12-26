@@ -170,7 +170,7 @@ class AllocationAuditHistoryServiceImplTest {
 
     private static RevisionDto<AllocationHistorySnapshotDto> revision(
             int number, RevisionKind kind, Long allocationId, AllocationHistorySnapshotDto snapshot) {
-        return new RevisionDto<>(number, LocalDateTime.of(2026, 10, 12, 10, number), "user@frc.utn.edu.ar", kind,
+        return new RevisionDto<>(number, LocalDateTime.of(2026, 10, 12, 10, number), "user@frc.utn.edu.ar", "Nombre Apellido", kind,
                 snapshot, allocationId);
     }
 
