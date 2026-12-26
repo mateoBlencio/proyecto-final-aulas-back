@@ -575,10 +575,11 @@ class OccurrenceBoardApiIntegrationTest extends AbstractIntegrationTest {
         Window w = freshWindow();
         var sc = testData.materiaYComision();
         Seeded seeded = seed(sc, w.day(1), 20);
-        assertThat(eventNode(board(w), seeded.eventId())).isNotNull();
+        String specialty = academicEventService.findById(seeded.eventId()).subject().studyPlan().specialty().name();
+        assertThat(eventNode(board(w, "specialty", specialty), seeded.eventId())).isNotNull();
 
         suspendSubject(sc.subjectId());
 
-        assertThat(eventNode(board(w), seeded.eventId())).isNull();
+        assertThat(eventNode(board(w, "specialty", specialty), seeded.eventId())).isNull();
     }
 }
