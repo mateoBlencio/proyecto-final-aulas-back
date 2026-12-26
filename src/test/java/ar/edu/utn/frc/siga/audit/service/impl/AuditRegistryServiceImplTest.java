@@ -450,8 +450,8 @@ class AuditRegistryServiceImplTest {
     }
 
     @Test
-    @DisplayName("findAll no pide estados de un CHANGE suelto cuya entidad no tiene proveedor")
-    void findAll_looseChangeOfEntityWithoutProvider_loadsNoStates() {
+    @DisplayName("findAll pide el estado de un CHANGE suelto sin proveedor, para el diff, y lo deja sin recordLabel")
+    void findAll_looseChangeOfEntityWithoutProvider_loadsStateWithoutLabel() {
         service = serviceWith(allocationLabels());
         when(repository.countGroups(any())).thenReturn(1L);
         when(repository.findGroups(any(), any())).thenReturn(List.of(
@@ -461,7 +461,7 @@ class AuditRegistryServiceImplTest {
 
         assertThat(page.getContent().getFirst().type()).isEqualTo(AuditLogEntryType.CHANGE);
         assertThat(page.getContent().getFirst().recordLabel()).isNull();
-        verifyNoStatesRequested();
+        verify(stateRepository).load(argThat(keys -> keys.size() == 1));
     }
 
     @Test
@@ -486,7 +486,7 @@ class AuditRegistryServiceImplTest {
         verify(stateRepository, times(1)).load(keys.capture());
         assertThat(keys.getValue()).containsExactlyInAnyOrder(key42, key43);
         assertThat(page.getContent()).extracting(AuditLogEntryDto::recordLabel).containsExactly("L-42", "L-43", null);
-        assertThat(page.getContent()).allSatisfy(entry -> assertThat(entry.changes()).isNull());
+        assertThat(page.getContent()).extracting(entry -> entry.changes() != null).containsExactly(true, true, false);
     }
 
     @Test
@@ -595,7 +595,7 @@ class AuditRegistryServiceImplTest {
                 new AuditLogEntryMapperImpl(), labelResolver,
                 new ReferenceLabelLoader(registry, stateRepository, labelResolver), emails -> {
                     calls.incrementAndGet();
-                    return Map.of("ana@frc", "Ana Pérez");
+                    return Map.of("ana@frc", new ar.edu.utn.frc.siga.audit.AuditUser(1L, "Ana Pérez", null));
                 });
 
         Page<AuditLogEntryDto> page = withNames.findAll(filter(null), PageRequest.of(0, 20));

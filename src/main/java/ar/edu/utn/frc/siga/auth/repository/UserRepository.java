@@ -32,8 +32,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query(value = "update usuario set ultimo_ingreso = :moment where id_usuario = :id", nativeQuery = true)
     void updateLastLogin(@Param("id") Long id, @Param("moment") Instant moment);
 
-    List<User> findByEmailIn(Collection<String> emails);
-
     Page<User> findAllByEnabled(boolean enabled, Pageable pageable);
 
     /**
@@ -91,6 +89,26 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** Id and email of the users, without loading their role assignments. */
     @Query("select u.id as id, u.email as email from User u where u.id in :ids")
     List<UserEmail> findEmailsByIdIn(@Param("ids") Collection<Long> ids);
+
+    /** Data shown next to the changes of a user, without loading role assignments. */
+    @Query("""
+            select u.id as id, u.email as email, u.firstName as firstName, u.lastName as lastName,
+                   u.photoUpdatedAt as photoUpdatedAt
+            from User u where u.email in :emails
+            """)
+    List<UserProfile> findProfilesByEmailIn(@Param("emails") Collection<String> emails);
+
+    interface UserProfile {
+        Long getId();
+
+        String getEmail();
+
+        String getFirstName();
+
+        String getLastName();
+
+        Instant getPhotoUpdatedAt();
+    }
 
     interface UserEmail {
         Long getId();

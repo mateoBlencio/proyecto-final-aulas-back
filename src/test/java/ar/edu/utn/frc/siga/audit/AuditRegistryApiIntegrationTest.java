@@ -1099,20 +1099,25 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("GET /v1/audit devuelve changes null en todas las entradas")
-    void mainListingHasNullChanges() throws Exception {
+    @DisplayName("GET /v1/audit solo trae changes en las entradas de un registro")
+    void mainListingHasChangesOnlyForSingleRecords() throws Exception {
         bumpSetting("21:13");
         seedRecurringEvent(LocalDate.now().plusDays(80));
 
         JsonNode page = json(mockMvc, get("/v1/audit").param("size", "200"));
 
-        assertThat(page.get("content")).isNotEmpty().allSatisfy(entry -> assertThat(isAbsent(entry.get("changes"))).isTrue());
+        assertThat(page.get("content")).isNotEmpty().allSatisfy(entry -> {
+            JsonNode count = entry.get("recordCount");
+            if (!isAbsent(count) && count.asInt() > 1) {
+                assertThat(isAbsent(entry.get("changes"))).isTrue();
+            }
+        });
         assertThat(page.get("content")).extracting(entry -> entry.get("type").asText())
                 .contains("OPERATION");
     }
 
     @Test
-    @DisplayName("las entradas OPERATION y TRANSACTION no traen changes; solo los CHANGE de los drill-downs")
+    @DisplayName("las entradas de varios registros no traen changes; los CHANGE de los drill-downs sí")
     void drillDownItemsHaveChangesAndGroupsDoNot() throws Exception {
         seedRecurringEvent(LocalDate.now().plusDays(81));
         String operationId = latestOperationId("Alta de evento recurrente");

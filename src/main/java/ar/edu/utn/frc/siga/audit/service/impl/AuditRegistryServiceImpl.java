@@ -1,5 +1,8 @@
 package ar.edu.utn.frc.siga.audit.service.impl;
 
+import ar.edu.utn.frc.siga.audit.AuditUser;
+import ar.edu.utn.frc.siga.audit.dto.response.FieldChangeDto;
+import ar.edu.utn.frc.siga.audit.model.RevisionKind;
 import ar.edu.utn.frc.siga.audit.AuditUserNames;
 import ar.edu.utn.frc.siga.audit.dto.AuditLogFilter;
 import ar.edu.utn.frc.siga.audit.dto.RevisionMetadata;
@@ -42,6 +45,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -98,7 +102,7 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
             throw new InvalidSelectionException("El filtro devuelve " + total + " entradas y el máximo para exportar es "
                     + exportMaxRows + ". Acotá el rango de fechas o agregá filtros.");
         }
-        List<AuditLogEntryDto> entries = loadGroupPage(criteria, PageRequest.of(0, EXPORT_PAGE_SIZE));
+        List<AuditLogEntryDto> entries = loadExportPage(criteria, PageRequest.of(0, EXPORT_PAGE_SIZE));
         try (AuditCsvWriter csv = new AuditCsvWriter(output.get())) {
             for (int page = 0; ; ) {
                 for (AuditLogEntryDto entry : entries) {
@@ -110,7 +114,7 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
                 }
                 page++;
                 try {
-                    entries = loadGroupPage(criteria, PageRequest.of(page, EXPORT_PAGE_SIZE));
+                    entries = loadExportPage(criteria, PageRequest.of(page, EXPORT_PAGE_SIZE));
                 } catch (RuntimeException e) {
                     log.error("Audit CSV export failed on page {} (filter={}); the response is truncated",
                             page, filter, e);
@@ -122,13 +126,46 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
         }
     }
 
-    // One page of listing entries; single-change labels are resolved in one call per entity type of the page.
+    // One page of listing entries; the single-record ones are resolved together, one query per entity type.
     private List<AuditLogEntryDto> loadGroupPage(AuditLogCriteria criteria, Pageable pageable) {
         List<AuditGroupRow> groups = repository.findGroups(criteria, pageable);
-        Map<RecordRevision, String> labels = loadSingleChangeLabels(groups);
-        return withFullNames(groups.stream()
-                .map(row -> toEntry(row, labels))
+        Map<RecordRevision, RecordStates> states = stateRepository.load(groups.stream()
+                .filter(row -> row.recordCount() == 1)
+                .map(this::singleRecordKey)
+                .flatMap(Optional::stream)
                 .toList());
+        Map<RecordRevision, String> labels = labelResolver.resolve(states);
+        FieldValueFormatter formatter = new FieldValueFormatter(referenceLabelLoader.load(states));
+        return withActors(groups.stream()
+                .map(row -> toEntry(row, labels, key -> diff(key, row.commonKind(), states, formatter)))
+                .toList());
+    }
+
+    // The CSV has no changes column and only names the record of loose changes: nothing else is loaded.
+    private List<AuditLogEntryDto> loadExportPage(AuditLogCriteria criteria, Pageable pageable) {
+        List<AuditGroupRow> groups = repository.findGroups(criteria, pageable);
+        Map<RecordRevision, String> labels = labelResolver.resolve(stateRepository.load(groups.stream()
+                .filter(AuditRegistryServiceImpl::isSingleChange)
+                .map(this::singleRecordKey)
+                .flatMap(Optional::stream)
+                .filter(key -> labelResolver.supports(key.entity()))
+                .toList()));
+        return withActors(groups.stream()
+                .map(row -> row.operationId() != null
+                        ? auditLogEntryMapper.toOperation(row)
+                        : toEntry(row, labels, key -> null))
+                .toList());
+    }
+
+    private static List<FieldChangeDto> diff(RecordRevision key, RevisionKind kind,
+                                             Map<RecordRevision, RecordStates> states, FieldValueFormatter formatter) {
+        RecordStates recordStates = states.get(key);
+        if (recordStates == null) {
+            log.warn("Audited state not found for {} id={} rev={}; changes left null",
+                    key.entity().label(), key.recordId(), key.revision());
+            return null;
+        }
+        return FieldDiffCalculator.calculate(key.entity(), kind, recordStates, formatter);
     }
 
     @Override
@@ -156,7 +193,7 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
                 .sorted(Comparator.comparingInt(AuditGroupRow::revision))
                 .map(auditLogEntryMapper::toOperation)
                 .toList();
-        return new AuditOperationChainDto(withFullNames(entries), chain.truncated());
+        return new AuditOperationChainDto(withActors(entries), chain.truncated());
     }
 
     @Override
@@ -176,45 +213,29 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
         List<AuditLogEntryDto> content = rows.stream()
                 .map(row -> {
                     RecordRevision key = new RecordRevision(row.entity(), row.metadata().recordId(), row.metadata().revision());
-                    RecordStates recordStates = states.get(key);
-                    if (recordStates == null) {
-                        log.warn("Audited state not found for {} id={} rev={}; changes left null",
-                                row.entity().label(), key.recordId(), key.revision());
-                    }
                     return auditLogEntryMapper.toChange(row.metadata(), row.entity().label(), labels.get(key),
-                            recordStates == null ? null
-                                    : FieldDiffCalculator.calculate(row.entity(), row.metadata().kind(), recordStates,
-                                            formatter));
+                            diff(key, row.metadata().kind(), states, formatter));
                 })
                 .toList();
-        return new PageImpl<>(withFullNames(content), pageable, total);
+        return new PageImpl<>(withActors(content), pageable, total);
     }
 
-    private List<AuditLogEntryDto> withFullNames(List<AuditLogEntryDto> entries) {
+    private List<AuditLogEntryDto> withActors(List<AuditLogEntryDto> entries) {
         Set<String> emails = entries.stream().map(AuditLogEntryDto::user).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (emails.isEmpty()) {
             return entries;
         }
-        Map<String, String> fullNames = userNames.fullNames(emails);
+        Map<String, AuditUser> users = userNames.users(emails);
         return entries.stream()
-                .map(entry -> entry.user() == null ? entry
-                        : AuditLogEntryDto.withUserFullName(entry, fullNames.get(entry.user())))
+                .map(entry -> {
+                    AuditUser actor = entry.user() == null ? null : users.get(entry.user());
+                    return actor == null ? entry : AuditLogEntryDto.withActor(entry, actor);
+                })
                 .toList();
     }
 
-    // Standalone single-record changes of the listing: one state load per entity type of the page.
-    private Map<RecordRevision, String> loadSingleChangeLabels(List<AuditGroupRow> groups) {
-        List<RecordRevision> keys = groups.stream()
-                .filter(AuditRegistryServiceImpl::isSingleChange)
-                .map(this::singleChangeKey)
-                .flatMap(Optional::stream)
-                .filter(key -> labelResolver.supports(key.entity()))
-                .toList();
-        return labelResolver.resolve(stateRepository.load(keys));
-    }
-
-    private Optional<RecordRevision> singleChangeKey(AuditGroupRow row) {
+    private Optional<RecordRevision> singleRecordKey(AuditGroupRow row) {
         return registry.byLabel(row.singleEntityType())
                 .map(entity -> new RecordRevision(entity, row.singleRecordId(), row.revision()));
     }
@@ -223,15 +244,18 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
         return row.operationId() == null && row.recordCount() == 1;
     }
 
-    private AuditLogEntryDto toEntry(AuditGroupRow row, Map<RecordRevision, String> labels) {
+    private AuditLogEntryDto toEntry(AuditGroupRow row, Map<RecordRevision, String> labels,
+                                     Function<RecordRevision, List<FieldChangeDto>> changesOf) {
+        Optional<RecordRevision> key = row.recordCount() == 1 ? singleRecordKey(row) : Optional.empty();
+        String label = key.map(labels::get).orElse(null);
+        List<FieldChangeDto> changes = key.map(changesOf).orElse(null);
         if (row.operationId() != null) {
-            return auditLogEntryMapper.toOperation(row);
+            return auditLogEntryMapper.toOperation(row, label, changes);
         }
         if (row.recordCount() == 1) {
             RevisionMetadata metadata = new RevisionMetadata(row.singleRecordId(), row.revision(), row.date(),
                     row.user(), row.actorType(), row.commonKind(), row.description(), null);
-            String label = singleChangeKey(row).map(labels::get).orElse(null);
-            return auditLogEntryMapper.toChange(metadata, row.singleEntityType(), label, null);
+            return auditLogEntryMapper.toChange(metadata, row.singleEntityType(), label, changes);
         }
         return auditLogEntryMapper.toTransaction(row);
     }

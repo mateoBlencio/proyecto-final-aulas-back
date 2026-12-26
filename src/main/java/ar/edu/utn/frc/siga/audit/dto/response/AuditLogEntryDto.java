@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.audit.dto.response;
 
+import ar.edu.utn.frc.siga.audit.AuditUser;
 import ar.edu.utn.frc.siga.audit.model.ActorType;
 import ar.edu.utn.frc.siga.audit.model.RevisionKind;
 
@@ -26,10 +27,11 @@ import java.util.List;
  * {@code actorType} indicates whether a person ({@code HUMAN}) or a system process ({@code SYSTEM}) made
  * the change; a null {@code user} with {@code HUMAN} is a request from the public form.
  * {@code recordLabel} is a readable name for the record of a {@code CHANGE} (null if unavailable); it is calculated on read.
- * {@code changes} is the field-level diff of a {@code CHANGE}. It is only filled in the items of
- * {@code GET /v1/audit/operations/{operationId}} and {@code GET /v1/audit/revisions/{revision}}; it is null in the
- * main listing and in {@code OPERATION} and {@code TRANSACTION}. It is empty when no audited field changed.
- * In a drill-down, null means the audited state of the record is not available.
+ * {@code changes} is the field-level diff of a record. It is filled in the items of
+ * {@code GET /v1/audit/operations/{operationId}} and {@code GET /v1/audit/revisions/{revision}}, and in the main
+ * listing for the entries that touch a single record ({@code CHANGE}, or {@code OPERATION} with
+ * {@code recordCount == 1}, which also carries {@code recordLabel}). It is empty when no audited field changed.
+ * Null means the entry covers several records or the audited state of the record is not available.
  * For {@code OPERATION} and {@code TRANSACTION}, {@code kind} is the change type shared by all their rows,
  * or null if they are mixed. When the {@code kind} filter is applied, it always matches the filter.
  */
@@ -40,12 +42,16 @@ public record AuditLogEntryDto(
         String user,
         @Schema(description = "Nombre y apellido del usuario. Null si user es null o el usuario ya no existe.")
         String userFullName,
+        @Schema(description = "Id del usuario que hizo el cambio. Null si user es null o el usuario ya no existe.")
+        Long userId,
+        @Schema(description = "Versión de la foto de perfil del usuario que hizo el cambio. Null si no tiene foto.")
+        Long photoVersion,
         ActorType actorType,
         String description,
         RevisionKind kind,
         String entityType,
         String recordId,
-        @Schema(description = "Etiqueta legible del registro de un CHANGE (por ejemplo, 'Aula 101, Central · 04/03/2026'). "
+        @Schema(description = "Etiqueta legible del registro de una entrada de un solo registro (por ejemplo, 'Aula 101, Central · 04/03/2026'). "
                 + "Null si la entidad no tiene etiqueta o no se pudo resolver; usar recordId en ese caso.")
         String recordLabel,
         String operationId,
@@ -54,14 +60,14 @@ public record AuditLogEntryDto(
         String parentOperationId,
         Integer recordCount,
         List<String> entityTypes,
-        @Schema(description = "Diff por campo de un CHANGE. Null en el listado principal y en OPERATION/TRANSACTION. "
-                + "Vacío si no cambió ningún campo auditado. En un drill-down, null si el estado auditado "
-                + "del registro no está disponible.")
+        @Schema(description = "Diff por campo de un registro. Null en las entradas de varios registros y si el "
+                + "estado auditado no está disponible. Vacío si no cambió ningún campo auditado.")
         List<FieldChangeDto> changes) {
 
     // Static so MapStruct does not read it as a fluent setter.
-    public static AuditLogEntryDto withUserFullName(AuditLogEntryDto entry, String fullName) {
-        return new AuditLogEntryDto(entry.type, entry.revision, entry.date, entry.user, fullName, entry.actorType,
+    public static AuditLogEntryDto withActor(AuditLogEntryDto entry, AuditUser actor) {
+        return new AuditLogEntryDto(entry.type, entry.revision, entry.date, entry.user, actor.fullName(), actor.id(),
+                actor.photoVersion(), entry.actorType,
                 entry.description, entry.kind, entry.entityType, entry.recordId, entry.recordLabel, entry.operationId,
                 entry.parentOperationId, entry.recordCount, entry.entityTypes, entry.changes);
     }

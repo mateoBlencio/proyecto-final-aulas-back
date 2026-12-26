@@ -37,11 +37,13 @@ docs {
     entityType y recordId; 'description' se deriva del tipo de cambio
     ("Alta de ...", "Modificación de ...", "Baja de ..."). Trae 'recordLabel'
     (ver abajo).
-  'recordLabel' es el nombre legible del registro de un CHANGE, por ejemplo
+  'recordLabel' es el nombre legible del registro de una entrada de un solo
+  registro (CHANGE, u OPERATION con recordCount 1), por ejemplo
   "Aula 101, Central · 04/03/2026" para una asignación. Se calcula al leer y
   es null si la entidad no tiene etiqueta (Configuración, ítems de solicitud)
-  o no se pudo resolver; en ese caso usar recordId. En OPERATION y TRANSACTION
-  'recordLabel' es siempre null.
+  o no se pudo resolver. En las entradas de varios registros es siempre null.
+  'userId' y 'photoVersion' identifican a quien hizo el cambio; son null si
+  'user' es null o ya no existe, y photoVersion también si no tiene foto.
   En OPERATION y TRANSACTION, 'kind' viene informado si todos sus cambios
   comparten el mismo tipo; si no, es null.
 
@@ -67,7 +69,7 @@ docs {
   Cada entrada trae 'actorType' (HUMAN | SYSTEM). user null con actorType=HUMAN
   es una solicitud del formulario público.
 
-  'changes' viene siempre null en este listado: el diff por campo se obtiene
-  en GET /v1/audit/operations/{operationId} y GET /v1/audit/revisions/{revision}.
-  Un type=CHANGE suelto se abre con esta última usando su 'revision'.
+  'changes' trae el diff por campo en las entradas de un solo registro; en las
+  de varios es null y se obtiene en GET /v1/audit/operations/{operationId} y
+  GET /v1/audit/revisions/{revision}.
 }
