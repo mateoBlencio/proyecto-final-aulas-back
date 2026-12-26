@@ -27,6 +27,7 @@ import ar.edu.utn.frc.siga.allocation.service.AllocationService;
 import ar.edu.utn.frc.siga.allocation.model.ConflictType;
 import ar.edu.utn.frc.siga.allocation.model.OccurrenceIssueType;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardEventDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardGroupsDto;
 import ar.edu.utn.frc.siga.allocation.service.OccurrenceBoardService;
 import ar.edu.utn.frc.siga.allocation.service.command.ClassroomWithdrawalCommand;
 import ar.edu.utn.frc.siga.common.security.BuildingScope;
@@ -34,6 +35,7 @@ import ar.edu.utn.frc.siga.common.security.BuildingScopeResolver;
 import ar.edu.utn.frc.siga.common.security.Permission;
 import ar.edu.utn.frc.siga.events.service.AcademicEventService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -201,7 +203,7 @@ public class AllocationController {
                        + "alcance y sus problemas; los slots sin aula se ven siempre y los liberados siguen la regla "
                        + "de /releases; una fecha sin slots visibles no aparece. Los espejos retirados por un pedido "
                        + "de aula (MIRROR_RETIRED) no aparecen. 'sort=campo,asc|desc' acepta subject, dayOfWeek, "
-                       + "startTime, enrolled, commissionCode y nextUnallocatedDate (otra propiedad da 400); sin sort, "
+                       + "startTime, enrolled, commissionCode, nextUnallocatedDate, nextDate y roomChangeCount (otra propiedad da 400); sin sort, "
                        + "orden por id del evento, que también desempata. 'nextUnallocatedDate' es la primera fecha "
                        + "futura sin aula y 'futureDates' las fechas futuras con su situación (ALLOCATED, UNALLOCATED o "
                        + "RELEASED), ambas sin aplicar 'issues'; al ordenar, los eventos sin esa fecha van al final en "
@@ -214,11 +216,35 @@ public class AllocationController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) DayOfWeek dayOfWeek,
             @RequestParam(required = false) String specialty,
+            @Parameter(description = "Solo eventos con esa cantidad de cambios de aula o más")
+            @RequestParam(required = false) @Min(1) Integer minRoomChanges,
             @PageableDefault(size = 20) Pageable pageable) {
         log.debug("GET /v1/allocations/occurrences-board: from={}, to={}, onlyFuture={}, issues={}, q={}, dayOfWeek={}, specialty={}",
                 from, to, onlyFuture, issues, q, dayOfWeek, specialty);
         return ResponseEntity.ok(occurrenceBoardService.findBoard(
-                from, to, onlyFuture, issues, q, dayOfWeek, specialty, pageable));
+                from, to, onlyFuture, issues, q, dayOfWeek, specialty, minRoomChanges, pageable));
+    }
+
+    @GetMapping("/occurrences-board/groups")
+    @PreAuthorize("hasAuthority('PERM_CONFLICT_READ')")
+    @Operation(summary = "Contar los eventos del tablero por fecha",
+               description = "Mismos filtros que /occurrences-board, sin paginado. Cuenta los eventos por su próxima "
+                       + "clase (nextDate) o, con 'issues=UNALLOCATED', por la próxima sin aula "
+                       + "(nextUnallocatedDate): esta semana, la próxima, más adelante y sin clases por venir. La "
+                       + "semana va de lunes a domingo. Los cuatro grupos vienen siempre y suman 'total'.")
+    public ResponseEntity<OccurrenceBoardGroupsDto> countOccurrencesBoardGroups(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "true") boolean onlyFuture,
+            @RequestParam(required = false) Set<OccurrenceIssueType> issues,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) DayOfWeek dayOfWeek,
+            @RequestParam(required = false) String specialty,
+            @RequestParam(required = false) @Min(1) Integer minRoomChanges) {
+        log.debug("GET /v1/allocations/occurrences-board/groups: from={}, to={}, onlyFuture={}, issues={}, q={}",
+                from, to, onlyFuture, issues, q);
+        return ResponseEntity.ok(occurrenceBoardService.countByDateGroup(
+                from, to, onlyFuture, issues, q, dayOfWeek, specialty, minRoomChanges));
     }
 
     @GetMapping("/occurrences-board/unallocated-by-specialty")

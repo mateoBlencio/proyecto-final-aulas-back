@@ -14,6 +14,11 @@ public record OccurrenceBoardEventDto(
                 + "Null si no le falta en ninguna.")
         LocalDate nextUnallocatedDate,
         @Schema(description = "Todas las fechas futuras visibles del rango, ascendentes, sin aplicar 'issues'.")
-        List<OccurrenceBoardFutureDateDto> futureDates
+        List<OccurrenceBoardFutureDateDto> futureDates,
+        @Schema(description = "Primera fecha futura visible del rango, sin aplicar 'issues'. Null si no queda ninguna.")
+        LocalDate nextDate,
+        @Schema(description = "Operaciones hechas por personas que pasaron el evento de un aula a otra. No cuenta la "
+                + "primera asignación, quitar el aula, la importación ni SysAcad.")
+        int roomChangeCount
 ) {
 }

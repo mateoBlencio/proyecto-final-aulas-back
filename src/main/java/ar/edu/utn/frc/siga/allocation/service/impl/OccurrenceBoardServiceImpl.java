@@ -5,6 +5,9 @@ import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardAllocationDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardClassroomDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardDateDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardEventDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardGroupsDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardGroupsDto.Group;
+import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardGroupsDto.Key;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardFutureDateDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardSlotDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardSummaryDto;
@@ -17,6 +20,7 @@ import ar.edu.utn.frc.siga.allocation.model.Allocation;
 import ar.edu.utn.frc.siga.allocation.model.FutureDateRoom;
 import ar.edu.utn.frc.siga.allocation.model.OccurrenceIssueType;
 import ar.edu.utn.frc.siga.allocation.repository.AllocationRepository;
+import ar.edu.utn.frc.siga.allocation.repository.RoomChangeRepository;
 import ar.edu.utn.frc.siga.allocation.repository.UnallocatedBySpecialtyRepository;
 import ar.edu.utn.frc.siga.allocation.service.OccurrenceBoardService;
 import ar.edu.utn.frc.siga.allocation.validator.OccupiedSlot;
@@ -49,9 +53,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -73,8 +79,10 @@ import java.util.stream.Stream;
 public class OccurrenceBoardServiceImpl implements OccurrenceBoardService {
 
     private static final String NEXT_UNALLOCATED_DATE = "nextUnallocatedDate";
+    private static final String NEXT_DATE = "nextDate";
+    private static final String ROOM_CHANGE_COUNT = "roomChangeCount";
     private static final Set<String> SORTABLE = Stream.concat(UnallocatedConflictComparator.SORTABLE.stream(),
-            Stream.of(NEXT_UNALLOCATED_DATE)).collect(Collectors.toUnmodifiableSet());
+            Stream.of(NEXT_UNALLOCATED_DATE, NEXT_DATE, ROOM_CHANGE_COUNT)).collect(Collectors.toUnmodifiableSet());
 
     private final OccurrenceService occurrenceService;
     private final AllocationRepository allocationRepository;
@@ -84,24 +92,67 @@ public class OccurrenceBoardServiceImpl implements OccurrenceBoardService {
     private final ConflictDateRange dateRange;
     private final OccurrenceBoardCache cache;
     private final UnallocatedBySpecialtyRepository unallocatedBySpecialtyRepository;
+    private final RoomChangeRepository roomChangeRepository;
 
     @Override
     public Page<OccurrenceBoardEventDto> findBoard(LocalDate from, LocalDate to, boolean onlyFuture,
                                                    Set<OccurrenceIssueType> issues, String q, DayOfWeek dayOfWeek,
-                                                   String specialty, Pageable pageable) {
+                                                   String specialty, Integer minRoomChanges, Pageable pageable) {
         Paging.requireSortable(pageable.getSort(), SORTABLE);
-        ConflictDateRange.Range range = resolveRange(from, to, onlyFuture);
-        BuildingScope scope = buildingScopeResolver.scopeFor(Permission.CONFLICT_READ);
-        OccurrenceBoardCache.Key key = new OccurrenceBoardCache.Key(scope, range.from(), range.to(), onlyFuture,
-                issues, q, dayOfWeek, specialty);
-
-        List<OccurrenceBoardEventDto> items = new ArrayList<>(cache.get(key, () -> computeBoard(key)));
+        List<OccurrenceBoardEventDto> items =
+                matchingBoard(from, to, onlyFuture, issues, q, dayOfWeek, specialty, minRoomChanges);
         items.sort(UnallocatedConflictComparator.of(pageable.getSort(), OccurrenceBoardEventDto::event,
-                Map.of(NEXT_UNALLOCATED_DATE, OccurrenceBoardServiceImpl::byNextUnallocatedDate)));
+                Map.of(NEXT_UNALLOCATED_DATE, order -> byDate(order, OccurrenceBoardEventDto::nextUnallocatedDate),
+                        NEXT_DATE, order -> byDate(order, OccurrenceBoardEventDto::nextDate),
+                        ROOM_CHANGE_COUNT, OccurrenceBoardServiceImpl::byRoomChangeCount)));
 
         log.info("Tablero de ocurrencias listado: onlyFuture={}, issues={}, eventos={}",
                 onlyFuture, issues, items.size());
         return Paging.of(items, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+    }
+
+    private List<OccurrenceBoardEventDto> matchingBoard(LocalDate from, LocalDate to, boolean onlyFuture,
+                                                        Set<OccurrenceIssueType> issues, String q, DayOfWeek dayOfWeek,
+                                                        String specialty, Integer minRoomChanges) {
+        ConflictDateRange.Range range = resolveRange(from, to, onlyFuture);
+        OccurrenceBoardCache.Key key = new OccurrenceBoardCache.Key(
+                buildingScopeResolver.scopeFor(Permission.CONFLICT_READ), range.from(), range.to(), onlyFuture,
+                issues, q, dayOfWeek, specialty);
+        List<OccurrenceBoardEventDto> items = new ArrayList<>(cache.get(key, () -> computeBoard(key)));
+        if (minRoomChanges != null) {
+            items.removeIf(item -> item.roomChangeCount() < minRoomChanges);
+        }
+        return items;
+    }
+
+    @Override
+    public OccurrenceBoardGroupsDto countByDateGroup(LocalDate from, LocalDate to, boolean onlyFuture,
+                                                     Set<OccurrenceIssueType> issues, String q, DayOfWeek dayOfWeek,
+                                                     String specialty, Integer minRoomChanges) {
+        boolean byMissingRoom = Set.of(OccurrenceIssueType.UNALLOCATED).equals(issues);
+        List<OccurrenceBoardEventDto> items =
+                matchingBoard(from, to, onlyFuture, issues, q, dayOfWeek, specialty, minRoomChanges);
+        LocalDate today = LocalDate.now();
+        LocalDate sunday = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+        Map<Key, Integer> counts = new EnumMap<>(Key.class);
+        items.stream()
+                .map(byMissingRoom ? OccurrenceBoardEventDto::nextUnallocatedDate : OccurrenceBoardEventDto::nextDate)
+                .forEach(date -> counts.merge(groupOf(date, sunday), 1, Integer::sum));
+        return new OccurrenceBoardGroupsDto(items.size(), List.of(
+                new Group(Key.THIS_WEEK, today, sunday, counts.getOrDefault(Key.THIS_WEEK, 0)),
+                new Group(Key.NEXT_WEEK, sunday.plusDays(1), sunday.plusWeeks(1), counts.getOrDefault(Key.NEXT_WEEK, 0)),
+                new Group(Key.LATER, sunday.plusWeeks(1).plusDays(1), null, counts.getOrDefault(Key.LATER, 0)),
+                new Group(Key.NO_UPCOMING, null, null, counts.getOrDefault(Key.NO_UPCOMING, 0))));
+    }
+
+    private static Key groupOf(LocalDate date, LocalDate sunday) {
+        if (date == null) {
+            return Key.NO_UPCOMING;
+        }
+        if (!date.isAfter(sunday)) {
+            return Key.THIS_WEEK;
+        }
+        return date.isAfter(sunday.plusWeeks(1)) ? Key.LATER : Key.NEXT_WEEK;
     }
 
     @Override
@@ -121,10 +172,16 @@ public class OccurrenceBoardServiceImpl implements OccurrenceBoardService {
         return onlyFuture ? dateRange.resolve(from, to) : dateRange.resolveFromPeriodStart(from, to);
     }
 
-    private static Comparator<OccurrenceBoardEventDto> byNextUnallocatedDate(Sort.Order order) {
+    private static Comparator<OccurrenceBoardEventDto> byRoomChangeCount(Sort.Order order) {
+        Comparator<OccurrenceBoardEventDto> ascending = Comparator.comparingInt(OccurrenceBoardEventDto::roomChangeCount);
+        return order.isAscending() ? ascending : ascending.reversed();
+    }
+
+    private static Comparator<OccurrenceBoardEventDto> byDate(Sort.Order order,
+                                                              Function<OccurrenceBoardEventDto, LocalDate> date) {
         Comparator<LocalDate> direction = order.isAscending()
                 ? Comparator.naturalOrder() : Comparator.reverseOrder();
-        return Comparator.comparing(OccurrenceBoardEventDto::nextUnallocatedDate, Comparator.nullsLast(direction));
+        return Comparator.comparing(date, Comparator.nullsLast(direction));
     }
 
     @Override
@@ -142,6 +199,7 @@ public class OccurrenceBoardServiceImpl implements OccurrenceBoardService {
                 .collect(Collectors.groupingBy(OccurrenceSlotDto::eventId, LinkedHashMap::new,
                         Collectors.groupingBy(OccurrenceSlotDto::date, TreeMap::new, Collectors.toList())));
 
+        Map<Long, Integer> roomChanges = roomChangeRepository.countByEvent(slotsByEventDate.keySet(), key.scope());
         List<OccurrenceBoardEventDto> items = new ArrayList<>();
         slotsByEventDate.forEach((eventId, slotsByDate) -> {
             AcademicEventResponseDto event = input.eventById().get(eventId);
@@ -154,7 +212,9 @@ public class OccurrenceBoardServiceImpl implements OccurrenceBoardService {
             if (!shown.isEmpty()) {
                 List<OccurrenceBoardFutureDateDto> futureDates = futureDatesOf(dates);
                 items.add(new OccurrenceBoardEventDto(event, summarize(dates), shown,
-                        nextUnallocated(futureDates), futureDates));
+                        nextUnallocated(futureDates), futureDates,
+                        futureDates.isEmpty() ? null : futureDates.getFirst().date(),
+                        roomChanges.getOrDefault(eventId, 0)));
             }
         });
         return items;
