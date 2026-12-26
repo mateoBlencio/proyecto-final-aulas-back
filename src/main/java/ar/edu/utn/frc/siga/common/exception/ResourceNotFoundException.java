@@ -28,6 +28,7 @@ public class ResourceNotFoundException extends SigaAppException {
             Map.entry("ArchivedCycle", "el ciclo archivado"),
             Map.entry("Allocation", "la asignación"),
             Map.entry("Classroom", "el aula"),
+            Map.entry("ClassroomCamera", "la cámara del aula"),
             Map.entry("ClassroomType", "el tipo de aula"),
             Map.entry("ResourceType", "el tipo de recurso"),
             Map.entry("Building", "el edificio"),

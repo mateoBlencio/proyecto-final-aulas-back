@@ -138,7 +138,7 @@ public class HttpCameraCountClient {
 
     private static CameraCountResponseDto toCount(RawCount raw) {
         return new CameraCountResponseDto(countStatus(raw.estado()), raw.cantidad(), raw.estimado(),
-                raw.muestrasPedidas(), raw.muestrasOk(), raw.medidoEn(), raw.duracionMs());
+                raw.muestrasPedidas(), raw.muestrasOk(), raw.medidoEn(), raw.duracionMs(), raw.modelo());
     }
 
     private static CameraProbeResponseDto toProbe(RawProbe raw) {
@@ -152,7 +152,7 @@ public class HttpCameraCountClient {
             case "cargando" -> false;
             default -> throw unknownValue("estado", raw.estado());
         };
-        return new CameraCountHealthResponseDto(ready, raw.estimador(), raw.version());
+        return new CameraCountHealthResponseDto(ready, raw.estimador(), raw.version(), raw.modelo());
     }
 
     private static CameraCountStatus countStatus(String estado) {

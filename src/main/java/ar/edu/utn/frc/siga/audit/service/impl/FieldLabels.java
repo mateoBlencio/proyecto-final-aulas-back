@@ -58,7 +58,8 @@ public final class FieldLabels {
             Map.entry("permissionMode", "Modo de permisos"), Map.entry("classroom", "Aula"),
             Map.entry("targetKind", "Tipo de destino"), Map.entry("targetId", "Destino"),
             Map.entry("resourceType", "Tipo de recurso"), Map.entry("quantity", "Cantidad"),
-            Map.entry("valueKind", "Tipo de valor"));
+            Map.entry("valueKind", "Tipo de valor"),
+            Map.entry("connectionVerified", "Conexión verificada"), Map.entry("urlUpdatedAt", "URL actualizada"));
 
     private static final Map<String, String> CONSTANTS = Map.ofEntries(
             Map.entry("MANUAL", "Manual"), Map.entry("AUTOMATIC", "Automática"), Map.entry("IMPORTED", "Importada"),

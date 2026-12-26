@@ -46,6 +46,9 @@ siga:
     api-key: integration-test-unused
   camera-count:
     enabled: false
+  occupancy:
+    # Clave exclusiva de tests (base64 de 32 bytes).
+    camera-url-key: aW50ZWdyYXRpb24tdGVzdC1jYW1lcmEta2V5LTMyYiE=
   # Los contextos cacheados comparten el Postgres: con el intervalo por defecto (PT1M) el reintento de
   # cualquiera de ellos puede reclamar filas que otro test está por reclamar. La corrida al arrancar
   # el contexto sigue ocurriendo; el test que lo necesita mockea NotificationRetryScheduler.

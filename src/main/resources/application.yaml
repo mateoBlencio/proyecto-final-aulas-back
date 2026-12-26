@@ -307,6 +307,8 @@ siga:
     api-key: ${CONTEO_API_KEY:}
     connect-timeout: 5s
     read-timeout: ${CONTEO_TIMEOUT_SEG:90}s
+  occupancy:
+    camera-url-key: ${CAMERA_URL_KEY}
   notifications:
     max-attempts: 5
     retry-interval: PT1M

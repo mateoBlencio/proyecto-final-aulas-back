@@ -59,6 +59,17 @@ class RtspUrlsTest {
         assertThat(RtspUrls.mask(url)).isEqualTo("***");
     }
 
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {
+            "rtsp://admin:12#s3cr3t@172.16.1.10/x",
+            "rtsp://admin:12?s3cr3t@172.16.1.10/x",
+            "rtsp://admin:12/s3cr3t@172.16.1.10/x"
+    })
+    @DisplayName("clave con #, ? o / sin escapar: devuelve *** sin filtrar usuario ni clave")
+    void doesNotLeakPasswordWithRawDelimiters(String url) {
+        assertThat(RtspUrls.mask(url)).isEqualTo("***");
+    }
+
     @Test
     @DisplayName("clave con @ sin escapar: el host no se puede determinar y devuelve *** sin filtrar la clave")
     void doesNotLeakPasswordWithRawAtSign() {

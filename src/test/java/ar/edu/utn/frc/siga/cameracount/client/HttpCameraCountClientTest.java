@@ -102,6 +102,43 @@ class HttpCameraCountClientTest {
         return withStatus(HttpStatusCode.valueOf(status)).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 
+    @Test
+    @DisplayName("count con modelo: lo mapea a model")
+    void countMapsModel() {
+        expectCount(withSuccess(COUNT_OK.replace("{", "{\"modelo\":\"yolo11n\","), MediaType.APPLICATION_JSON));
+
+        assertThat(client.count(RTSP, 5).model()).isEqualTo("yolo11n");
+    }
+
+    @Test
+    @DisplayName("count sin modelo (servicio todavía sin desplegar): model null y el resto se mapea")
+    void countToleratesMissingModel() {
+        expectCount(withSuccess(COUNT_OK, MediaType.APPLICATION_JSON));
+
+        CameraCountResponseDto count = client.count(RTSP, 5);
+
+        assertThat(count.model()).isNull();
+        assertThat(count.people()).isEqualTo(3);
+    }
+
+    @ParameterizedTest(name = "modelo en el body={0} -> model={1}")
+    @CsvSource(value = {
+            "'\"modelo\":\"yolo11n\",' | yolo11n",
+            "'\"modelo\":null,' | null",
+            "'' | null"
+    }, delimiter = '|', nullValues = "null", quoteCharacter = '\'')
+    @DisplayName("health: mapea modelo y tolera null o ausente")
+    void healthMapsModelAndToleratesItsAbsence(String modelField, String expected) {
+        expectHealth(withSuccess("{" + (modelField == null ? "" : modelField)
+                        + "\"estado\":\"ok\",\"modelo_cargado\":true,\"estimador\":\"yolo\",\"version\":\"0.1.0\"}",
+                MediaType.APPLICATION_JSON));
+
+        CameraCountHealthResponseDto health = client.health();
+
+        assertThat(health.model()).isEqualTo(expected);
+        assertThat(health.ready()).isTrue();
+    }
+
     private static String requestBody(String rtspUrl, Integer samples) {
         return "{\"rtsp_url\":\"" + rtspUrl + "\"" + (samples == null ? "" : ",\"muestras\":" + samples) + "}";
     }
@@ -137,7 +174,7 @@ class HttpCameraCountClientTest {
         CameraCountResponseDto count = client.count(RTSP, 5);
 
         assertThat(count).isEqualTo(new CameraCountResponseDto(CameraCountStatus.OK, 3, 3.4086, 5, 5,
-                Instant.parse("2026-10-24T03:43:43Z"), 24117L));
+                Instant.parse("2026-10-24T03:43:43Z"), 24117L, null));
         server.verify();
     }
 
@@ -342,7 +379,7 @@ class HttpCameraCountClientTest {
                 "{\"estado\":\"ok\",\"modelo_cargado\":true,\"estimador\":\"yolo\",\"version\":\"0.1.0\"}",
                 MediaType.APPLICATION_JSON));
 
-        assertThat(client.health()).isEqualTo(new CameraCountHealthResponseDto(true, "yolo", "0.1.0"));
+        assertThat(client.health()).isEqualTo(new CameraCountHealthResponseDto(true, "yolo", "0.1.0", null));
         server.verify();
     }
 
@@ -437,7 +474,7 @@ class HttpCameraCountClientTest {
         expectHealth(json(503,
                 "{\"estado\":\"cargando\",\"modelo_cargado\":false,\"estimador\":null,\"version\":\"0.1.0\"}"));
 
-        assertThat(client.health()).isEqualTo(new CameraCountHealthResponseDto(false, null, "0.1.0"));
+        assertThat(client.health()).isEqualTo(new CameraCountHealthResponseDto(false, null, "0.1.0", null));
     }
 
     @ParameterizedTest(name = "HTTP {0}")
