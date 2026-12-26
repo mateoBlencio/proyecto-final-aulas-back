@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ar.edu.utn.frc.siga.auth.exception.ProfilePhotoException;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import org.junit.jupiter.api.DisplayName;
@@ -88,6 +89,28 @@ class ProfilePhotoProcessorTest {
     @DisplayName("rechaza una imagen de más de 25 megapíxeles")
     void rejectsTooManyPixels() {
         assertRejected(binaryPng(6000, 5000), HttpStatus.BAD_REQUEST, "megapíxeles");
+    }
+
+    @Test
+    @DisplayName("una imagen muy angosta decodifica solo el cuadrado central, no los 25 megapíxeles")
+    void decodesOnlyTheCentralSquare() throws IOException {
+        BufferedImage decoded = ProfilePhotoProcessor.decode(binaryPng(40000, 600), "png");
+
+        assertThat(decoded.getWidth()).isEqualTo(600);
+        assertThat(decoded.getHeight()).isEqualTo(600);
+    }
+
+    @Test
+    @DisplayName("rechaza un JPEG con una cantidad anormal de pasadas")
+    void rejectsScanBomb() {
+        byte[] jpeg = twoColors("jpeg", 32, 32);
+        byte[] bomb = Arrays.copyOf(jpeg, jpeg.length + 2 * 200);
+        for (int i = jpeg.length; i < bomb.length; i += 2) {
+            bomb[i] = (byte) 0xFF;
+            bomb[i + 1] = (byte) 0xDA;
+        }
+
+        assertRejected(bomb, HttpStatus.BAD_REQUEST, "No se pudo leer");
     }
 
     private void assertRejected(byte[] source, HttpStatus status, String detail) {

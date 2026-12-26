@@ -61,6 +61,9 @@ public class AccountController {
         if (file == null) {
             throw ProfilePhotoException.missingFile();
         }
+        if (file.getSize() > UserPhotoService.MAX_BYTES) {
+            throw ProfilePhotoException.tooLarge();
+        }
         userPhotoService.replace(principal.getEmail(), file.getBytes());
         return ResponseEntity.ok(accountService.me(principal));
     }

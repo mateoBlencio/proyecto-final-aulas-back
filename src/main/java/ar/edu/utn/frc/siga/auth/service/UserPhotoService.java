@@ -5,6 +5,8 @@ import java.time.Instant;
 
 public interface UserPhotoService {
 
+    int MAX_BYTES = 2 * 1024 * 1024;
+
     void replace(String email, byte[] source);
 
     void remove(String email);

@@ -3,6 +3,7 @@ package ar.edu.utn.frc.siga.auth;
 import static ar.edu.utn.frc.siga.testsupport.TestImages.read;
 import static ar.edu.utn.frc.siga.testsupport.TestImages.twoColors;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -21,6 +22,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 @DisplayName("Foto de perfil (integración)")
 class ProfilePhotoApiIntegrationTest extends AbstractIntegrationTest {
@@ -29,6 +32,9 @@ class ProfilePhotoApiIntegrationTest extends AbstractIntegrationTest {
     private UserRepository userRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private WebApplicationContext context;
 
     private record Person(MockMvc mvc, String email, long id) {
     }
@@ -98,6 +104,22 @@ class ProfilePhotoApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.detail").value("El usuario no tiene foto de perfil."));
         owner.mvc().perform(get("/v1/users/{id}/photo", 999_999_999L))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("sin autenticar no se puede ver, subir ni quitar una foto")
+    void rejectsAnonymous() throws Exception {
+        Person owner = person();
+        upload(owner, twoColors("png", 300, 300));
+        MockMvc anonymous = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+
+        anonymous.perform(get("/v1/users/{id}/photo", owner.id())).andExpect(status().isUnauthorized());
+        anonymous.perform(delete("/v1/users/me/photo")).andExpect(status().isUnauthorized());
+        anonymous.perform(multipart(HttpMethod.PUT, "/v1/users/me/photo")
+                        .file(new MockMultipartFile("file", "a.png", "image/png", twoColors("png", 10, 10))))
+                .andExpect(status().isUnauthorized());
+
+        owner.mvc().perform(get("/v1/users/{id}/photo", owner.id())).andExpect(status().isOk());
     }
 
     @Test
