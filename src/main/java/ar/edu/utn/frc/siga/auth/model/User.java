@@ -8,6 +8,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -49,6 +50,9 @@ public class User {
 
     @Column(name = "apellido", nullable = false, length = 100)
     private String lastName;
+
+    @Column(name = "foto_actualizada_en")
+    private Instant photoUpdatedAt;
 
     @Builder.Default
     @NotAudited

@@ -6,6 +6,12 @@ import ar.edu.utn.frc.siga.auth.dto.request.UpdateUserEnabledRequestDto;
 import ar.edu.utn.frc.siga.auth.dto.response.RoleAssignmentDto;
 import ar.edu.utn.frc.siga.auth.dto.response.UserResponseDto;
 import ar.edu.utn.frc.siga.auth.model.SystemRole;
+import ar.edu.utn.frc.siga.auth.model.UserPhoto;
+import ar.edu.utn.frc.siga.auth.service.UserPhotoService;
+import io.swagger.v3.oas.annotations.Operation;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.web.context.request.WebRequest;
 import ar.edu.utn.frc.siga.auth.security.SecurityUser;
 import ar.edu.utn.frc.siga.auth.service.RoleAssignmentService;
 import ar.edu.utn.frc.siga.auth.service.UserService;
@@ -40,6 +46,7 @@ public class UserController {
 
     private final UserService userService;
     private final RoleAssignmentService roleAssignmentService;
+    private final UserPhotoService userPhotoService;
 
     @PostMapping
     @PreAuthorize("hasAuthority('PERM_USER_MANAGE')")
@@ -70,6 +77,24 @@ public class UserController {
         Page<UserResponseDto> page = userService.findEnabled(pageable);
         log.info("Usuarios habilitados listados: total={}", page.getTotalElements());
         return ResponseEntity.ok(page);
+    }
+
+    @GetMapping("/{id}/photo")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Foto de perfil de un usuario",
+            description = "JPEG con ETag y caché privada. 304 si If-None-Match coincide; 404 si no tiene foto.")
+    public ResponseEntity<byte[]> photo(@PathVariable Long id, WebRequest request) {
+        String etag = "\"" + userPhotoService.findUpdatedAt(id).toEpochMilli() + "\"";
+        CacheControl cache = CacheControl.noCache().cachePrivate();
+        if (request.checkNotModified(etag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).cacheControl(cache).eTag(etag).build();
+        }
+        UserPhoto photo = userPhotoService.find(id);
+        return ResponseEntity.ok()
+                .cacheControl(cache)
+                .eTag(etag)
+                .contentType(MediaType.parseMediaType(photo.getContentType()))
+                .body(photo.getContent());
     }
 
     @GetMapping("/disabled")
