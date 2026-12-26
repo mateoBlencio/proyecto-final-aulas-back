@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.roomrequest.mapper;
 
+import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository.ItemState;
 import ar.edu.utn.frc.siga.academic.dto.response.CommissionResponseDto;
 import ar.edu.utn.frc.siga.academic.dto.response.SubjectResponseDto;
 import ar.edu.utn.frc.siga.roomrequest.dto.response.AssignedClassroomDto;
@@ -93,7 +94,7 @@ public class RoomRequestComposer {
 
     /** La fila es el ítem, no la solicitud: la cabecera se resuelve una sola vez por {@code request.id} aunque varios ítems compartan página. */
     public List<RoomRequestItemRowDto> composeRows(Collection<RoomRequestItem> items,
-            Map<Long, List<Action>> allowedActionsByItemId) {
+            Map<Long, List<Action>> allowedActionsByItemId, Map<Long, ItemState> stateByItemId) {
         Set<Long> subjectIds = new LinkedHashSet<>();
         Set<Long> commissionIds = new LinkedHashSet<>();
         Set<Long> buildingIds = new LinkedHashSet<>();
@@ -122,7 +123,7 @@ public class RoomRequestComposer {
                     derivedBuilding != null ? derivedBuilding.name() : null,
                     assignedCountByItemId.getOrDefault(item.getId(), 0),
                     allowedActionsByItemId.getOrDefault(item.getId(), List.of()),
-                    overlapsByItemId.containsKey(item.getId())));
+                    overlapsByItemId.containsKey(item.getId()), stateByItemId.get(item.getId())));
         }
         return result;
     }
@@ -146,11 +147,12 @@ public class RoomRequestComposer {
                 catalogsResolver.resolveReleasedTargetDatesByItemId(List.of(item))).getFirst();
     }
 
+    /** For mails and events, which have no reader: the tray state does not apply. */
     public RoomRequestItemDetailDto composeDetail(RoomRequestItem item) {
-        return composeDetail(item, List.of());
+        return composeDetail(item, List.of(), new ItemState(item.getId(), null, false, null, null, true));
     }
 
-    public RoomRequestItemDetailDto composeDetail(RoomRequestItem item, List<Action> allowedActions) {
+    public RoomRequestItemDetailDto composeDetail(RoomRequestItem item, List<Action> allowedActions, ItemState state) {
         Set<Long> subjectIds = new LinkedHashSet<>();
         Set<Long> commissionIds = new LinkedHashSet<>();
         Set<Long> classroomIds = new LinkedHashSet<>();
@@ -177,7 +179,8 @@ public class RoomRequestComposer {
                 composeItems(List.of(item), catalogs, enrolledByEventId, currentClassroomsByItemId,
                 catalogsResolver.resolveReleasedTargetDatesByItemId(List.of(item))).getFirst();
 
-        return new RoomRequestItemDetailDto(header, itemDto, allowedActions, toOverlappingDtos(overlapping, catalogs));
+        return new RoomRequestItemDetailDto(header, itemDto, allowedActions, toOverlappingDtos(overlapping, catalogs),
+                state.occurred(), state.closureReason(), state.seen());
     }
 
     /** Por ítem activo de parcial fuera de horario: los pedidos activos de otra materia que se pisan con él. Un solo query por lote. */

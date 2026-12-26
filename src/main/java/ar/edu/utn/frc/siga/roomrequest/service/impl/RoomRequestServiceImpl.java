@@ -1,5 +1,18 @@
 package ar.edu.utn.frc.siga.roomrequest.service.impl;
 
+import ar.edu.utn.frc.siga.common.util.Maps;
+import ar.edu.utn.frc.siga.roomrequest.dto.RoomRequestTrayCriteria;
+import ar.edu.utn.frc.siga.roomrequest.dto.request.MarkItemsSeenRequestDto;
+import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestTraySummaryDto;
+import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestTraySummaryDto.Group;
+import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestTraySummaryDto.TabCount;
+import ar.edu.utn.frc.siga.roomrequest.exception.InvalidRoomRequestException;
+import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestTab;
+import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository;
+import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository.ItemState;
+import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository.Viewer;
+import ar.edu.utn.frc.siga.settings.api.SettingsReader;
+import ar.edu.utn.frc.siga.settings.model.SettingKey;
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import ar.edu.utn.frc.siga.roomrequest.dto.RoomRequestItemFilter;
@@ -17,8 +30,6 @@ import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestStatus;
 import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestItemRepository;
 import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestRepository;
 import ar.edu.utn.frc.siga.roomrequest.service.RoomRequestService;
-import ar.edu.utn.frc.siga.roomrequest.specification.RoomRequestItemSort;
-import ar.edu.utn.frc.siga.roomrequest.specification.RoomRequestItemSpecification;
 import ar.edu.utn.frc.siga.roomrequest.validator.RoomRequestAccessControl;
 import ar.edu.utn.frc.siga.roomrequest.validator.RoomRequestLimitsValidator;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +40,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.TreeMap;
+import java.util.stream.Stream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +58,8 @@ public class RoomRequestServiceImpl implements RoomRequestService {
 
     private final RoomRequestRepository repository;
     private final RoomRequestItemRepository itemRepository;
+    private final RoomRequestTrayRepository trayRepository;
+    private final SettingsReader settingsReader;
     private final RoomRequestComposer composer;
     private final RoomRequestHandlers handlers;
     private final RoomRequestAccessControl accessControl;
@@ -68,20 +87,23 @@ public class RoomRequestServiceImpl implements RoomRequestService {
     @Transactional(readOnly = true)
     public Page<RoomRequestItemRowDto> findItems(RoomRequestItemFilter filter, Pageable pageable,
             String actorEmail) {
+        requireNoStatusesWithTab(filter);
         log.debug("Listando pedidos de aula: types={}, statuses={}, scope={}, subjectId={}, "
                         + "dateFrom={}, dateTo={}, includePast={}",
                 filter.types(), filter.statuses(), filter.scope(), filter.subjectId(),
                 filter.dateFrom(), filter.dateTo(), filter.includePast());
 
-        RoomRequestItemFilter scoped = scoped(filter, actorEmail);
-        Page<RoomRequestItem> page = itemRepository.findAll(
-                RoomRequestItemSpecification.withFilter(scoped), RoomRequestItemSort.apply(pageable));
+        Page<ItemState> states = trayRepository.find(scoped(filter, actorEmail), viewer(actorEmail), pageable);
+        Map<Long, RoomRequestItem> itemById = Maps.byId(
+                itemRepository.findByIdIn(states.map(ItemState::itemId).toList()), RoomRequestItem::getId);
+        List<RoomRequestItem> items = states.stream().map(state -> itemById.get(state.itemId())).toList();
         RoomRequestAccessControl.Actor actor = accessControl.resolveActor(actorEmail);
         Map<Long, List<RoomRequestAccessControl.Action>> allowedActionsByItemId = new HashMap<>();
-        page.getContent().forEach(item ->
+        items.forEach(item ->
                 allowedActionsByItemId.put(item.getId(), accessControl.allowedActions(item, actor)));
         Page<RoomRequestItemRowDto> result =
-                new PageImpl<>(composer.composeRows(page.getContent(), allowedActionsByItemId), page.getPageable(), page.getTotalElements());
+                new PageImpl<>(composer.composeRows(items, allowedActionsByItemId,
+                        Maps.byId(states.getContent(), ItemState::itemId)), pageable, states.getTotalElements());
         log.info("Pedidos de aula listados: total={}", result.getTotalElements());
         return result;
     }
@@ -95,12 +117,81 @@ public class RoomRequestServiceImpl implements RoomRequestService {
 
         RoomRequestItemFilter base = scoped(RoomRequestItemFilter.of(null, null, null, null, null, null, includePast,
                 requiresSpecialAssignment, null, partiallyResolved, null), actorEmail);
-        Map<RoomRequestStatus, Long> byStatus = itemRepository.countByStatus(RoomRequestItemSpecification.withFilter(base));
+        Map<RoomRequestStatus, Long> byStatus = trayRepository.countByStatus(base, viewer(actorEmail));
         List<RoomRequestItemStatusCountDto> counts = Arrays.stream(RoomRequestStatus.values())
                 .map(status -> new RoomRequestItemStatusCountDto(status, byStatus.getOrDefault(status, 0L)))
                 .toList();
         log.info("Pedidos de aula contados por estado: {}", counts);
         return counts;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RoomRequestTraySummaryDto summarize(RoomRequestItemFilter filter, String actorEmail) {
+        requireNoStatusesWithTab(filter);
+        RoomRequestTab tab = filter.tray().tab();
+        RoomRequestItemFilter scoped = scoped(filter, actorEmail);
+        Viewer viewer = viewer(actorEmail);
+        Map<RoomRequestTab, TabCount> counts = trayRepository.countByTab(
+                scoped.with(scoped.tray().withTab(null)), viewer);
+        List<TabCount> tabs = Arrays.stream(RoomRequestTab.values())
+                .filter(value -> value != RoomRequestTab.DERIVED || !viewer.auxiliary())
+                .map(value -> counts.getOrDefault(value, new TabCount(value, 0, 0)))
+                .toList();
+        Map<LocalDate, Long> byDate = trayRepository.countByDate(scoped, viewer);
+        List<Group> groups = tab == RoomRequestTab.CLOSED ? groupsByMonth(byDate) : groupsByDueDate(byDate);
+        log.info("Bandeja de pedidos resumida: tab={}, grupos={}", tab, groups.size());
+        return new RoomRequestTraySummaryDto(tabs, groups);
+    }
+
+    private static List<Group> groupsByMonth(Map<LocalDate, Long> byDate) {
+        Map<YearMonth, Long> byMonth = new TreeMap<>(Comparator.reverseOrder());
+        byDate.forEach((date, count) -> byMonth.merge(YearMonth.from(date), count, Long::sum));
+        return byMonth.entrySet().stream()
+                .map(entry -> new Group(entry.getKey().toString(), entry.getKey().atDay(1),
+                        entry.getKey().atEndOfMonth(), entry.getValue()))
+                .toList();
+    }
+
+    private List<Group> groupsByDueDate(Map<LocalDate, Long> byDate) {
+        LocalDate today = LocalDate.now();
+        LocalDate alertEnd = today.plusDays(settingsReader.getInt(SettingKey.ROOM_REQUESTS_ALERT_DAYS_BEFORE_DATE));
+        LocalDate soonEnd = Stream.of(today.plusWeeks(2), alertEnd.plusDays(1)).max(Comparator.naturalOrder()).get();
+        long withinAlert = 0;
+        long soon = 0;
+        long later = 0;
+        for (Map.Entry<LocalDate, Long> entry : byDate.entrySet()) {
+            LocalDate date = entry.getKey();
+            if (date == null || date.isAfter(soonEnd)) {
+                later += entry.getValue();
+            } else if (date.isAfter(alertEnd)) {
+                soon += entry.getValue();
+            } else {
+                withinAlert += entry.getValue();
+            }
+        }
+        return List.of(new Group("WITHIN_ALERT_DAYS", null, alertEnd, withinAlert),
+                new Group("NEXT_TWO_WEEKS", alertEnd.plusDays(1), soonEnd, soon),
+                new Group("LATER", soonEnd.plusDays(1), null, later));
+    }
+
+    @Override
+    @Transactional
+    public void markSeen(MarkItemsSeenRequestDto dto, String actorEmail) {
+        RoomRequestItemFilter all = RoomRequestItemFilter.of(null, null, null, null, null, null, true, null, null, null, null);
+        int marked = trayRepository.markSeen(
+                scoped(all.with(RoomRequestTrayCriteria.NONE.withTab(dto.tab())), actorEmail), dto.ids(), viewer(actorEmail));
+        log.info("Pedidos marcados como vistos: tab={}, marcados={}", dto.tab(), marked);
+    }
+
+    private static void requireNoStatusesWithTab(RoomRequestItemFilter filter) {
+        if (filter.tray().tab() != null && filter.statuses() != null && !filter.statuses().isEmpty()) {
+            throw new InvalidRoomRequestException("'tab' y 'statuses' no se combinan: la pestaña ya define los estados.");
+        }
+    }
+
+    private Viewer viewer(String actorEmail) {
+        return new Viewer(actorEmail, accessControl.readScope(actorEmail).isPresent(), Instant.now());
     }
 
     private RoomRequestItemFilter scoped(RoomRequestItemFilter filter, String actorEmail) {
@@ -115,6 +206,7 @@ public class RoomRequestServiceImpl implements RoomRequestService {
                 .orElseThrow(() -> ResourceNotFoundException.of("RoomRequestItem", itemId));
         accessControl.authorizeRead(item, actorEmail);
         return composer.composeDetail(item,
-                accessControl.allowedActions(item, accessControl.resolveActor(actorEmail)));
+                accessControl.allowedActions(item, accessControl.resolveActor(actorEmail)),
+                trayRepository.findState(itemId, viewer(actorEmail)));
     }
 }

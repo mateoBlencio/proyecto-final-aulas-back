@@ -25,6 +25,11 @@ params:query {
   page: 0
   size: 20
   sort: date,asc
+  ~tab: TO_RESOLVE
+  ~q: analisis
+  ~occurrence: UPCOMING
+  ~closureReason: EXPIRED
+  ~seen: false
 }
 
 docs {
@@ -52,11 +57,15 @@ docs {
   - wasReturned: true/false. Calculado: returnedFromBuildingId != null (queda
     marcado aunque después se haya vuelto a derivar)
 
+  - tab: TO_RESOLVE | DERIVED | NOTIFIED | RESOLVED | CLOSED. No se combina con statuses (400)
+  - q: docente o materia, sin tildes ni mayúsculas (hasta 100 caracteres)
+  - occurrence: UPCOMING | PAST. closureReason: CANCELLED | EXPIRED. seen: relativo al usuario
+
   Las fechas de evento (request.createdAt, decidedAt, derivedAt) viajan como instante
   ISO-8601 con Z; el front las muestra en hora de Buenos Aires.
 
   sort acepta: date, startTime, createdAt (fecha de alta de la solicitud),
-  derivedAt, decidedAt, id. Cualquier otro valor responde 400. Por defecto
+  derivedAt, decidedAt, referenceDate, closedOn, id. Cualquier otro valor responde 400. Por defecto
   ordena por date,startTime ascendente, con id ascendente appendeado como
   desempate.
 

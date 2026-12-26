@@ -1,0 +1,22 @@
+meta {
+  name: Marcar pedidos como vistos
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/v1/room-requests/items/seen
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "ids": [41]
+  }
+}
+
+docs {
+  POST /v1/room-requests/items/seen. Permiso: PERM_ROOM_REQUEST_READ. 204 sin cuerpo.
+  { "ids": [..] } (hasta 200) o { "tab": "TO_RESOLVE" }, nunca ambos (400). Lo que el usuario no puede ver se ignora.
+}
