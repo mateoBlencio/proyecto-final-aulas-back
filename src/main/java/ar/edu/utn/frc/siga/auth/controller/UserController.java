@@ -73,10 +73,12 @@ public class UserController {
     @PreAuthorize("hasAuthority('PERM_USER_MANAGE')")
     @Operation(summary = "Cerrar las sesiones de un usuario",
             description = "Revoca todas sus sesiones sin inhabilitarlo. Un token de acceso ya emitido sirve hasta "
-                    + "vencer. 204 aunque no tenga sesiones abiertas; 404 si el usuario no existe.")
-    public ResponseEntity<Void> closeSessions(@PathVariable Long id) {
+                    + "vencer. 204 aunque no tenga sesiones abiertas; 404 si el usuario no existe; 400 si es "
+                    + "el propio usuario, que cierra la suya con Cerrar sesión.")
+    public ResponseEntity<Void> closeSessions(@PathVariable Long id,
+                                              @AuthenticationPrincipal SecurityUser principal) {
         log.debug("DELETE /v1/users/{}/sessions", id);
-        userService.closeSessions(id);
+        userService.closeSessions(id, principal.getEmail());
         return ResponseEntity.noContent().build();
     }
 

@@ -103,6 +103,21 @@ class CloseSessionsApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("AUTH-RN-04: un Administrador no puede cerrar sus propias sesiones por esta vía: 400 y siguen abiertas")
+    void cannotCloseOwnSessions() throws Exception {
+        Person target = person();
+        String session = login(target);
+        MockMvc self = mockMvcAs(target.email(), SystemRole.ADMINISTRADOR);
+
+        self.perform(delete("/v1/users/{id}/sessions", target.id()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("User domain error"));
+
+        refresh(session).andExpect(status().isOk());
+        assertThat(userRepository.findById(target.id()).orElseThrow().getSessionsClosedAt()).isNull();
+    }
+
+    @Test
     @DisplayName("AUTH-RN-04: sin PERM_USER_MANAGE responde 403 y la sesión sigue abierta; un usuario inexistente, 404")
     void requiresPermissionAndExistingUser() throws Exception {
         Person target = person();

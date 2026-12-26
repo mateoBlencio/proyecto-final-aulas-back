@@ -106,8 +106,12 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     @AuditOperation(value = "Cierre de sesiones de usuario", subject = "User")
-    public void closeSessions(Long id) {
+    public void closeSessions(Long id, String currentUserEmail) {
         User user = findExisting(id);
+        if (isSelf(user, currentUserEmail)) {
+            log.warn("Cierre de sesiones rechazado: el usuario no puede cerrar las propias, id={}", id);
+            throw new UserDomainException("No puede cerrar sus propias sesiones desde la gestión de usuarios.");
+        }
         user.setSessionsClosedAt(Instant.now());
         userRepository.save(user);
         refreshTokenService.revokeAllByUserId(id);
@@ -164,9 +168,13 @@ public class UserServiceImpl implements UserService {
         return userRepository.findBuildingIdsForUserAndRole(AuthDomainProperties.normalizeEmail(email), role);
     }
 
-    // AUTH-RN-06: nadie se inhabilita a sí mismo ni deja al sistema sin administrador habilitado
+    private static boolean isSelf(User target, String currentUserEmail) {
+        return target.getEmail().equals(AuthDomainProperties.normalizeEmail(currentUserEmail));
+    }
+
+    // AUTH-RN-04: nadie se inhabilita a sí mismo ni deja al sistema sin administrador habilitado
     private void requireDisableAllowed(User target, String currentUserEmail) {
-        if (target.getEmail().equals(AuthDomainProperties.normalizeEmail(currentUserEmail))) {
+        if (isSelf(target, currentUserEmail)) {
             log.warn("Inhabilitación rechazada: el usuario no puede inhabilitarse a sí mismo, id={}", target.getId());
             throw new UserDomainException("Users cannot disable themselves");
         }
