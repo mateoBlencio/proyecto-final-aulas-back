@@ -2,12 +2,11 @@ package ar.edu.utn.frc.siga.roomrequest.service.impl;
 
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
-import ar.edu.utn.frc.siga.optimizer.model.OptimizationResult;
-import ar.edu.utn.frc.siga.optimizer.model.OptimizerAllocation;
 import ar.edu.utn.frc.siga.optimizer.model.OptimizerEvent;
 import ar.edu.utn.frc.siga.optimizer.service.OptimizerService;
 import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestItemResponseDto;
 import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestSuggestionResponseDto;
+import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestSuggestionResponseDto.Option;
 import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestSuggestionResponseDto.SuggestionStatus;
 import ar.edu.utn.frc.siga.roomrequest.exception.ExpiredSuggestionException;
 import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestItemRepository;
@@ -21,8 +20,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,33 +45,52 @@ public class RoomRequestSuggestionServiceImpl implements RoomRequestSuggestionSe
 
     // Sin @Transactional: el solver no debe correr con una conexión tomada.
     @Override
-    public RoomRequestSuggestionResponseDto suggest(Long itemId, Collection<Long> excludedClassroomIds, String actor) {
+    public RoomRequestSuggestionResponseDto suggest(Long itemId, Collection<Long> excludedClassroomIds, int limit,
+                                                    String actor) {
         Set<Long> excluded = excludedClassroomIds == null ? Set.of() : Set.copyOf(excludedClassroomIds);
         RoomRequestSuggestionInputLoader.Inputs inputs = inputLoader.load(itemId, excluded, actor);
-        if (inputs.rooms().isEmpty()) {
-            return noRoomAvailable(itemId);
-        }
+        List<Option> options = inputs.requiredComputers() == null
+                ? optionsOf(inputs, limit)
+                : labOptions(inputs, excluded, limit, actor);
+        log.info("Sugerencias generadas: itemId={}, cantidad={}", itemId, options.size());
+        return RoomRequestSuggestionResponseDto.of(itemId, options);
+    }
 
-        int enrolledPerRoom = (inputs.enrolled() + inputs.classroomCount() - 1) / inputs.classroomCount();
+    /** Each option needs its own input: the building and the number of labs depend on which labs are left. */
+    private List<Option> labOptions(RoomRequestSuggestionInputLoader.Inputs first, Set<Long> excluded, int limit,
+                                    String actor) {
+        List<Option> options = new ArrayList<>();
+        Set<Long> used = new HashSet<>(excluded);
+        RoomRequestSuggestionInputLoader.Inputs inputs = first;
+        while (true) {
+            List<Option> found = optionsOf(inputs, 1);
+            options.addAll(found);
+            if (found.isEmpty() || options.size() == limit) {
+                return options;
+            }
+            found.getFirst().classrooms().forEach(classroom -> used.add(classroom.id()));
+            inputs = inputLoader.load(first.itemId(), Set.copyOf(used), actor);
+        }
+    }
+
+    private List<Option> optionsOf(RoomRequestSuggestionInputLoader.Inputs inputs, int limit) {
+        if (inputs.rooms().isEmpty()) {
+            return List.of();
+        }
+        int enrolledPerRoom = Math.ceilDiv(inputs.enrolled(), inputs.classroomCount());
+        String key = "rr-" + inputs.itemId();
         List<OptimizerEvent> events = IntStream.range(0, inputs.classroomCount())
-                .mapToObj(i -> new OptimizerEvent("rr-" + itemId + "-" + i, "rr-" + itemId, enrolledPerRoom,
+                .mapToObj(i -> new OptimizerEvent(key + "-" + i, key, enrolledPerRoom,
                         inputs.startTime(), inputs.endTime(), inputs.dates(), inputs.subjectIds()))
                 .toList();
-        log.info("Sugerencia de aula para pedido: itemId={}, {} aulas candidatas, {} franjas ocupadas",
-                itemId, inputs.rooms().size(), inputs.occupancy().size());
-
-        OptimizationResult result = optimizerService.optimize(events, inputs.rooms(), inputs.occupancy(),
-                settingsReader.getInt(SettingKey.PREVIEW_SUGGESTION_TIME_LIMIT_SECONDS));
-
-        List<Long> classroomIds = result.allocations().stream()
-                .filter(a -> a.classroomId() != null)
-                .sorted(Comparator.comparingInt(a -> Integer.parseInt(a.eventId().substring(a.eventId().lastIndexOf('-') + 1))))
-                .map(OptimizerAllocation::classroomId)
+        return optimizerService.suggest(events, inputs.rooms(), inputs.occupancy(), limit,
+                        settingsReader.getInt(SettingKey.PREVIEW_SUGGESTION_TIME_LIMIT_SECONDS)).stream()
+                .map(classroomIds -> toOption(inputs, classroomIds, enrolledPerRoom))
                 .toList();
-        if (classroomIds.isEmpty()) {
-            return noRoomAvailable(itemId);
-        }
+    }
 
+    private Option toOption(RoomRequestSuggestionInputLoader.Inputs inputs, List<Long> classroomIds,
+                            int enrolledPerRoom) {
         Map<Long, ClassroomResponseDto> byId = inputs.classrooms().stream()
                 .collect(Collectors.toMap(ClassroomResponseDto::id, c -> c));
         List<ClassroomResponseDto> suggested = classroomIds.stream().map(byId::get).filter(Objects::nonNull).toList();
@@ -83,12 +102,10 @@ public class RoomRequestSuggestionServiceImpl implements RoomRequestSuggestionSe
                 : suggested.stream().mapToInt(c -> Math.max(0, enrolledPerRoom - c.capacity())).max().orElse(0);
 
         String suggestionId = "sug_" + UUID.randomUUID();
-        store.save(new RoomRequestSuggestion(suggestionId, itemId, inputs.itemVersion(), classroomIds));
+        store.save(new RoomRequestSuggestion(suggestionId, inputs.itemId(), inputs.itemVersion(), classroomIds));
         boolean complete = classroomIds.size() == inputs.classroomCount() && (!lab || overcrowdedBy == 0);
-        SuggestionStatus status = complete ? SuggestionStatus.SUGGESTED : SuggestionStatus.PARTIAL;
-        log.info("Sugerencia generada: suggestionId={}, itemId={}, status={}, aulas={}",
-                suggestionId, itemId, status, classroomIds);
-        return new RoomRequestSuggestionResponseDto(suggestionId, itemId, status, suggested, overcrowdedBy);
+        return new Option(suggestionId, complete ? SuggestionStatus.SUGGESTED : SuggestionStatus.PARTIAL, suggested,
+                overcrowdedBy);
     }
 
     @Override
@@ -117,10 +134,5 @@ public class RoomRequestSuggestionServiceImpl implements RoomRequestSuggestionSe
         }
         log.info("Confirm de sugerencia de pedido: suggestionId={}, itemId={}", suggestionId, itemId);
         return response;
-    }
-
-    private RoomRequestSuggestionResponseDto noRoomAvailable(Long itemId) {
-        log.info("Sin aula sugerida para pedido: itemId={}", itemId);
-        return new RoomRequestSuggestionResponseDto(null, itemId, SuggestionStatus.NO_ROOM_AVAILABLE, List.of(), 0);
     }
 }

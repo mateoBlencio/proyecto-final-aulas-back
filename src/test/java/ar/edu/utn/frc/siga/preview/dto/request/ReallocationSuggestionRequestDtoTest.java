@@ -37,7 +37,7 @@ class ReallocationSuggestionRequestDtoTest {
     @DisplayName("eventId sin from: rechazado")
     void eventIdSinFrom() {
         ReallocationSuggestionRequestDto dto =
-                new ReallocationSuggestionRequestDto(null, 42L, null, null, null);
+                new ReallocationSuggestionRequestDto(null, 42L, null, null, null, null);
 
         assertThat(violations(dto)).isNotEmpty();
     }
@@ -46,7 +46,7 @@ class ReallocationSuggestionRequestDtoTest {
     @DisplayName("occurrenceIds y eventId juntos: rechazado")
     void ambosTargets() {
         ReallocationSuggestionRequestDto dto = new ReallocationSuggestionRequestDto(
-                List.of(1L), 42L, LocalDate.now().plusDays(1), null, null);
+                List.of(1L), 42L, LocalDate.now().plusDays(1), null, null, null);
 
         assertThat(violations(dto)).isNotEmpty();
     }
@@ -55,7 +55,7 @@ class ReallocationSuggestionRequestDtoTest {
     @DisplayName("ni occurrenceIds ni eventId: rechazado")
     void ningunTarget() {
         ReallocationSuggestionRequestDto dto =
-                new ReallocationSuggestionRequestDto(null, null, null, null, null);
+                new ReallocationSuggestionRequestDto(null, null, null, null, null, null);
 
         assertThat(violations(dto)).isNotEmpty();
     }
@@ -64,7 +64,7 @@ class ReallocationSuggestionRequestDtoTest {
     @DisplayName("to sin from (sin eventId): rechazado")
     void toSinFrom() {
         ReallocationSuggestionRequestDto dto = new ReallocationSuggestionRequestDto(
-                List.of(1L), null, null, LocalDate.now().plusDays(10), null);
+                List.of(1L), null, null, LocalDate.now().plusDays(10), null, null);
 
         assertThat(violations(dto)).isNotEmpty();
     }
@@ -73,7 +73,7 @@ class ReallocationSuggestionRequestDtoTest {
     @DisplayName("occurrenceIds solo: válido")
     void occurrenceIdsSolo() {
         ReallocationSuggestionRequestDto dto =
-                new ReallocationSuggestionRequestDto(List.of(1L), null, null, null, null);
+                new ReallocationSuggestionRequestDto(List.of(1L), null, null, null, null, null);
 
         assertThat(violations(dto)).isEmpty();
     }
@@ -82,7 +82,7 @@ class ReallocationSuggestionRequestDtoTest {
     @DisplayName("eventId + from: válido")
     void eventIdMasFrom() {
         ReallocationSuggestionRequestDto dto = new ReallocationSuggestionRequestDto(
-                null, 42L, LocalDate.now().plusDays(1), null, null);
+                null, 42L, LocalDate.now().plusDays(1), null, null, null);
 
         assertThat(violations(dto)).isEmpty();
     }

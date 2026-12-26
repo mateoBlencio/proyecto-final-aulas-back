@@ -1,8 +1,6 @@
 package ar.edu.utn.frc.siga.roomrequest.service.impl;
 
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
-import ar.edu.utn.frc.siga.optimizer.model.OptimizationResult;
-import ar.edu.utn.frc.siga.optimizer.model.OptimizerAllocation;
 import ar.edu.utn.frc.siga.optimizer.model.OptimizerEvent;
 import ar.edu.utn.frc.siga.optimizer.service.OptimizerService;
 import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestItemResponseDto;
@@ -17,6 +15,7 @@ import ar.edu.utn.frc.siga.settings.api.SettingsReader;
 import ar.edu.utn.frc.siga.settings.model.SettingKey;
 import ar.edu.utn.frc.siga.space.dto.response.ClassroomResponseDto;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -67,23 +66,23 @@ class RoomRequestSuggestionServiceImplTest {
     void sinAulasCandidatasNoCorreElSolver() {
         when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(inputs(1, List.of()));
 
-        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, ACTOR);
+        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, 1, ACTOR);
 
         assertThat(response.status()).isEqualTo(SuggestionStatus.NO_ROOM_AVAILABLE);
         assertThat(response.suggestionId()).isNull();
-        verify(optimizerService, never()).optimize(any(), any(), any(), anyInt());
+        verify(optimizerService, never()).suggest(any(), any(), any(), anyInt(), anyInt());
     }
 
     @Test
     void armaUnEventoPorAulaPedidaYDevuelveSuggested() {
-        stubSolver(new OptimizerAllocation("rr-7-1", 20L), new OptimizerAllocation("rr-7-0", 10L));
+        stubSolver(List.of(10L, 20L));
         when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(inputs(2, List.of(room(10L, 30), room(20L, 20))));
 
-        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, ACTOR);
+        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, 1, ACTOR);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<OptimizerEvent>> events = ArgumentCaptor.forClass(List.class);
-        verify(optimizerService).optimize(events.capture(), any(), any(), eq(2));
+        verify(optimizerService).suggest(events.capture(), any(), any(), eq(1), eq(2));
         assertThat(events.getValue()).extracting(OptimizerEvent::planningId).containsExactly("rr-7-0", "rr-7-1");
         assertThat(response.status()).isEqualTo(SuggestionStatus.SUGGESTED);
         assertThat(response.classrooms()).extracting(ClassroomResponseDto::id).containsExactly(10L, 20L);
@@ -93,31 +92,31 @@ class RoomRequestSuggestionServiceImplTest {
 
     @Test
     void repartePorAulaLosInscriptosEntreLasAulasPedidas() {
-        stubSolver(new OptimizerAllocation("rr-7-0", 10L), new OptimizerAllocation("rr-7-1", 20L));
+        stubSolver(List.of(10L, 20L));
         when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(inputs(2, List.of(room(10L, 13), room(20L, 13))));
 
-        service.suggest(ITEM_ID, null, ACTOR);
+        service.suggest(ITEM_ID, null, 1, ACTOR);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<OptimizerEvent>> events = ArgumentCaptor.forClass(List.class);
-        verify(optimizerService).optimize(events.capture(), any(), any(), eq(2));
+        verify(optimizerService).suggest(events.capture(), any(), any(), eq(1), eq(2));
         assertThat(events.getValue()).extracting(OptimizerEvent::enrolled).containsExactly(13, 13);
     }
 
     @Test
     void calculaElSobrecupoContraLaParteDeInscriptosDeCadaAula() {
-        stubSolver(new OptimizerAllocation("rr-7-0", 10L));
+        stubSolver(List.of(10L));
         when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(inputs(1, List.of(room(10L, 20))));
 
-        assertThat(service.suggest(ITEM_ID, null, ACTOR).overcrowdedBy()).isEqualTo(5);
+        assertThat(service.suggest(ITEM_ID, null, 1, ACTOR).overcrowdedBy()).isEqualTo(5);
     }
 
     @Test
     void devuelvePartialSiElSolverCubreMenosAulasQueLasPedidas() {
-        stubSolver(new OptimizerAllocation("rr-7-0", 10L), new OptimizerAllocation("rr-7-1", null));
+        stubSolver(List.of(10L));
         when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(inputs(2, List.of(room(10L, 30))));
 
-        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, ACTOR);
+        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, 1, ACTOR);
 
         assertThat(response.status()).isEqualTo(SuggestionStatus.PARTIAL);
         assertThat(response.classrooms()).extracting(ClassroomResponseDto::id).containsExactly(10L);
@@ -125,10 +124,10 @@ class RoomRequestSuggestionServiceImplTest {
 
     @Test
     void devuelveNoRoomAvailableSiElSolverNoAsignaNinguna() {
-        stubSolver(new OptimizerAllocation("rr-7-0", null));
+        stubSolver();
         when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(inputs(1, List.of(room(10L, 30))));
 
-        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, ACTOR);
+        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, 1, ACTOR);
 
         assertThat(response.status()).isEqualTo(SuggestionStatus.NO_ROOM_AVAILABLE);
         assertThat(response.suggestionId()).isNull();
@@ -138,7 +137,7 @@ class RoomRequestSuggestionServiceImplTest {
     void pasaLasAulasExcluidasAlLoader() {
         when(inputLoader.load(eq(ITEM_ID), eq(Set.of(3L, 4L)), eq(ACTOR))).thenReturn(inputs(1, List.of()));
 
-        service.suggest(ITEM_ID, List.of(3L, 4L), ACTOR);
+        service.suggest(ITEM_ID, List.of(3L, 4L), 1, ACTOR);
 
         verify(inputLoader).load(ITEM_ID, Set.of(3L, 4L), ACTOR);
     }
@@ -197,19 +196,42 @@ class RoomRequestSuggestionServiceImplTest {
     }
 
     @Test
-    void ordenaLasAulasPorIndiceDeEventoNoPorTexto() {
-        List<Long> ids = java.util.stream.LongStream.rangeClosed(100, 110).boxed().toList();
-        OptimizerAllocation[] allocations = new OptimizerAllocation[11];
-        for (int i = 0; i < 11; i++) {
-            allocations[10 - i] = new OptimizerAllocation("rr-7-" + i, ids.get(i));
-        }
-        stubSolver(allocations);
-        when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR)))
-                .thenReturn(inputs(11, ids.stream().map(id -> room(id, 30)).toList()));
+    @DisplayName("SOL-RN-08: varias sugerencias traen un id propio y la primera repite los campos de siempre")
+    void severalSuggestions_eachHasItsOwnId() {
+        stubSolver(List.of(10L), List.of(20L));
+        when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(inputs(1, List.of(room(10L, 30), room(20L, 20))));
 
-        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, ACTOR);
+        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, 2, ACTOR);
 
-        assertThat(response.classrooms()).extracting(ClassroomResponseDto::id).containsExactlyElementsOf(ids);
+        verify(optimizerService).suggest(any(), any(), any(), eq(2), eq(2));
+        assertThat(response.suggestions()).extracting(option -> option.classrooms().getFirst().id())
+                .containsExactly(10L, 20L);
+        assertThat(response.suggestions()).extracting(option -> option.overcrowdedBy()).containsExactly(0, 5);
+        assertThat(response.suggestions()).extracting(option -> option.suggestionId()).doesNotHaveDuplicates();
+        assertThat(response.suggestionId()).isEqualTo(response.suggestions().getFirst().suggestionId());
+
+        stubItemVersion(1L);
+        service.confirm(ITEM_ID, response.suggestions().get(1).suggestionId(), "motivo", ACTOR);
+        verify(resolutionService).assignAutomatic(ITEM_ID, List.of(20L), "motivo", ACTOR);
+    }
+
+    @Test
+    @DisplayName("SOL-RN-08: con computadoras, cada sugerencia vuelve a elegir laboratorios sin los ya mostrados")
+    void severalLabSuggestions_reloadWithoutTheShownLabs() {
+        when(settingsReader.getInt(SettingKey.PREVIEW_SUGGESTION_TIME_LIMIT_SECONDS)).thenReturn(2);
+        when(optimizerService.suggest(any(), any(), any(), eq(1), anyInt()))
+                .thenReturn(List.of(List.of(10L, 20L)), List.of(List.of(30L, 40L)));
+        when(inputLoader.load(ITEM_ID, Set.of(3L), ACTOR))
+                .thenReturn(labInputs(67, java.util.Map.of(10L, 35, 20L, 35)));
+        when(inputLoader.load(ITEM_ID, Set.of(3L, 10L, 20L), ACTOR))
+                .thenReturn(labInputs(67, java.util.Map.of(30L, 35, 40L, 30)));
+
+        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, List.of(3L), 2, ACTOR);
+
+        assertThat(response.suggestions()).extracting(option -> option.status())
+                .containsExactly(SuggestionStatus.SUGGESTED, SuggestionStatus.PARTIAL);
+        assertThat(response.suggestions().get(1).classrooms()).extracting(ClassroomResponseDto::id)
+                .containsExactly(30L, 40L);
     }
 
     @Test
@@ -235,10 +257,10 @@ class RoomRequestSuggestionServiceImplTest {
     @Test
     void suggestPropagaLaExcepcionDelSolver() {
         when(settingsReader.getInt(SettingKey.PREVIEW_SUGGESTION_TIME_LIMIT_SECONDS)).thenReturn(2);
-        when(optimizerService.optimize(any(), any(), any(), anyInt())).thenThrow(new IllegalStateException("solver"));
+        when(optimizerService.suggest(any(), any(), any(), anyInt(), anyInt())).thenThrow(new IllegalStateException("solver"));
         when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(inputs(1, List.of(room(10L, 30))));
 
-        assertThatThrownBy(() -> service.suggest(ITEM_ID, null, ACTOR))
+        assertThatThrownBy(() -> service.suggest(ITEM_ID, null, 1, ACTOR))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("solver");
     }
@@ -259,15 +281,15 @@ class RoomRequestSuggestionServiceImplTest {
     }
 
     private String suggestOneRoom() {
-        stubSolver(new OptimizerAllocation("rr-7-0", 10L));
+        stubSolver(List.of(10L));
         when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(inputs(1, List.of(room(10L, 30))));
-        return service.suggest(ITEM_ID, null, ACTOR).suggestionId();
+        return service.suggest(ITEM_ID, null, 1, ACTOR).suggestionId();
     }
 
-    private void stubSolver(OptimizerAllocation... allocations) {
+    @SafeVarargs
+    private void stubSolver(List<Long>... alternatives) {
         when(settingsReader.getInt(SettingKey.PREVIEW_SUGGESTION_TIME_LIMIT_SECONDS)).thenReturn(2);
-        when(optimizerService.optimize(any(), any(), any(), anyInt()))
-                .thenReturn(new OptimizationResult(null, List.of(allocations)));
+        when(optimizerService.suggest(any(), any(), any(), anyInt(), anyInt())).thenReturn(List.of(alternatives));
     }
 
     private void stubItemVersion(Long version) {
@@ -284,10 +306,10 @@ class RoomRequestSuggestionServiceImplTest {
 
     @Test
     void laboratorioQueNoCubreLasPcsEsPartialConLasPcsQueFaltan() {
-        stubSolver(new OptimizerAllocation("rr-7-0", 10L), new OptimizerAllocation("rr-7-1", 20L));
+        stubSolver(List.of(10L, 20L));
         when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(labInputs(67, java.util.Map.of(10L, 35, 20L, 30)));
 
-        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, ACTOR);
+        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, 1, ACTOR);
 
         assertThat(response.status()).isEqualTo(SuggestionStatus.PARTIAL);
         assertThat(response.overcrowdedBy()).isEqualTo(2);
@@ -295,10 +317,10 @@ class RoomRequestSuggestionServiceImplTest {
 
     @Test
     void laboratorioQueCubreLasPcsEsSuggested() {
-        stubSolver(new OptimizerAllocation("rr-7-0", 10L), new OptimizerAllocation("rr-7-1", 20L));
+        stubSolver(List.of(10L, 20L));
         when(inputLoader.load(eq(ITEM_ID), any(), eq(ACTOR))).thenReturn(labInputs(67, java.util.Map.of(10L, 35, 20L, 35)));
 
-        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, ACTOR);
+        RoomRequestSuggestionResponseDto response = service.suggest(ITEM_ID, null, 1, ACTOR);
 
         assertThat(response.status()).isEqualTo(SuggestionStatus.SUGGESTED);
         assertThat(response.overcrowdedBy()).isZero();

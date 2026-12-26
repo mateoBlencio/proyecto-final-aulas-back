@@ -11,7 +11,24 @@ public record RoomRequestSuggestionResponseDto(
         Long itemId,
         SuggestionStatus status,
         List<ClassroomResponseDto> classrooms,
-        int overcrowdedBy
+        int overcrowdedBy,
+        @Schema(description = "Todas las sugerencias, de mejor a peor; los campos de arriba repiten la primera")
+        List<Option> suggestions
 ) {
+    @Schema(name = "RoomRequestSuggestionOptionDto")
+    public record Option(String suggestionId, SuggestionStatus status, List<ClassroomResponseDto> classrooms,
+                         int overcrowdedBy) {
+    }
+
+    public static RoomRequestSuggestionResponseDto of(Long itemId, List<Option> suggestions) {
+        if (suggestions.isEmpty()) {
+            return new RoomRequestSuggestionResponseDto(null, itemId, SuggestionStatus.NO_ROOM_AVAILABLE, List.of(), 0,
+                    List.of());
+        }
+        Option best = suggestions.getFirst();
+        return new RoomRequestSuggestionResponseDto(best.suggestionId(), itemId, best.status(), best.classrooms(),
+                best.overcrowdedBy(), suggestions);
+    }
+
     public enum SuggestionStatus { SUGGESTED, PARTIAL, NO_ROOM_AVAILABLE }
 }

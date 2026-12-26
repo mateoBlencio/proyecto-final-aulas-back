@@ -138,6 +138,41 @@ class RoomRequestSuggestionIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("SOL-RN-08: con limit vuelven varias, sin repetir aula, y se confirma cualquiera")
+    void suggestSeveral_confirmsAnyOfThem() throws Exception {
+        testData.aula(testData.edificio());
+        testData.aula(testData.edificio());
+        testData.aula(testData.edificio());
+        RoomRequestItem item = seedItem(68);
+
+        String body = mockMvc.perform(post(suggestionUrl(item)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"limit\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.suggestions.length()").value(3))
+                .andReturn().getResponse().getContentAsString();
+        List<Integer> classroomIds = JsonPath.read(body, "$.suggestions[*].classrooms[*].id");
+        assertThat(classroomIds).hasSize(3).doesNotHaveDuplicates();
+        assertThat((String) JsonPath.read(body, "$.suggestionId"))
+                .isEqualTo(JsonPath.read(body, "$.suggestions[0].suggestionId"));
+
+        String last = JsonPath.read(body, "$.suggestions[2].suggestionId");
+        mockMvc.perform(post(suggestionUrl(item) + "/" + last + "/confirm")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignedClassrooms[0].id").value(classroomIds.get(2)));
+    }
+
+    @Test
+    @DisplayName("limit fuera de 1 a 5: 400")
+    void suggestWithInvalidLimit_returnsBadRequest() throws Exception {
+        RoomRequestItem item = seedItem(69);
+        for (int limit : new int[] {0, 6}) {
+            mockMvc.perform(post(suggestionUrl(item)).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"limit\":" + limit + "}")).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     @DisplayName("sugerir para un pedido inexistente: 404")
     void sugerirPedidoInexistente_devuelveNotFound() throws Exception {
         long unknownId = 999_999_000L + IntegrationTestData.nextSeq();

@@ -157,7 +157,7 @@ class ReallocationSuggestionIntegrationTest extends AbstractIntegrationTest {
         allocateDirect(occurrenceOf(foreignEventId), roomA.getId());
 
         ReallocationSuggestionResponseDto suggestion = suggest(new ReallocationSuggestionRequestDto(
-                null, eventId, start, start.plusWeeks(2), null));
+                null, eventId, start, start.plusWeeks(2), null, null));
 
         assertThat(suggestion.status()).isEqualTo(SuggestionStatus.SUGGESTED);
         assertThat(suggestion.classroom().id()).isEqualTo(roomB.getId());
@@ -205,7 +205,7 @@ class ReallocationSuggestionIntegrationTest extends AbstractIntegrationTest {
         allocateDirect(occurrence, roomOld.getId());
 
         ReallocationSuggestionResponseDto suggestion = suggest(
-                new ReallocationSuggestionRequestDto(List.of(occurrence.getId()), null, null, null, null));
+                new ReallocationSuggestionRequestDto(List.of(occurrence.getId()), null, null, null, null, null));
         assertThat(suggestion.status()).isEqualTo(SuggestionStatus.SUGGESTED);
         assertThat(suggestion.classroom().id()).isEqualTo(roomNew.getId());
 
@@ -237,7 +237,7 @@ class ReallocationSuggestionIntegrationTest extends AbstractIntegrationTest {
         Occurrence occurrence = occurrenceOf(eventId);
 
         ReallocationSuggestionResponseDto suggestion = suggest(
-                new ReallocationSuggestionRequestDto(List.of(occurrence.getId()), null, null, null, null));
+                new ReallocationSuggestionRequestDto(List.of(occurrence.getId()), null, null, null, null, null));
         assertThat(suggestion.status()).isEqualTo(SuggestionStatus.SUGGESTED);
 
         mockMvc.perform(post("/v1/previews/reallocation-suggestion/{id}/confirm", suggestion.suggestionId()))
@@ -258,7 +258,7 @@ class ReallocationSuggestionIntegrationTest extends AbstractIntegrationTest {
         Occurrence occurrence = occurrenceOf(eventId);
 
         ReallocationSuggestionResponseDto suggestion = suggest(
-                new ReallocationSuggestionRequestDto(List.of(occurrence.getId()), null, null, null, null));
+                new ReallocationSuggestionRequestDto(List.of(occurrence.getId()), null, null, null, null, null));
         assertThat(suggestion.status()).isEqualTo(SuggestionStatus.SUGGESTED);
         assertThat(suggestion.classroom().id()).isEqualTo(onlyRoom.getId());
 
@@ -285,7 +285,7 @@ class ReallocationSuggestionIntegrationTest extends AbstractIntegrationTest {
         Occurrence occurrence = occurrenceOf(eventId);
 
         ReallocationSuggestionResponseDto suggestion = suggest(
-                new ReallocationSuggestionRequestDto(List.of(occurrence.getId()), null, null, null, null));
+                new ReallocationSuggestionRequestDto(List.of(occurrence.getId()), null, null, null, null, null));
 
         assertThat(suggestion.status()).isEqualTo(SuggestionStatus.NO_ROOM_AVAILABLE);
         assertThat(suggestion.classroom()).isNull();
@@ -306,7 +306,7 @@ class ReallocationSuggestionIntegrationTest extends AbstractIntegrationTest {
         allocateOk(occurrence.getId(), currentRoom.getId());
 
         ReallocationSuggestionResponseDto suggestion = suggest(new ReallocationSuggestionRequestDto(
-                List.of(occurrence.getId()), null, null, null, List.of(currentRoom.getId())));
+                List.of(occurrence.getId()), null, null, null, List.of(currentRoom.getId()), null));
 
         assertThat(suggestion.status()).isEqualTo(SuggestionStatus.SUGGESTED);
         assertThat(suggestion.classroom().id()).isEqualTo(otherRoom.getId());
@@ -326,7 +326,7 @@ class ReallocationSuggestionIntegrationTest extends AbstractIntegrationTest {
         long before = allocationRepository.count();
 
         ReallocationSuggestionResponseDto suggestion = suggest(
-                new ReallocationSuggestionRequestDto(List.of(occurrence.getId()), null, null, null, null));
+                new ReallocationSuggestionRequestDto(List.of(occurrence.getId()), null, null, null, null, null));
 
         assertThat(suggestion.status()).isEqualTo(SuggestionStatus.SUGGESTED);
         assertThat(allocationRepository.count()).isEqualTo(before);
@@ -342,7 +342,7 @@ class ReallocationSuggestionIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(post("/v1/previews/reallocation-suggestion")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ReallocationSuggestionRequestDto(
-                                null, eventId, LocalDate.now().minusDays(1), null, null))))
+                                null, eventId, LocalDate.now().minusDays(1), null, null, null))))
                 .andExpect(status().isOk());
     }
 
@@ -361,7 +361,7 @@ class ReallocationSuggestionIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(post("/v1/previews/reallocation-suggestion")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ReallocationSuggestionRequestDto(
-                                List.of(pastOccurrence.getId()), null, null, null, null))))
+                                List.of(pastOccurrence.getId()), null, null, null, null, null))))
                 .andExpect(status().isConflict());
     }
 
@@ -379,7 +379,7 @@ class ReallocationSuggestionIntegrationTest extends AbstractIntegrationTest {
         consultaMockMvc.perform(post("/v1/previews/reallocation-suggestion")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ReallocationSuggestionRequestDto(
-                                List.of(occurrence.getId()), null, null, null, null))))
+                                List.of(occurrence.getId()), null, null, null, null, null))))
                 .andExpect(status().isForbidden());
 
         consultaMockMvc.perform(post("/v1/previews/reallocation-suggestion/{id}/confirm", "sug_no_existe"))

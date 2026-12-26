@@ -12,8 +12,6 @@ import ar.edu.utn.frc.siga.events.dto.request.CreateUniqueEventRequestDto;
 import ar.edu.utn.frc.siga.events.dto.response.AcademicEventResponseDto;
 import ar.edu.utn.frc.siga.events.service.AcademicEventService;
 import ar.edu.utn.frc.siga.events.service.OccurrenceService;
-import ar.edu.utn.frc.siga.optimizer.model.OptimizationResult;
-import ar.edu.utn.frc.siga.optimizer.model.OptimizerAllocation;
 import ar.edu.utn.frc.siga.optimizer.model.OptimizerEvent;
 import ar.edu.utn.frc.siga.optimizer.model.OptimizerOccupancy;
 import ar.edu.utn.frc.siga.optimizer.model.OptimizerRoom;
@@ -25,6 +23,7 @@ import ar.edu.utn.frc.siga.roomrequest.direct.dto.CreateDirectEventRequestDto;
 import ar.edu.utn.frc.siga.roomrequest.direct.dto.DirectEventDraftDto;
 import ar.edu.utn.frc.siga.roomrequest.direct.dto.DirectEventSuggestionRequestDto;
 import ar.edu.utn.frc.siga.roomrequest.direct.dto.DirectEventSuggestionResponseDto;
+import ar.edu.utn.frc.siga.roomrequest.direct.dto.DirectEventSuggestionResponseDto.Option;
 import ar.edu.utn.frc.siga.roomrequest.dto.response.AllowedClassroomDto;
 import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestSuggestionResponseDto.SuggestionStatus;
 import ar.edu.utn.frc.siga.roomrequest.exception.ExpiredSuggestionException;
@@ -42,7 +41,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -84,7 +82,7 @@ public class DirectEventServiceImpl implements DirectEventService {
                 .filter(c -> !excluded.contains(c.id()))
                 .toList();
         if (classrooms.isEmpty()) {
-            return noRoomAvailable();
+            return DirectEventSuggestionResponseDto.of(List.of());
         }
 
         Map<Long, ClassroomSubjectPermissionDto> permissionsByRoom = classroomService.findSubjectPermissions(
@@ -106,20 +104,17 @@ public class DirectEventServiceImpl implements DirectEventService {
         log.info("Sugerencia de aula para evento directo: {} aulas candidatas, {} franjas ocupadas",
                 rooms.size(), occupancy.size());
 
-        OptimizationResult result = optimizerService.optimize(events, rooms, occupancy,
-                settingsReader.getInt(SettingKey.PREVIEW_SUGGESTION_TIME_LIMIT_SECONDS));
-
-        List<Long> classroomIds = result.allocations().stream()
-                .filter(a -> a.classroomId() != null)
-                .sorted(Comparator.comparingInt(a -> Integer.parseInt(a.eventId().substring(a.eventId().lastIndexOf('-') + 1))))
-                .map(OptimizerAllocation::classroomId)
-                .toList();
-        if (classroomIds.isEmpty()) {
-            return noRoomAvailable();
-        }
-
         Map<Long, ClassroomResponseDto> byId = classrooms.stream()
                 .collect(Collectors.toMap(ClassroomResponseDto::id, c -> c));
+        return DirectEventSuggestionResponseDto.of(optimizerService.suggest(events, rooms, occupancy,
+                        request.limit() == null ? 1 : request.limit(),
+                        settingsReader.getInt(SettingKey.PREVIEW_SUGGESTION_TIME_LIMIT_SECONDS)).stream()
+                .map(classroomIds -> toOption(classroomIds, byId, draftHash, enrolledPerRoom, count))
+                .toList());
+    }
+
+    private Option toOption(List<Long> classroomIds, Map<Long, ClassroomResponseDto> byId, int draftHash,
+                            int enrolledPerRoom, int count) {
         List<ClassroomResponseDto> suggested = classroomIds.stream().map(byId::get).filter(Objects::nonNull).toList();
         int overcrowdedBy = suggested.stream()
                 .mapToInt(c -> Math.max(0, enrolledPerRoom - c.capacity()))
@@ -135,7 +130,7 @@ public class DirectEventServiceImpl implements DirectEventService {
                 .map(c -> new AllowedClassroomDto(c.id(), c.roomNumber(), c.buildingId(), c.buildingName(),
                         c.capacity(), true, null, List.of(), false, c.enabledInSysacad()))
                 .toList();
-        return new DirectEventSuggestionResponseDto(suggestionId, status, allowed, overcrowdedBy);
+        return new Option(suggestionId, status, allowed, overcrowdedBy);
     }
 
     @Override
@@ -214,9 +209,5 @@ public class DirectEventServiceImpl implements DirectEventService {
         boolean openToAll = permission == null || permission.openToAll();
         Set<Long> allowedSubjectIds = permission == null ? Set.of() : permission.allowedSubjectIds();
         return new OptimizerRoom(c.id(), c.capacity(), c.buildingId(), openToAll, allowedSubjectIds);
-    }
-
-    private static DirectEventSuggestionResponseDto noRoomAvailable() {
-        return new DirectEventSuggestionResponseDto(null, SuggestionStatus.NO_ROOM_AVAILABLE, List.of(), 0);
     }
 }

@@ -11,5 +11,21 @@ public record DirectEventSuggestionResponseDto(
         String suggestionId,
         SuggestionStatus status,
         List<AllowedClassroomDto> classrooms,
-        int overcrowdedBy
-) {}
+        int overcrowdedBy,
+        @Schema(description = "Todas las sugerencias, de mejor a peor; los campos de arriba repiten la primera")
+        List<Option> suggestions
+) {
+    @Schema(name = "DirectEventSuggestionOptionDto")
+    public record Option(String suggestionId, SuggestionStatus status, List<AllowedClassroomDto> classrooms,
+                         int overcrowdedBy) {
+    }
+
+    public static DirectEventSuggestionResponseDto of(List<Option> suggestions) {
+        if (suggestions.isEmpty()) {
+            return new DirectEventSuggestionResponseDto(null, SuggestionStatus.NO_ROOM_AVAILABLE, List.of(), 0, List.of());
+        }
+        Option best = suggestions.getFirst();
+        return new DirectEventSuggestionResponseDto(best.suggestionId(), best.status(), best.classrooms(),
+                best.overcrowdedBy(), suggestions);
+    }
+}

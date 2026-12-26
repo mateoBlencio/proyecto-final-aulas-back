@@ -291,14 +291,16 @@ public class RoomRequestController {
                description = "Corre el solver con la fecha, el horario y los requisitos del pedido y devuelve "
                        + "las aulas sugeridas con su suggestionId, sin persistir nada. status=PARTIAL si el "
                        + "solver cubre menos aulas que classroomCount; NO_ROOM_AVAILABLE (sin suggestionId) si "
-                       + "ninguna cumple las reglas hard. El body es opcional.")
+                       + "ninguna cumple las reglas hard. Con limit (1 a 5) devuelve en suggestions varias opciones, de "
+                       + "mejor a peor y sin repetir aulas; cada una se confirma con su suggestionId. El body es opcional.")
     public ResponseEntity<RoomRequestSuggestionResponseDto> suggestItem(
             @PathVariable Long id,
             @Valid @RequestBody(required = false) SuggestRoomRequestItemDto dto,
             Principal principal) {
         log.debug("POST /v1/room-requests/items/{}/suggestion", id);
         RoomRequestSuggestionResponseDto response = roomRequestSuggestionService.suggest(
-                id, dto == null ? null : dto.excludedClassroomIds(), principal.getName());
+                id, dto == null ? null : dto.excludedClassroomIds(),
+                dto == null || dto.limit() == null ? 1 : dto.limit(), principal.getName());
         log.info("Sugerencia de aula para pedido vía controller: itemId={}, status={}", id, response.status());
         return ResponseEntity.ok(response);
     }

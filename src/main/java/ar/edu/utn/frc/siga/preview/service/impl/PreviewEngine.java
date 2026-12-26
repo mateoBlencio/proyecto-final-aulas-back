@@ -7,13 +7,13 @@ import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import ar.edu.utn.frc.siga.common.security.BuildingScope;
 import ar.edu.utn.frc.siga.common.security.BuildingScopeResolver;
 import ar.edu.utn.frc.siga.common.security.Permission;
+import ar.edu.utn.frc.siga.common.util.Maps;
 import ar.edu.utn.frc.siga.events.dto.response.AcademicEventResponseDto;
 import ar.edu.utn.frc.siga.events.dto.response.OccurrenceSlotDto;
 import ar.edu.utn.frc.siga.events.dto.response.RecurringEventResponseDto;
 import ar.edu.utn.frc.siga.events.dto.response.UniqueEventResponseDto;
 import ar.edu.utn.frc.siga.events.service.AcademicEventService;
 import ar.edu.utn.frc.siga.events.service.OccurrenceService;
-import ar.edu.utn.frc.siga.optimizer.model.OptimizerAllocation;
 import ar.edu.utn.frc.siga.optimizer.model.OptimizerEvent;
 import ar.edu.utn.frc.siga.optimizer.model.OptimizerOccupancy;
 import ar.edu.utn.frc.siga.optimizer.model.OptimizationResult;
@@ -58,7 +58,7 @@ class PreviewEngine {
                   Map<PlanningKey, List<OccupiedSlot>> priorSlotsByKey) {
     }
 
-    record Suggestion(AcademicEventResponseDto event, ClassroomResponseDto classroom, int overcrowdedBy) {
+    record Suggestion(ClassroomResponseDto classroom, int overcrowdedBy) {
     }
 
     @Transactional(readOnly = true)
@@ -112,8 +112,8 @@ class PreviewEngine {
     }
 
     // Sin @Transactional: el solver no debe correr con una conexión tomada.
-    Suggestion suggest(Long eventId, List<OccurrenceSlotDto> slots, Set<Long> excludedClassroomIds,
-            int timeLimitSeconds) {
+    List<Suggestion> suggest(Long eventId, List<OccurrenceSlotDto> slots, Set<Long> excludedClassroomIds,
+            int limit, int timeLimitSeconds) {
         List<AcademicEventResponseDto> found = academicEventService.findByIds(Set.of(eventId));
         if (found.isEmpty()) {
             throw ResourceNotFoundException.of("AcademicEvent", eventId);
@@ -125,7 +125,7 @@ class PreviewEngine {
                 .filter(c -> !excludedClassroomIds.contains(c.id()))
                 .toList();
         if (availableRooms.isEmpty()) {
-            return new Suggestion(event, null, 0);
+            return List.of();
         }
 
         Map<Long, ClassroomSubjectPermissionDto> permissionsByRoom = classroomService.findSubjectPermissions(
@@ -139,21 +139,13 @@ class PreviewEngine {
         log.info("Sugerencia de reasignación: evento={}, {} aulas candidatas, {} franjas ocupadas",
                 eventId, rooms.size(), occupancy.size());
 
-        OptimizationResult result = optimizerService.optimize(List.of(optimizerEvent), rooms, occupancy, timeLimitSeconds);
-        OptimizerAllocation allocation = result.allocations().getFirst();
-        if (allocation.classroomId() == null) {
-            return new Suggestion(event, null, 0);
-        }
-
-        ClassroomResponseDto classroom = availableRooms.stream()
-                .filter(c -> c.id().equals(allocation.classroomId()))
-                .findFirst()
-                .orElseThrow();
-        OptimizerRoom solverRoom = rooms.stream()
-                .filter(r -> r.id().equals(allocation.classroomId()))
-                .findFirst()
-                .orElseThrow();
-        return new Suggestion(event, classroom, solverRoom.overcrowding(optimizerEvent.enrolled()));
+        Map<Long, ClassroomResponseDto> classroomById = Maps.byId(availableRooms, ClassroomResponseDto::id);
+        Map<Long, OptimizerRoom> solverRoomById = Maps.byId(rooms, OptimizerRoom::id);
+        return optimizerService.suggest(List.of(optimizerEvent), rooms, occupancy, limit, timeLimitSeconds).stream()
+                .map(List::getFirst)
+                .map(id -> new Suggestion(classroomById.get(id),
+                        solverRoomById.get(id).overcrowding(optimizerEvent.enrolled())))
+                .toList();
     }
 
     private List<ClassroomResponseDto> loadAvailableRooms(Permission... permissions) {

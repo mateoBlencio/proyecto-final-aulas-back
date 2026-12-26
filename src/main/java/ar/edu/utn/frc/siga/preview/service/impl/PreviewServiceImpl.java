@@ -21,6 +21,7 @@ import ar.edu.utn.frc.siga.preview.dto.request.ReallocationSuggestionRequestDto;
 import ar.edu.utn.frc.siga.preview.dto.response.ConfirmPreviewResponseDto;
 import ar.edu.utn.frc.siga.preview.dto.response.PreviewResponseDto;
 import ar.edu.utn.frc.siga.preview.dto.response.ReallocationSuggestionResponseDto;
+import ar.edu.utn.frc.siga.preview.dto.response.ReallocationSuggestionResponseDto.Option;
 import ar.edu.utn.frc.siga.preview.dto.response.ReallocationSuggestionResponseDto.SuggestionStatus;
 import ar.edu.utn.frc.siga.preview.config.PreviewSettings;
 import ar.edu.utn.frc.siga.preview.mapper.PreviewComposer;
@@ -188,22 +189,26 @@ public class PreviewServiceImpl implements PreviewService {
         Set<Long> excludedClassroomIds = request.excludedClassroomIds() != null
                 ? Set.copyOf(request.excludedClassroomIds()) : Set.of();
 
-        PreviewEngine.Suggestion suggestion = previewEngine.suggest(
-                eventId, orderedSlots, excludedClassroomIds, previewSettings.getSuggestionTimeLimitSeconds());
-
-        if (suggestion.classroom() == null) {
-            log.info("Sin aula sugerida: eventId={}, ocurrencias={}", eventId, occurrenceIds.size());
+        List<Option> options = previewEngine.suggest(eventId, orderedSlots, excludedClassroomIds,
+                        request.limit() == null ? 1 : request.limit(), previewSettings.getSuggestionTimeLimitSeconds())
+                .stream()
+                .map(suggestion -> toOption(suggestion, eventId, occurrenceIds))
+                .toList();
+        log.info("Sugerencias de reasignación generadas: eventId={}, cantidad={}", eventId, options.size());
+        if (options.isEmpty()) {
             return new ReallocationSuggestionResponseDto(
-                    null, eventId, occurrenceIds, dates, SuggestionStatus.NO_ROOM_AVAILABLE, null, 0);
+                    null, eventId, occurrenceIds, dates, SuggestionStatus.NO_ROOM_AVAILABLE, null, 0, List.of());
         }
+        Option best = options.getFirst();
+        return new ReallocationSuggestionResponseDto(best.suggestionId(), eventId, occurrenceIds, dates,
+                SuggestionStatus.SUGGESTED, best.classroom(), best.overcrowdedBy(), options);
+    }
 
+    private Option toOption(PreviewEngine.Suggestion suggestion, Long eventId, List<Long> occurrenceIds) {
         String suggestionId = "sug_" + UUID.randomUUID();
         previewStore.saveSuggestion(
                 new ReallocationSuggestion(suggestionId, eventId, occurrenceIds, suggestion.classroom().id()));
-        log.info("Sugerencia generada: suggestionId={}, eventId={}, classroomId={}",
-                suggestionId, eventId, suggestion.classroom().id());
-        return new ReallocationSuggestionResponseDto(suggestionId, eventId, occurrenceIds, dates,
-                SuggestionStatus.SUGGESTED, suggestion.classroom(), suggestion.overcrowdedBy());
+        return new Option(suggestionId, suggestion.classroom(), suggestion.overcrowdedBy());
     }
 
     @Override

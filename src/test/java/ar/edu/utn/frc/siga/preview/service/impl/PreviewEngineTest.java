@@ -199,13 +199,13 @@ class PreviewEngineTest {
                 slot(10L, 1L, LocalDate.of(2026, 3, 2)),
                 slot(11L, 1L, LocalDate.of(2026, 3, 9)),
                 slot(12L, 1L, LocalDate.of(2026, 3, 16)));
-        when(optimizerService.optimize(any(), any(), any(), anyInt()))
-                .thenReturn(new OptimizationResult("prev_x", List.of(new OptimizerAllocation("1", 5L))));
+        when(optimizerService.suggest(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(List.of(5L)));
 
-        engine.suggest(1L, slots, Set.of(), 2);
+        engine.suggest(1L, slots, Set.of(), 1, 2);
 
         ArgumentCaptor<List<OptimizerEvent>> eventsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(optimizerService).optimize(eventsCaptor.capture(), any(), any(), anyInt());
+        verify(optimizerService).suggest(eventsCaptor.capture(), any(), any(), anyInt(), anyInt());
         assertThat(eventsCaptor.getValue()).singleElement()
                 .extracting(OptimizerEvent::occurrenceDates)
                 .isEqualTo(Set.of(LocalDate.of(2026, 3, 2), LocalDate.of(2026, 3, 9), LocalDate.of(2026, 3, 16)));
@@ -223,13 +223,13 @@ class PreviewEngineTest {
         OccupiedSlot ownEventSlot = new OccupiedSlot(9L, date, LocalTime.of(8, 0), LocalTime.of(9, 30), 1L, 100L);
         OccupiedSlot otherEventSlot = new OccupiedSlot(6L, date, LocalTime.of(8, 0), LocalTime.of(9, 30), 2L, 101L);
         when(occupancyService.findOccupancy(date, date)).thenReturn(List.of(ownEventSlot, otherEventSlot));
-        when(optimizerService.optimize(any(), any(), any(), anyInt()))
-                .thenReturn(new OptimizationResult("prev_x", List.of(new OptimizerAllocation("1", 5L))));
+        when(optimizerService.suggest(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(List.of(5L)));
 
-        engine.suggest(1L, slots, Set.of(), 2);
+        engine.suggest(1L, slots, Set.of(), 1, 2);
 
         ArgumentCaptor<List<OptimizerOccupancy>> occupancyCaptor = ArgumentCaptor.forClass(List.class);
-        verify(optimizerService).optimize(any(), any(), occupancyCaptor.capture(), anyInt());
+        verify(optimizerService).suggest(any(), any(), occupancyCaptor.capture(), anyInt(), anyInt());
         assertThat(occupancyCaptor.getValue()).extracting(OptimizerOccupancy::classroomId).containsExactly(6L);
     }
 
@@ -247,13 +247,13 @@ class PreviewEngineTest {
                         OccurrenceStatus.NEEDS_ROOM, 30, 1, null, null, null, null),
                 new OccurrenceSlotDto(11L, 1L, d2, LocalTime.of(11, 0), LocalTime.of(13, 0),
                         OccurrenceStatus.NEEDS_ROOM, 30, 1, null, null, null, null));
-        when(optimizerService.optimize(any(), any(), any(), anyInt()))
-                .thenReturn(new OptimizationResult("prev_x", List.of(new OptimizerAllocation("1", 5L))));
+        when(optimizerService.suggest(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(List.of(5L)));
 
-        engine.suggest(1L, slots, Set.of(), 2);
+        engine.suggest(1L, slots, Set.of(), 1, 2);
 
         ArgumentCaptor<List<OptimizerEvent>> eventsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(optimizerService).optimize(eventsCaptor.capture(), any(), any(), anyInt());
+        verify(optimizerService).suggest(eventsCaptor.capture(), any(), any(), anyInt(), anyInt());
         OptimizerEvent captured = eventsCaptor.getValue().getFirst();
         assertThat(captured.startTime()).isEqualTo(LocalTime.of(10, 0));
         assertThat(captured.endTime()).isEqualTo(LocalTime.of(13, 0));
@@ -270,13 +270,13 @@ class PreviewEngineTest {
         when(classroomService.findAllAvailable()).thenReturn(List.of(excluded, outOfScope, candidate));
         when(buildingScopeResolver.scopeFor(Permission.ALLOCATION_WRITE)).thenReturn(BuildingScope.of(Set.of(1L)));
         List<OccurrenceSlotDto> slots = List.of(slot(10L, 1L, LocalDate.of(2026, 3, 2)));
-        when(optimizerService.optimize(any(), any(), any(), anyInt()))
-                .thenReturn(new OptimizationResult("prev_x", List.of(new OptimizerAllocation("1", 7L))));
+        when(optimizerService.suggest(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(List.of(7L)));
 
-        engine.suggest(1L, slots, Set.of(5L), 2);
+        engine.suggest(1L, slots, Set.of(5L), 1, 2);
 
         ArgumentCaptor<List<OptimizerRoom>> roomsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(optimizerService).optimize(any(), roomsCaptor.capture(), any(), anyInt());
+        verify(optimizerService).suggest(any(), roomsCaptor.capture(), any(), anyInt(), anyInt());
         assertThat(roomsCaptor.getValue()).extracting(OptimizerRoom::id).containsExactly(7L);
     }
 
@@ -289,11 +289,10 @@ class PreviewEngineTest {
         when(buildingScopeResolver.scopeFor(Permission.ALLOCATION_WRITE)).thenReturn(BuildingScope.unrestricted());
         List<OccurrenceSlotDto> slots = List.of(slot(10L, 1L, LocalDate.of(2026, 3, 2)));
 
-        PreviewEngine.Suggestion suggestion = engine.suggest(1L, slots, Set.of(5L), 2);
+        List<PreviewEngine.Suggestion> suggestions = engine.suggest(1L, slots, Set.of(5L), 1, 2);
 
-        assertThat(suggestion.classroom()).isNull();
-        assertThat(suggestion.overcrowdedBy()).isZero();
-        verify(optimizerService, never()).optimize(any(), any(), any(), anyInt());
+        assertThat(suggestions).isEmpty();
+        verify(optimizerService, never()).suggest(any(), any(), any(), anyInt(), anyInt());
     }
 
     @Test
@@ -306,10 +305,10 @@ class PreviewEngineTest {
         List<OccurrenceSlotDto> slots = List.of(
                 new OccurrenceSlotDto(10L, 1L, LocalDate.of(2026, 3, 2), LocalTime.of(8, 0), LocalTime.of(9, 30),
                         OccurrenceStatus.NEEDS_ROOM, 40, 1, null, null, null, null));
-        when(optimizerService.optimize(any(), any(), any(), anyInt()))
-                .thenReturn(new OptimizationResult("prev_x", List.of(new OptimizerAllocation("1", 5L))));
+        when(optimizerService.suggest(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(List.of(5L)));
 
-        PreviewEngine.Suggestion suggestion = engine.suggest(1L, slots, Set.of(), 2);
+        PreviewEngine.Suggestion suggestion = engine.suggest(1L, slots, Set.of(), 1, 2).getFirst();
 
         assertThat(suggestion.classroom().id()).isEqualTo(5L);
         assertThat(suggestion.overcrowdedBy()).isEqualTo(10);
@@ -324,14 +323,14 @@ class PreviewEngineTest {
         when(classroomService.findAllAvailable()).thenReturn(List.of(classroom(5L, 100)));
         when(buildingScopeResolver.scopeFor(Permission.ALLOCATION_WRITE)).thenReturn(BuildingScope.unrestricted());
         List<OccurrenceSlotDto> slots = List.of(slot(20L, 3L, LocalDate.of(2026, 3, 10)));
-        when(optimizerService.optimize(any(), any(), any(), anyInt()))
-                .thenReturn(new OptimizationResult("prev_x", List.of(new OptimizerAllocation("3", 5L))));
+        when(optimizerService.suggest(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(List.of(5L)));
 
-        PreviewEngine.Suggestion suggestion = engine.suggest(3L, slots, Set.of(), 2);
+        PreviewEngine.Suggestion suggestion = engine.suggest(3L, slots, Set.of(), 1, 2).getFirst();
 
         assertThat(suggestion.classroom()).isNotNull();
         ArgumentCaptor<List<OptimizerEvent>> eventsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(optimizerService).optimize(eventsCaptor.capture(), any(), any(), anyInt());
+        verify(optimizerService).suggest(eventsCaptor.capture(), any(), any(), anyInt(), anyInt());
         assertThat(eventsCaptor.getValue()).singleElement().extracting(OptimizerEvent::commissionKey).isNull();
     }
 
@@ -577,12 +576,14 @@ class PreviewEngineTest {
         when(classroomService.findResourceAmounts(eq(ClassroomResources.PROJECTOR), any())).thenReturn(Map.of(5L, 1));
         when(classroomService.findResourceAmounts(eq(ClassroomResources.COMPUTERS), any())).thenReturn(Map.of(5L, 25));
         when(buildingScopeResolver.scopeFor(Permission.ALLOCATION_WRITE)).thenReturn(BuildingScope.unrestricted());
-        when(optimizerService.optimize(any(), any(), any(), anyInt()))
-                .thenReturn(new OptimizationResult("prev_x", List.of(new OptimizerAllocation("3", 5L))));
+        when(optimizerService.suggest(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(List.of(5L)));
 
-        engine.suggest(3L, List.of(uniqueSlot(30L, 3L, date, 1)), Set.of(), 2);
+        engine.suggest(3L, List.of(uniqueSlot(30L, 3L, date, 1)), Set.of(), 1, 2);
 
-        assertThat(capturedEvents()).singleElement().satisfies(e -> {
+        ArgumentCaptor<List<OptimizerEvent>> eventsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(optimizerService).suggest(eventsCaptor.capture(), any(), any(), anyInt(), anyInt());
+        assertThat(eventsCaptor.getValue()).singleElement().satisfies(e -> {
             assertThat(e.needsProjector()).isTrue();
             assertThat(e.computersNeeded()).isEqualTo(20);
         });
