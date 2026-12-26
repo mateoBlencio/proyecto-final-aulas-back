@@ -7,7 +7,10 @@ import ar.edu.utn.frc.siga.auth.model.User;
 import ar.edu.utn.frc.siga.auth.repository.UserRepository;
 import ar.edu.utn.frc.siga.auth.security.JwtService;
 import ar.edu.utn.frc.siga.common.security.ScopeType;
+import ar.edu.utn.frc.siga.events.dto.request.CreateUniqueEventRequestDto;
+import ar.edu.utn.frc.siga.events.model.Occurrence;
 import ar.edu.utn.frc.siga.events.model.RecurringEvent;
+import ar.edu.utn.frc.siga.events.model.UniqueEventKind;
 import ar.edu.utn.frc.siga.events.repository.AcademicEventRepository;
 import ar.edu.utn.frc.siga.events.service.AcademicEventService;
 import ar.edu.utn.frc.siga.events.service.OccurrenceService;
@@ -32,6 +35,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -48,6 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OccurrenceBoardApiIntegrationTest extends AbstractIntegrationTest {
 
     private static final String BOARD = "/v1/allocations/occurrences-board";
+    private static final String BY_SPECIALTY = BOARD + "/unallocated-by-specialty";
     private static final LocalTime START = LocalTime.of(9, 0);
     private static final int DURATION = 60;
     private static final AtomicInteger WINDOWS = new AtomicInteger();
@@ -382,6 +387,174 @@ class OccurrenceBoardApiIntegrationTest extends AbstractIntegrationTest {
         assertThat(isNullOrAbsent(revertedSlot, "releaseReason")).isTrue();
         assertThat(revertedSlot.get("previousClassroom").get("classroomId").asLong()).isEqualTo(room.getId());
         assertThat(issueTypes(reverted)).containsExactly("UNALLOCATED");
+    }
+
+    private static CreateUniqueEventRequestDto uniqueEvent(UniqueEventKind kind, Long subjectId,
+                                                            Long commissionId, LocalDate date) {
+        return new CreateUniqueEventRequestDto(kind, subjectId, commissionId, date, START,
+                DURATION, 20, null, false, false, null, null, null);
+    }
+
+    private String specialtyOf(IntegrationTestData.SubjectAndCommission sc) {
+        return subjectService.findById(sc.subjectId()).studyPlan().specialty().name();
+    }
+
+    private List<JsonNode> specialtyCounts(MockMvc mvc, Window w, String... params) throws Exception {
+        MockHttpServletRequestBuilder request = get(BY_SPECIALTY)
+                .param("from", w.from().toString()).param("to", w.to().toString());
+        for (int i = 0; i < params.length; i += 2) {
+            request.param(params[i], params[i + 1]);
+        }
+        MvcResult result = mvc.perform(request).andExpect(status().isOk()).andReturn();
+        List<JsonNode> counts = new ArrayList<>();
+        objectMapper.readTree(result.getResponse().getContentAsString()).forEach(counts::add);
+        return counts;
+    }
+
+    private static long countOf(List<JsonNode> counts, String specialty) {
+        return counts.stream()
+                .filter(c -> specialty.equals(c.get("specialty").asText()))
+                .mapToLong(c -> c.get("events").asLong())
+                .sum();
+    }
+
+    private void assertMatchesBoard(MockMvc mvc, Window w, List<String> specialties, String... params)
+            throws Exception {
+        List<JsonNode> counts = specialtyCounts(mvc, w, params);
+        for (String specialty : specialties) {
+            List<String> boardParams = new ArrayList<>(List.of(params));
+            boardParams.addAll(List.of("issues", "UNALLOCATED", "specialty", specialty, "size", "1"));
+            JsonNode page = board(mvc, w, boardParams.toArray(String[]::new));
+            assertThat(countOf(counts, specialty)).as(specialty)
+                    .isEqualTo(page.get("page").get("totalElements").asLong());
+        }
+    }
+
+    @Test
+    @DisplayName("nextUnallocatedDate y futureDates describen todas las fechas futuras aunque 'issues' recorte occurrences")
+    void nextUnallocatedDateAndFutureDatesIgnoreTheIssuesFilter() throws Exception {
+        LocalDate from = LocalDate.now().plusYears(6);
+        Window w = new Window(from, from.plusDays(27));
+        var sc = testData.materiaYComision();
+        Long eventId = testData.eventoRecurrente(sc.subjectId(), sc.commissionId(), from.getDayOfWeek(), START,
+                DURATION, w.from(), w.to(), 20);
+        List<Long> occurrenceIds = occurrenceRepository.findByEvent_Id(eventId).stream()
+                .sorted(Comparator.comparing(Occurrence::getDate))
+                .map(Occurrence::getId)
+                .toList();
+        assertThat(occurrenceIds).hasSize(4);
+        allocate(occurrenceIds.get(0), testData.aula(testData.edificio(), testData.tipoAulaPorDefecto(), 100));
+        release(occurrenceIds.get(1));
+
+        JsonNode event = eventNode(board(w, "issues", "UNALLOCATED"), eventId);
+
+        assertThat(event.get("occurrences")).hasSize(2);
+        assertThat(event.get("nextUnallocatedDate").asText()).isEqualTo(w.day(14).toString());
+        List<String> futureDates = new ArrayList<>();
+        event.get("futureDates").forEach(d -> futureDates.add(d.get("date").asText() + " " + d.get("room").asText()));
+        assertThat(futureDates).containsExactly(w.day(0) + " ALLOCATED", w.day(7) + " RELEASED",
+                w.day(14) + " UNALLOCATED", w.day(21) + " UNALLOCATED");
+    }
+
+    @Test
+    @DisplayName("sort=nextUnallocatedDate pagina sin repetir ni omitir con fechas empatadas, y deja al final los eventos sin fechas sin aula en ambos sentidos")
+    void sortsByNextUnallocatedDateAcrossPages() throws Exception {
+        Window w = freshWindow();
+        var sc = testData.materiaYComision();
+        String specialty = specialtyOf(sc);
+        long later = seed(sc, w.day(5), 20).eventId();
+        Seeded allocated = seed(sc, w.day(1), 20);
+        allocate(allocated.occurrenceId(), testData.aula(testData.edificio(), testData.tipoAulaPorDefecto(), 100));
+        long firstTie = seed(sc, w.day(2), LocalTime.of(8, 0), 20).eventId();
+        long secondTie = seed(sc, w.day(2), LocalTime.of(10, 0), 20).eventId();
+        long thirdTie = seed(sc, w.day(2), LocalTime.of(12, 0), 20).eventId();
+
+        assertThat(pagedIds(w, specialty, "nextUnallocatedDate,asc"))
+                .containsExactly(firstTie, secondTie, thirdTie, later, allocated.eventId());
+        assertThat(pagedIds(w, specialty, "nextUnallocatedDate,desc"))
+                .containsExactly(later, firstTie, secondTie, thirdTie, allocated.eventId());
+        assertThat(board(w, "specialty", specialty, "sort", "nextUnallocatedDate,asc", "size", "10")
+                .get("content").get(4).get("nextUnallocatedDate").isNull()).isTrue();
+    }
+
+    private List<Long> pagedIds(Window w, String specialty, String sort) throws Exception {
+        List<Long> ids = new ArrayList<>();
+        for (int page = 0; page < 3; page++) {
+            ids.addAll(eventIds(board(w, "specialty", specialty, "sort", sort, "size", "2",
+                    "page", String.valueOf(page))));
+        }
+        return ids;
+    }
+
+    @Test
+    @DisplayName("nextUnallocatedDate solo ordena el tablero: /conflicts y /releases lo rechazan con 400")
+    void nextUnallocatedDateOnlySortsTheBoard() throws Exception {
+        mockMvc.perform(get(BOARD).param("sort", "nextUnallocatedDate,asc")).andExpect(status().isOk());
+        mockMvc.perform(get("/v1/allocations/conflicts").param("sort", "nextUnallocatedDate,asc"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/v1/allocations/releases").param("sort", "nextUnallocatedDate,asc"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("el conteo por especialidad coincide con el tablero filtrado, con cada filtro y con el alcance por edificio")
+    void countsUnallocatedEventsBySpecialty() throws Exception {
+        Window w = freshWindow();
+        Building own = testData.edificio();
+        Building foreign = testData.edificio();
+        var first = testData.materiaYComision();
+        var second = testData.materiaYComision();
+        var third = testData.materiaYComision();
+        seed(first, w.day(1), 20);
+        testData.eventoRecurrente(first.subjectId(), first.commissionId(), w.day(2).getDayOfWeek(), START, DURATION,
+                w.day(2), w.day(9), 20);
+        seed(second, w.day(1), 20);
+        allocate(seed(second, w.day(3), 20).occurrenceId(),
+                testData.aula(own, testData.tipoAulaPorDefecto(), 100));
+        release(seed(second, w.day(4), 20).occurrenceId());
+        Classroom closing = testData.aula(foreign, testData.tipoAulaPorDefecto(), 100);
+        allocate(seed(third, w.day(1), 20).occurrenceId(), closing);
+        mockMvc.perform(delete("/v1/classrooms/{id}/activation", closing.getId())).andExpect(status().isOk());
+        academicEventService.createUniqueEvent(uniqueEvent(UniqueEventKind.PARCIAL, second.subjectId(),
+                second.commissionId(), w.day(5)));
+        academicEventService.createUniqueEvent(uniqueEvent(UniqueEventKind.CONFERENCIA, null, null,
+                w.day(5)));
+        List<String> specialties = List.of(specialtyOf(first), specialtyOf(second), specialtyOf(third));
+        MockMvc auxiliary = auxiliaryOf(own);
+
+        List<JsonNode> all = specialtyCounts(mockMvc, w);
+        assertThat(specialties).extracting(s -> countOf(all, s)).containsExactly(2L, 2L, 1L);
+        assertThat(all).filteredOn(c -> c.get("specialty").isNull())
+                .extracting(c -> c.get("events").asLong()).containsExactly(1L);
+        assertThat(all.getLast().get("specialty").isNull()).isTrue();
+        List<JsonNode> scoped = specialtyCounts(auxiliary, w);
+        assertThat(specialties).extracting(s -> countOf(scoped, s)).containsExactly(2L, 2L, 0L);
+
+        String commission = academicEventService.findById(eventIds(board(w, "specialty", specialties.getFirst()))
+                .getFirst()).commission().courseCode();
+        for (MockMvc mvc : List.of(mockMvc, auxiliary)) {
+            assertMatchesBoard(mvc, w, specialties);
+            assertMatchesBoard(mvc, w, specialties, "dayOfWeek", w.day(1).getDayOfWeek().name());
+            assertMatchesBoard(mvc, w, specialties, "dayOfWeek", w.day(5).getDayOfWeek().name());
+            assertMatchesBoard(mvc, w, specialties, "q", " matería-it ");
+            assertMatchesBoard(mvc, w, specialties, "q", commission.toLowerCase());
+            assertMatchesBoard(mvc, w, specialties, "q", specialties.get(1));
+            assertMatchesBoard(mvc, w, specialties, "q", "%");
+            assertMatchesBoard(mvc, w, specialties, "onlyFuture", "false");
+        }
+        assertThat(countOf(specialtyCounts(mockMvc, w, "q", commission), specialties.getFirst())).isEqualTo(2);
+        assertThat(countOf(specialtyCounts(mockMvc, w, "q", commission), specialties.get(1))).isZero();
+    }
+
+    @Test
+    @DisplayName("el conteo por especialidad exige CONFLICT_READ y rechaza 'to' anterior a 'from'")
+    void specialtyCountsRequirePermissionAndValidRange() throws Exception {
+        Window w = freshWindow();
+
+        userWithoutRoles().perform(get(BY_SPECIALTY)).andExpect(status().isForbidden());
+        mockMvc.perform(get(BY_SPECIALTY).param("from", w.to().toString()).param("to", w.from().toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid date range"));
     }
 
     private void release(Long occurrenceId) throws Exception {

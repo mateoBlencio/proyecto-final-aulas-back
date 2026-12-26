@@ -1,0 +1,27 @@
+meta {
+  name: Contar eventos sin aula por especialidad
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/v1/allocations/occurrences-board/unallocated-by-specialty?onlyFuture=true
+  body: none
+  auth: inherit
+}
+
+params:query {
+  onlyFuture: true
+  ~from: 2026-01-01
+  ~to: 2026-12-31
+  ~q: algebra
+  ~dayOfWeek: MONDAY
+}
+
+docs {
+  Permiso: PERM_CONFLICT_READ (alcance por edificio).
+  [{ specialty, events }]: eventos con al menos una fecha sin aula, por especialidad.
+  Coincide con page.totalElements del tablero con issues=UNALLOCATED y esa specialty,
+  con los mismos from, to, onlyFuture, q y dayOfWeek. Orden por nombre; specialty null
+  agrupa los eventos sin materia, al final. No trae las especialidades en cero.
+}

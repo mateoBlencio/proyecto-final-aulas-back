@@ -5,6 +5,7 @@ import ar.edu.utn.frc.siga.academic.service.AcademicPeriodService;
 import ar.edu.utn.frc.siga.allocation.dto.response.NotPermittedIssueDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardDateDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardEventDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardFutureDateDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardSlotDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardSummaryDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OvercrowdedIssueDto;
@@ -12,8 +13,10 @@ import ar.edu.utn.frc.siga.allocation.dto.response.OverlapIssueDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.UnallocatedIssueDto;
 import ar.edu.utn.frc.siga.allocation.model.Allocation;
 import ar.edu.utn.frc.siga.allocation.model.AllocationSource;
+import ar.edu.utn.frc.siga.allocation.model.FutureDateRoom;
 import ar.edu.utn.frc.siga.allocation.model.OccurrenceIssueType;
 import ar.edu.utn.frc.siga.allocation.repository.AllocationRepository;
+import ar.edu.utn.frc.siga.allocation.repository.UnallocatedBySpecialtyRepository;
 import ar.edu.utn.frc.siga.common.exception.InvalidSortPropertyException;
 import ar.edu.utn.frc.siga.common.model.UnavailableReason;
 import ar.edu.utn.frc.siga.common.security.BuildingScope;
@@ -64,6 +67,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -106,7 +110,7 @@ class OccurrenceBoardServiceImplTest {
     void setUp() {
         service = new OccurrenceBoardServiceImpl(occurrenceService, allocationRepository, academicEventService,
                 classroomService, buildingScopeResolver, new ConflictDateRange(academicPeriodService),
-                new OccurrenceBoardCache());
+                new OccurrenceBoardCache(), mock(UnallocatedBySpecialtyRepository.class));
         lenient().when(buildingScopeResolver.scopeFor(any())).thenReturn(BuildingScope.unrestricted());
         lenient().when(academicPeriodService.findActive()).thenReturn(List.of());
         stubDataFromLists();
@@ -857,9 +861,25 @@ class OccurrenceBoardServiceImplTest {
         return board.stream()
                 .map(e -> new OccurrenceBoardEventDto(e.event(), e.summary(), e.occurrences().stream()
                         .filter(d -> d.issues().stream().anyMatch(UnallocatedIssueDto.class::isInstance))
-                        .toList()))
+                        .toList(), e.nextUnallocatedDate(), e.futureDates()))
                 .filter(e -> !e.occurrences().isEmpty())
                 .toList();
+    }
+
+    @Test
+    @DisplayName("con onlyFuture=false, una fecha pasada sin aula no cuenta como próxima ni sale en futureDates")
+    void pastDatesAreNotFutureDates() {
+        event(1, 30);
+        needsRoom(10, 1, TODAY.minusDays(7), 1);
+        needsRoom(20, 1, DATE, 1);
+
+        OccurrenceBoardEventDto result = single(service.findBoard(TODAY.minusDays(30), TO, false, NO_FILTER, null,
+                null, null, PageRequest.of(0, 20)).getContent());
+
+        assertThat(result.occurrences()).hasSize(2);
+        assertThat(result.nextUnallocatedDate()).isEqualTo(DATE);
+        assertThat(result.futureDates())
+                .containsExactly(new OccurrenceBoardFutureDateDto(DATE, FutureDateRoom.UNALLOCATED));
     }
 
     @Test

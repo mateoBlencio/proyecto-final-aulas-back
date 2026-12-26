@@ -12,6 +12,7 @@ import ar.edu.utn.frc.siga.allocation.dto.response.AllocationSearchResultDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.ClassroomWithdrawalResultDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.DeallocatedOccurrenceDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.ReleasedOccurrenceDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.SpecialtyUnallocatedCountDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.UniqueEventAllocationResponseDto;
 import ar.edu.utn.frc.siga.allocation.mapper.AllocationCommandMapper;
 import ar.edu.utn.frc.siga.allocation.mapper.EventAllocationComposer;
@@ -200,8 +201,11 @@ public class AllocationController {
                        + "alcance y sus problemas; los slots sin aula se ven siempre y los liberados siguen la regla "
                        + "de /releases; una fecha sin slots visibles no aparece. Los espejos retirados por un pedido "
                        + "de aula (MIRROR_RETIRED) no aparecen. 'sort=campo,asc|desc' acepta subject, dayOfWeek, "
-                       + "startTime, enrolled y commissionCode (otra propiedad da 400); sin sort, orden por id del "
-                       + "evento. Excluye las ocurrencias desde el día en que la materia, comisión, materia-comisión, plan o especialidad del evento se dio de baja.")
+                       + "startTime, enrolled, commissionCode y nextUnallocatedDate (otra propiedad da 400); sin sort, "
+                       + "orden por id del evento, que también desempata. 'nextUnallocatedDate' es la primera fecha "
+                       + "futura sin aula y 'futureDates' las fechas futuras con su situación (ALLOCATED, UNALLOCATED o "
+                       + "RELEASED), ambas sin aplicar 'issues'; al ordenar, los eventos sin esa fecha van al final en "
+                       + "los dos sentidos. Excluye las ocurrencias desde el día en que la materia, comisión, materia-comisión, plan o especialidad del evento se dio de baja.")
     public ResponseEntity<Page<OccurrenceBoardEventDto>> findOccurrencesBoard(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -215,6 +219,24 @@ public class AllocationController {
                 from, to, onlyFuture, issues, q, dayOfWeek, specialty);
         return ResponseEntity.ok(occurrenceBoardService.findBoard(
                 from, to, onlyFuture, issues, q, dayOfWeek, specialty, pageable));
+    }
+
+    @GetMapping("/occurrences-board/unallocated-by-specialty")
+    @PreAuthorize("hasAuthority('PERM_CONFLICT_READ')")
+    @Operation(summary = "Contar eventos sin aula por especialidad",
+               description = "Cantidad de eventos con al menos una fecha sin aula, por especialidad: coincide con el "
+                       + "total de /occurrences-board con 'issues=UNALLOCATED' y esa especialidad. Mismos 'from', 'to', "
+                       + "'onlyFuture', 'q', 'dayOfWeek' y alcance por edificio que el tablero. Orden por nombre; "
+                       + "'specialty' null agrupa los eventos sin materia. No trae las especialidades en cero.")
+    public ResponseEntity<List<SpecialtyUnallocatedCountDto>> countUnallocatedBySpecialty(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "true") boolean onlyFuture,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) DayOfWeek dayOfWeek) {
+        log.debug("GET /v1/allocations/occurrences-board/unallocated-by-specialty: from={}, to={}, onlyFuture={}, "
+                + "q={}, dayOfWeek={}", from, to, onlyFuture, q, dayOfWeek);
+        return ResponseEntity.ok(occurrenceBoardService.countUnallocatedBySpecialty(from, to, onlyFuture, q, dayOfWeek));
     }
 
     @PostMapping

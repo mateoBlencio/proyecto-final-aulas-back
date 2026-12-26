@@ -5,15 +5,19 @@ import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardAllocationDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardClassroomDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardDateDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardEventDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardFutureDateDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardSlotDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardSummaryDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceIssueDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OvercrowdedIssueDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OverlapIssueDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.SpecialtyUnallocatedCountDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.UnallocatedIssueDto;
 import ar.edu.utn.frc.siga.allocation.model.Allocation;
+import ar.edu.utn.frc.siga.allocation.model.FutureDateRoom;
 import ar.edu.utn.frc.siga.allocation.model.OccurrenceIssueType;
 import ar.edu.utn.frc.siga.allocation.repository.AllocationRepository;
+import ar.edu.utn.frc.siga.allocation.repository.UnallocatedBySpecialtyRepository;
 import ar.edu.utn.frc.siga.allocation.service.OccurrenceBoardService;
 import ar.edu.utn.frc.siga.allocation.validator.OccupiedSlot;
 import ar.edu.utn.frc.siga.common.security.BuildingScope;
@@ -38,11 +42,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -58,12 +64,17 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class OccurrenceBoardServiceImpl implements OccurrenceBoardService {
+
+    private static final String NEXT_UNALLOCATED_DATE = "nextUnallocatedDate";
+    private static final Set<String> SORTABLE = Stream.concat(UnallocatedConflictComparator.SORTABLE.stream(),
+            Stream.of(NEXT_UNALLOCATED_DATE)).collect(Collectors.toUnmodifiableSet());
 
     private final OccurrenceService occurrenceService;
     private final AllocationRepository allocationRepository;
@@ -72,24 +83,48 @@ public class OccurrenceBoardServiceImpl implements OccurrenceBoardService {
     private final BuildingScopeResolver buildingScopeResolver;
     private final ConflictDateRange dateRange;
     private final OccurrenceBoardCache cache;
+    private final UnallocatedBySpecialtyRepository unallocatedBySpecialtyRepository;
 
     @Override
     public Page<OccurrenceBoardEventDto> findBoard(LocalDate from, LocalDate to, boolean onlyFuture,
                                                    Set<OccurrenceIssueType> issues, String q, DayOfWeek dayOfWeek,
                                                    String specialty, Pageable pageable) {
-        UnallocatedConflictComparator.validate(pageable.getSort());
-        ConflictDateRange.Range range = onlyFuture
-                ? dateRange.resolve(from, to) : dateRange.resolveFromPeriodStart(from, to);
+        Paging.requireSortable(pageable.getSort(), SORTABLE);
+        ConflictDateRange.Range range = resolveRange(from, to, onlyFuture);
         BuildingScope scope = buildingScopeResolver.scopeFor(Permission.CONFLICT_READ);
         OccurrenceBoardCache.Key key = new OccurrenceBoardCache.Key(scope, range.from(), range.to(), onlyFuture,
                 issues, q, dayOfWeek, specialty);
 
         List<OccurrenceBoardEventDto> items = new ArrayList<>(cache.get(key, () -> computeBoard(key)));
-        items.sort(UnallocatedConflictComparator.of(pageable.getSort(), OccurrenceBoardEventDto::event));
+        items.sort(UnallocatedConflictComparator.of(pageable.getSort(), OccurrenceBoardEventDto::event,
+                Map.of(NEXT_UNALLOCATED_DATE, OccurrenceBoardServiceImpl::byNextUnallocatedDate)));
 
         log.info("Tablero de ocurrencias listado: onlyFuture={}, issues={}, eventos={}",
                 onlyFuture, issues, items.size());
         return Paging.of(items, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+    }
+
+    @Override
+    public List<SpecialtyUnallocatedCountDto> countUnallocatedBySpecialty(LocalDate from, LocalDate to,
+                                                                          boolean onlyFuture, String q,
+                                                                          DayOfWeek dayOfWeek) {
+        ConflictDateRange.Range range = resolveRange(from, to, onlyFuture);
+        List<SpecialtyUnallocatedCountDto> counts = unallocatedBySpecialtyRepository.count(range.from(), range.to(),
+                onlyFuture ? LocalDateTime.now() : null, q, dayOfWeek,
+                buildingScopeResolver.scopeFor(Permission.CONFLICT_READ));
+        log.info("Eventos sin aula contados por especialidad: onlyFuture={}, especialidades={}",
+                onlyFuture, counts.size());
+        return counts;
+    }
+
+    private ConflictDateRange.Range resolveRange(LocalDate from, LocalDate to, boolean onlyFuture) {
+        return onlyFuture ? dateRange.resolve(from, to) : dateRange.resolveFromPeriodStart(from, to);
+    }
+
+    private static Comparator<OccurrenceBoardEventDto> byNextUnallocatedDate(Sort.Order order) {
+        Comparator<LocalDate> direction = order.isAscending()
+                ? Comparator.naturalOrder() : Comparator.reverseOrder();
+        return Comparator.comparing(OccurrenceBoardEventDto::nextUnallocatedDate, Comparator.nullsLast(direction));
     }
 
     @Override
@@ -117,10 +152,34 @@ public class OccurrenceBoardServiceImpl implements OccurrenceBoardService {
                     .filter(d -> matchesIssues(d, key.issues()))
                     .toList();
             if (!shown.isEmpty()) {
-                items.add(new OccurrenceBoardEventDto(event, summarize(dates), shown));
+                List<OccurrenceBoardFutureDateDto> futureDates = futureDatesOf(dates);
+                items.add(new OccurrenceBoardEventDto(event, summarize(dates), shown,
+                        nextUnallocated(futureDates), futureDates));
             }
         });
         return items;
+    }
+
+    private static List<OccurrenceBoardFutureDateDto> futureDatesOf(List<OccurrenceBoardDateDto> dates) {
+        return dates.stream()
+                .filter(d -> !d.past())
+                .map(d -> new OccurrenceBoardFutureDateDto(d.date(), roomOf(d)))
+                .toList();
+    }
+
+    private static FutureDateRoom roomOf(OccurrenceBoardDateDto date) {
+        if (typesOf(date).contains(OccurrenceIssueType.UNALLOCATED)) {
+            return FutureDateRoom.UNALLOCATED;
+        }
+        return date.requiredRooms() == 0 ? FutureDateRoom.RELEASED : FutureDateRoom.ALLOCATED;
+    }
+
+    private static LocalDate nextUnallocated(List<OccurrenceBoardFutureDateDto> futureDates) {
+        return futureDates.stream()
+                .filter(d -> d.room() == FutureDateRoom.UNALLOCATED)
+                .map(OccurrenceBoardFutureDateDto::date)
+                .findFirst()
+                .orElse(null);
     }
 
     private BoardInput loadWholeRange(OccurrenceBoardCache.Key key) {
