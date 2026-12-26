@@ -17,6 +17,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -113,9 +114,10 @@ class IngestSourceSelectionTest {
     }
 
     private void stubBatch() {
-        IngestRowBatchProcessor.ResolvedBatch resolved = new IngestRowBatchProcessor.ResolvedBatch(List.of(), 0, List.of());
-        when(batchProcessor.resolve(any(), eq(2026))).thenReturn(resolved);
-        when(batchProcessor.write(resolved)).thenReturn(
-                new IngestRowBatchProcessor.BatchResult(0, 0, 0, List.of(), List.of(), List.of()));
+        when(batchProcessor.resolve(any(), eq(2026)))
+                .thenReturn(new IngestRowBatchProcessor.ResolvedBatch(List.of(), 0, List.of()));
+        when(batchProcessor.write(List.of()))
+                .thenReturn(new IngestRowBatchProcessor.WrittenBatch(0, Map.of(), List.of(), List.of()));
+        when(batchProcessor.reject(any(), any())).thenReturn(List.of());
     }
 }

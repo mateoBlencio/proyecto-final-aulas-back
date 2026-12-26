@@ -38,8 +38,11 @@ import ar.edu.utn.frc.siga.common.dto.FindOrCreateResult;
 import ar.edu.utn.frc.siga.common.security.SystemScope;
 import ar.edu.utn.frc.siga.ingest.ExcelTestWorkbooks;
 import ar.edu.utn.frc.siga.ingest.ExcelTestWorkbooks.DataRow;
+import ar.edu.utn.frc.siga.allocation.dto.response.EventOverlapDto;
+import ar.edu.utn.frc.siga.allocation.exception.ReallocationConflictException;
+import ar.edu.utn.frc.siga.ingest.dto.ImportPreviewDto;
 import ar.edu.utn.frc.siga.ingest.dto.IngestResultDto;
-import ar.edu.utn.frc.siga.ingest.exception.InvalidRowException;
+import ar.edu.utn.frc.siga.ingest.dto.ImportIssueDto;
 import ar.edu.utn.frc.siga.ingest.mapper.ExcelRowMapper;
 import ar.edu.utn.frc.siga.ingest.source.impl.ExcelIngestSource;
 import ar.edu.utn.frc.siga.ingest.validator.ExcelTemplateValidator;
@@ -54,6 +57,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,6 +70,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 @ExtendWith(MockitoExtension.class)
@@ -171,17 +176,18 @@ class IngestServiceImplTest {
     }
 
     @Test
-    @DisplayName("dictado (término) desconocido → InvalidRowException")
+    @DisplayName("IMP-RN-01: dictado desconocido → la fila queda afuera con su problema y no se busca en el catálogo")
     void dictadoDesconocido() {
         MockMultipartFile file = ExcelTestWorkbooks.validTemplate(2026)
             .withDataRow(DataRow.defaultRow().toBuilder().termType("Trimestre Fantasma").build())
             .toMultipartFile();
 
-        assertThatThrownBy(() -> service.ingestFile(file))
-            .isInstanceOf(InvalidRowException.class)
-            .hasMessageContaining("Unknown term type")
-            .hasMessageContaining("Trimestre Fantasma");
+        IngestResultDto result = service.ingestFile(file);
 
+        assertThat(result.totalRows()).isEqualTo(1);
+        assertThat(result.importedRows()).isZero();
+        assertThat(result.issues()).containsExactly(
+            ImportIssueDto.error(7, "Dictado", "Trimestre Fantasma", "No es un dictado conocido"));
         verify(specialtyService, never()).findBySpecialtyCode(any());
     }
 
@@ -224,6 +230,15 @@ class IngestServiceImplTest {
         when(studyPlanService.findByPlanCodeAndSpecialtyCode(1, 1)).thenReturn(plan);
         when(subjectService.findByCodeAndStudyPlan(100, 1, 1))
             .thenThrow(ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException.of("Subject", 100));
+        AcademicPeriodResponseDto period = new AcademicPeriodResponseDto(2026, 0,
+            LocalDate.of(2026, 3, 1), LocalDate.of(2026, 11, 30));
+        when(academicPeriodService.findOrCreate(2026, TermType.ANUAL)).thenReturn(new FindOrCreateResult<>(period, false));
+        when(commissionService.findByCourseAndPeriod("6301", 2026, 0))
+            .thenReturn(new CommissionResponseDto(20L, "6301", period, null));
+        when(buildingService.findByName("Edificio Central"))
+            .thenReturn(new BuildingResponseDto(5L, "Edificio Central", true, null));
+        when(classroomService.findByRoomNumberAndBuilding(105, 5L)).thenReturn(
+            new ClassroomResponseDto(5L, 105, 40, 5L, "Edificio Central", 1L, "Aula", null, true));
 
         MockMultipartFile file = ExcelTestWorkbooks.validTemplate(2026).withValidDataRow().toMultipartFile();
 
@@ -231,7 +246,7 @@ class IngestServiceImplTest {
 
         assertThat(result.processedRows()).isZero();
         assertThat(result.skippedRows()).hasSize(1);
-        assertThat(result.skippedRows().getFirst().message()).contains("No existe la materia 100.");
+        assertThat(result.skippedRows().getFirst().message()).contains("La materia 100 no existe en el plan 1");
         verify(allocationService, never()).reallocate(any());
     }
 
@@ -332,6 +347,41 @@ class IngestServiceImplTest {
     }
 
     @Test
+    @DisplayName("IMP-RN-01: si otra persona ocupa el aula entre la revisión y la asignación, se revisa de nuevo y no se pierde la importación")
+    void carreraPerdidaSeRevisaDeNuevo() {
+        stubHappyPath(DataRow.defaultRow());
+        when(allocationService.reallocate(any())).thenThrow(new ReallocationConflictException(List.of(), Map.of()));
+        when(allocationService.findOverlaps(any())).thenReturn(List.of(),
+            List.of(new EventOverlapDto(1L, 5L, 9L, false, LocalDate.of(2026, 10, 16))));
+        MockMultipartFile file = ExcelTestWorkbooks.validTemplate(2026).withValidDataRow().toMultipartFile();
+
+        IngestResultDto result = service.ingestFile(file);
+
+        assertThat(result.importedRows()).isZero();
+        assertThat(result.issues()).containsExactly(
+            ImportIssueDto.error(7, "Aula", "105", "El aula ya está ocupada por otra clase el 16/10/2026"));
+        verify(allocationService, times(1)).reallocate(any());
+    }
+
+    @Test
+    @DisplayName("IMP-RN-02: la revisión previa deshace todas sus transacciones, no asigna aulas y no toca el tablero")
+    void revisionPreviaNoGuarda() {
+        stubHappyPath(DataRow.defaultRow());
+        when(transactionManager.getTransaction(any())).thenAnswer(inv -> new SimpleTransactionStatus());
+        MockMultipartFile file = ExcelTestWorkbooks.validTemplate(2026).withValidDataRow().toMultipartFile("h.xlsx");
+
+        ImportPreviewDto preview = service.preview(file);
+
+        assertThat(preview.importableRows()).isEqualTo(1);
+        assertThat(preview.fileName()).isEqualTo("h.xlsx");
+        ArgumentCaptor<TransactionStatus> statuses = ArgumentCaptor.forClass(TransactionStatus.class);
+        verify(transactionManager, times(2)).commit(statuses.capture());
+        assertThat(statuses.getAllValues()).allMatch(TransactionStatus::isRollbackOnly);
+        verify(allocationService, never()).reallocate(any());
+        verify(occurrenceBoardService, never()).invalidateCache();
+    }
+
+    @Test
     @DisplayName("reallocate corre con SystemScope activo y lo deja desactivado al terminar")
     void reallocateCorreConSystemScopeActivo() {
         stubHappyPath(DataRow.defaultRow());
@@ -363,7 +413,7 @@ class IngestServiceImplTest {
 
         assertThat(result.processedRows()).isEqualTo(2);
         assertThat(result.rowWarnings()).hasSize(2);
-        assertThat(result.rowWarnings()).allSatisfy(w -> assertThat(w.message()).contains("mismo evento"));
+        assertThat(result.rowWarnings()).allSatisfy(w -> assertThat(w.message()).contains("la misma clase en otra aula"));
         verify(allocationService, never()).reallocate(any());
         verify(transactionManager).commit(any());
         verify(occurrenceBoardService).invalidateCache();

@@ -1,43 +1,46 @@
 package ar.edu.utn.frc.siga.ingest.service.impl;
 
-import ar.edu.utn.frc.siga.academic.dto.response.CommissionResponseDto;
-import ar.edu.utn.frc.siga.academic.dto.response.SubjectResponseDto;
-import ar.edu.utn.frc.siga.academic.model.TermType;
-import ar.edu.utn.frc.siga.allocation.service.command.AllocationTarget;
-import ar.edu.utn.frc.siga.common.dto.FindOrCreateResult;
-import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
-import ar.edu.utn.frc.siga.events.dto.request.CreateRecurringEventRequestDto;
-import ar.edu.utn.frc.siga.events.service.AcademicEventService;
-import ar.edu.utn.frc.siga.ingest.dto.ImportedRow;
-import ar.edu.utn.frc.siga.ingest.dto.RowDto;
-import ar.edu.utn.frc.siga.ingest.dto.RowIssueDto;
-import ar.edu.utn.frc.siga.ingest.exception.InvalidRowException;
-import ar.edu.utn.frc.siga.space.dto.response.BuildingResponseDto;
-import ar.edu.utn.frc.siga.space.dto.response.ClassroomResponseDto;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.time.DayOfWeek;
-import java.time.LocalTime;
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ar.edu.utn.frc.siga.academic.dto.response.CommissionResponseDto;
+import ar.edu.utn.frc.siga.academic.dto.response.SubjectResponseDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.EventOverlapDto;
+import ar.edu.utn.frc.siga.allocation.service.command.AllocationItem;
+import ar.edu.utn.frc.siga.allocation.service.command.AllocationTarget;
+import ar.edu.utn.frc.siga.common.dto.FindOrCreateResult;
+import ar.edu.utn.frc.siga.events.dto.request.CreateRecurringEventRequestDto;
+import ar.edu.utn.frc.siga.events.service.AcademicEventService;
+import ar.edu.utn.frc.siga.ingest.dto.ImportIssueDto;
+import ar.edu.utn.frc.siga.ingest.dto.ImportedRow;
+import ar.edu.utn.frc.siga.ingest.dto.RowDto;
+import ar.edu.utn.frc.siga.ingest.service.impl.IngestRowBatchProcessor.RowWork;
+import ar.edu.utn.frc.siga.ingest.service.impl.IngestRowBatchProcessor.WrittenBatch;
+import ar.edu.utn.frc.siga.space.dto.response.BuildingResponseDto;
+import ar.edu.utn.frc.siga.space.dto.response.ClassroomResponseDto;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.LongStream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 @ExtendWith(MockitoExtension.class)
 @DisplayName("IngestRowBatchProcessor")
 class IngestRowBatchProcessorTest {
+
+    private static final LocalDate DAY = LocalDate.of(2026, 10, 16);
 
     @Mock
     private IngestRowResolver rowResolver;
@@ -48,269 +51,146 @@ class IngestRowBatchProcessorTest {
         return new IngestRowBatchProcessor(rowResolver, academicEventService);
     }
 
-    private RowDto row(String termType) {
-        return new RowDto("6301", 1, "105", "Edificio Central", DayOfWeek.MONDAY, termType,
-                LocalTime.of(18, 0), LocalTime.of(19, 30), null, 1, 1, 100, "Materia", 30);
-    }
-
-    private IngestRowBatchProcessor.BatchResult process(List<ImportedRow> rows, int year) {
-        IngestRowBatchProcessor processor = processor();
-        return processor.write(processor.resolve(rows, year));
-    }
-
-    private IngestRowResolver.ResolvedRefs resolved(Long classroomBuildingId) {
-        return resolved(classroomBuildingId, 50L);
-    }
-
-    private IngestRowResolver.ResolvedRefs resolvedInClassroom(long classroomId) {
-        return resolved(5L, classroomId);
-    }
-
-    private IngestRowResolver.ResolvedRefs resolved(Long classroomBuildingId, long classroomId) {
-        SubjectResponseDto subject = new SubjectResponseDto(10L, 100, "Materia", "Anual", null, true, null);
-        CommissionResponseDto commission = new CommissionResponseDto(20L, "6301", null, null);
-        BuildingResponseDto building = new BuildingResponseDto(5L, "Edificio Central", true, null);
-        ClassroomResponseDto classroom = new ClassroomResponseDto(
-                classroomId, 105, 40, classroomBuildingId, "Edificio Real", 1L, "Aula", null, true);
-        CreateRecurringEventRequestDto request = new CreateRecurringEventRequestDto(
-                30, LocalTime.of(18, 0), 90, DayOfWeek.MONDAY, null, null, 10L, 20L);
-        return new IngestRowResolver.ResolvedRefs(subject, commission, building, classroom, request);
-    }
-
     @Test
-    @DisplayName("lote resuelto: un solo llamado al bulk find-or-create, asignación pendiente por evento")
-    void loteResueltoLlamaAlBulkUnaVez() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenReturn(resolved(5L));
-        when(academicEventService.findOrCreateRecurringEvents(any()))
-                .thenReturn(List.of(new FindOrCreateResult<>(1L, true)));
+    @DisplayName("IMP-RN-01: resolve conserva las filas válidas y junta los problemas de las otras, sin escribir eventos")
+    void resolveKeepsValidRowsAndCollectsIssues() {
+        ImportIssueDto unreadable = ImportIssueDto.error(7, "Día", "Lunardi", "No es un día de la semana");
+        ImportIssueDto unknown = ImportIssueDto.error(8, "Materia", "999", "La materia 999 no existe en el plan 1");
+        when(rowResolver.resolveRefs(anyInt(), any(), anyInt(), any(), any(), any())).thenAnswer(inv -> {
+            if (inv.<Integer>getArgument(0) == 8) {
+                inv.<List<ImportIssueDto>>getArgument(5).add(unknown);
+                return Optional.empty();
+            }
+            return Optional.of(refs(5L, 50L));
+        });
 
-        IngestRowBatchProcessor.BatchResult result = process(List.of(new ImportedRow(7, row("Anual"))), 2026);
+        IngestRowBatchProcessor.ResolvedBatch batch = processor().resolve(List.of(
+                new ImportedRow(7, null, List.of(unreadable)), new ImportedRow(8, row()), new ImportedRow(9, row())), 2026);
 
-        assertThat(result.processedRows()).isEqualTo(1);
-        assertThat(result.eventsCreated()).isEqualTo(1);
-        assertThat(result.skippedRows()).isEmpty();
-        assertThat(result.rowWarnings()).isEmpty();
-        assertThat(result.pendingAllocations()).hasSize(1);
-        assertThat(result.pendingAllocations().getFirst().target()).isEqualTo(new AllocationTarget.Event(1L));
-        assertThat(result.pendingAllocations().getFirst().classroomId()).isEqualTo(50L);
-        verify(academicEventService, times(1)).findOrCreateRecurringEvents(any());
-    }
-
-    @Test
-    @DisplayName("aula resuelta en un edificio distinto al informado: agrega warning pero sigue procesando")
-    void aulaEnEdificioDistintoAgregaWarning() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenReturn(resolved(7L)); // classroom.buildingId=7 != building.id=5
-        when(academicEventService.findOrCreateRecurringEvents(any()))
-                .thenReturn(List.of(new FindOrCreateResult<>(1L, false)));
-
-        IngestRowBatchProcessor.BatchResult result = process(List.of(new ImportedRow(7, row("Anual"))), 2026);
-
-        assertThat(result.processedRows()).isEqualTo(1);
-        assertThat(result.rowWarnings()).hasSize(1);
-        assertThat(result.rowWarnings().getFirst().message()).contains("Edificio Real");
-    }
-
-    @Test
-    @DisplayName("fila que no resuelve contra el catálogo: se saltea, no entra al bulk, y el lote sigue")
-    void filaQueNoResuelveNoEntraAlBulk() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenThrow(ResourceNotFoundException.of("Subject", 999))
-                .thenReturn(resolved(5L));
-        when(academicEventService.findOrCreateRecurringEvents(any()))
-                .thenReturn(List.of(new FindOrCreateResult<>(2L, true)));
-
-        IngestRowBatchProcessor.BatchResult result = process(
-                List.of(new ImportedRow(7, row("Anual")), new ImportedRow(8, row("Anual"))), 2026);
-
-        assertThat(result.processedRows()).isEqualTo(1);
-        assertThat(result.skippedRows()).hasSize(1);
-        assertThat(result.skippedRows().getFirst().row()).isEqualTo(7);
-        assertThat(result.pendingAllocations()).hasSize(1);
-
-        ArgumentCaptor<List<CreateRecurringEventRequestDto>> captor = ArgumentCaptor.forClass(List.class);
-        verify(academicEventService).findOrCreateRecurringEvents(captor.capture());
-        assertThat(captor.getValue()).hasSize(1);
-    }
-
-    @Test
-    @DisplayName("lote de varias filas: eventsCreated cuenta sólo los created y cada fila arma su asignación pendiente")
-    void loteConVariasFilasMezclaCreatedYFound() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenReturn(resolved(5L));
-        when(academicEventService.findOrCreateRecurringEvents(any())).thenReturn(List.of(
-                new FindOrCreateResult<>(1L, true),
-                new FindOrCreateResult<>(2L, false),
-                new FindOrCreateResult<>(3L, true)));
-
-        IngestRowBatchProcessor.BatchResult result = process(List.of(
-                new ImportedRow(7, row("Anual")),
-                new ImportedRow(8, row("Anual")),
-                new ImportedRow(9, row("Anual"))), 2026);
-
-        assertThat(result.processedRows()).isEqualTo(3);
-        assertThat(result.eventsCreated()).isEqualTo(2);
-        assertThat(result.skippedRows()).isEmpty();
-        assertThat(result.pendingAllocations()).extracting(pa -> pa.target())
-                .containsExactly(new AllocationTarget.Event(1L), new AllocationTarget.Event(2L),
-                        new AllocationTarget.Event(3L));
-        verify(academicEventService, times(1)).findOrCreateRecurringEvents(any());
-    }
-
-    @Test
-    @DisplayName("término (dictado) desconocido: InvalidRowException corta antes de resolver, no es un skip")
-    void terminoDesconocidoLanzaYCortaElLote() {
-        assertThatThrownBy(() -> process(List.of(new ImportedRow(7, row("Trimestre Fantasma"))), 2026))
-                .isInstanceOf(InvalidRowException.class)
-                .hasMessageContaining("Trimestre Fantasma");
-    }
-
-    @Test
-    @DisplayName("término desconocido en la fila 9: resolve lanza antes de resolver cualquier fila anterior")
-    void terminoDesconocidoEnFilaTardiaCortaAntesDeResolverLaPrimera() {
-        List<ImportedRow> rows = List.of(
-                new ImportedRow(7, row("Anual")),
-                new ImportedRow(8, row("Anual")),
-                new ImportedRow(9, row("Trimestre Fantasma")));
-
-        assertThatThrownBy(() -> processor().resolve(rows, 2026))
-                .isInstanceOf(InvalidRowException.class)
-                .hasMessageContaining("Trimestre Fantasma")
-                .hasMessageContaining("row 9");
-
-        verifyNoInteractions(rowResolver, academicEventService);
-    }
-
-    @Test
-    @DisplayName("resolve saltea la fila que no resuelve, conserva el resto y no escribe eventos")
-    void resolveSalteaFilaYNoEscribeEventos() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenThrow(ResourceNotFoundException.of("Subject", 999))
-                .thenReturn(resolved(5L));
-
-        IngestRowBatchProcessor.ResolvedBatch batch = processor().resolve(
-                List.of(new ImportedRow(7, row("Anual")), new ImportedRow(8, row("Anual"))), 2026);
-
-        assertThat(batch.skippedRows()).extracting(RowIssueDto::row).containsExactly(7);
-        assertThat(batch.work()).extracting(IngestRowBatchProcessor.RowWork::rowNum).containsExactly(8);
+        assertThat(batch.issues()).containsExactly(unreadable, unknown);
+        assertThat(batch.work()).extracting(RowWork::rowNum).containsExactly(9);
         verifyNoInteractions(academicEventService);
     }
 
     @Test
-    @DisplayName("ING-01: aulas 5 y 7 para el mismo evento: una advertencia por fila, ningún item para ese evento, y otro evento sí se asigna")
-    void mismoEventoConAulasDistintasNoAsignaYAdvierteCadaFila() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenReturn(resolvedInClassroom(5L), resolvedInClassroom(7L), resolvedInClassroom(9L));
+    @DisplayName("write cuenta solo los eventos creados y arma una asignación por evento")
+    void writeCountsCreatedEvents() {
         when(academicEventService.findOrCreateRecurringEvents(any())).thenReturn(List.of(
-                new FindOrCreateResult<>(1L, true),
-                new FindOrCreateResult<>(1L, false),
-                new FindOrCreateResult<>(2L, true)));
+                new FindOrCreateResult<>(1L, true), new FindOrCreateResult<>(2L, false), new FindOrCreateResult<>(3L, true)));
 
-        IngestRowBatchProcessor.BatchResult result = process(List.of(
-                new ImportedRow(7, row("Anual")),
-                new ImportedRow(8, row("Anual")),
-                new ImportedRow(9, row("Anual"))), 2026);
+        WrittenBatch written = processor().write(List.of(work(7, 50L), work(8, 51L), work(9, 52L)));
 
-        assertThat(result.rowWarnings()).extracting(RowIssueDto::row, RowIssueDto::message).containsExactly(
-                tuple(7, "La fila 7 apunta al mismo evento que las filas [8] con otra aula; no se asignó ninguna"),
-                tuple(8, "La fila 8 apunta al mismo evento que las filas [7] con otra aula; no se asignó ninguna"));
-        assertThat(result.pendingAllocations()).hasSize(1);
-        assertThat(result.pendingAllocations().getFirst().target()).isEqualTo(new AllocationTarget.Event(2L));
-        assertThat(result.pendingAllocations().getFirst().classroomId()).isEqualTo(9L);
-        assertThat(result.processedRows()).isEqualTo(3);
+        assertThat(written.eventsCreated()).isEqualTo(2);
+        assertThat(written.warnings()).isEmpty();
+        assertThat(written.allocations()).containsExactly(item(1L, 50L), item(2L, 51L), item(3L, 52L));
     }
 
     @Test
-    @DisplayName("ING-01: dos filas iguales con la misma aula: un solo item y ninguna advertencia")
-    void filaRepetidaConLaMismaAulaGeneraUnItemSinAdvertir() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenReturn(resolvedInClassroom(5L), resolvedInClassroom(5L));
-        when(academicEventService.findOrCreateRecurringEvents(any())).thenReturn(List.of(
-                new FindOrCreateResult<>(1L, true),
-                new FindOrCreateResult<>(1L, false)));
+    @DisplayName("un aula de otro edificio se usa igual y avisa en Nombre Edificio")
+    void classroomFromAnotherBuildingWarns() {
+        stubEvents(1L);
 
-        IngestRowBatchProcessor.BatchResult result = process(List.of(
-                new ImportedRow(7, row("Anual")),
-                new ImportedRow(8, row("Anual"))), 2026);
+        WrittenBatch written = processor().write(List.of(new RowWork(7, row(), refs(7L, 50L))));
 
-        assertThat(result.rowWarnings()).isEmpty();
-        assertThat(result.pendingAllocations()).hasSize(1);
-        assertThat(result.pendingAllocations().getFirst().target()).isEqualTo(new AllocationTarget.Event(1L));
-        assertThat(result.pendingAllocations().getFirst().classroomId()).isEqualTo(5L);
+        assertThat(written.warnings()).containsExactly(ImportIssueDto.warning(7, "Nombre Edificio", "Edificio Central",
+                "El aula 105 es de Edificio Real: se usa ese edificio"));
+        assertThat(written.allocations()).containsExactly(item(1L, 50L));
     }
 
     @Test
-    @DisplayName("ING-01: A=5, B=5, C=7 para el mismo evento: la advertencia de A y B menciona [C], la de C menciona [A, B]")
-    void advertenciaListaLasFilasConOtraAula() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenReturn(resolvedInClassroom(5L), resolvedInClassroom(5L), resolvedInClassroom(7L));
-        when(academicEventService.findOrCreateRecurringEvents(any())).thenReturn(List.of(
-                new FindOrCreateResult<>(1L, true),
-                new FindOrCreateResult<>(1L, false),
-                new FindOrCreateResult<>(1L, false)));
+    @DisplayName("ING-01: la misma clase con dos aulas se carga sin aula y avisa en cada fila; otra clase sí se asigna")
+    void sameEventWithSeveralClassrooms() {
+        stubEvents(1L, 1L, 1L, 2L);
 
-        IngestRowBatchProcessor.BatchResult result = process(List.of(
-                new ImportedRow(7, row("Anual")),
-                new ImportedRow(8, row("Anual")),
-                new ImportedRow(9, row("Anual"))), 2026);
+        WrittenBatch written = processor().write(List.of(work(7, 5L), work(8, 5L), work(9, 7L), work(10, 9L)));
 
-        assertThat(result.rowWarnings()).extracting(RowIssueDto::row, RowIssueDto::message).containsExactly(
-                tuple(7, "La fila 7 apunta al mismo evento que las filas [9] con otra aula; no se asignó ninguna"),
-                tuple(8, "La fila 8 apunta al mismo evento que las filas [9] con otra aula; no se asignó ninguna"),
-                tuple(9, "La fila 9 apunta al mismo evento que las filas [7, 8] con otra aula; no se asignó ninguna"));
-        assertThat(result.pendingAllocations()).isEmpty();
+        assertThat(written.warnings()).containsExactly(
+                ImportIssueDto.warning(7, "Aula", "105", "La fila 9 pone la misma clase en otra aula: se carga sin aula"),
+                ImportIssueDto.warning(8, "Aula", "105", "La fila 9 pone la misma clase en otra aula: se carga sin aula"),
+                ImportIssueDto.warning(9, "Aula", "105", "Las filas 7, 8 ponen la misma clase en otra aula: se carga sin aula"));
+        assertThat(written.allocations()).containsExactly(item(2L, 9L));
     }
 
     @Test
-    @DisplayName("advertencia de edificio y de ING-01 en la misma fila: rowWarnings sale ordenado por fila")
-    void advertenciasDeEdificioYConflictoSalenOrdenadasPorFila() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenReturn(resolvedInClassroom(5L), resolved(7L, 6L), resolved(7L, 8L));
-        when(academicEventService.findOrCreateRecurringEvents(any())).thenReturn(List.of(
-                new FindOrCreateResult<>(1L, true),
-                new FindOrCreateResult<>(2L, true),
-                new FindOrCreateResult<>(1L, false)));
+    @DisplayName("ING-01: dos filas iguales con la misma aula arman un solo item y no avisan")
+    void repeatedRow() {
+        stubEvents(1L, 1L);
 
-        IngestRowBatchProcessor.BatchResult result = process(List.of(
-                new ImportedRow(7, row("Anual")),
-                new ImportedRow(8, row("Anual")),
-                new ImportedRow(9, row("Anual"))), 2026);
+        WrittenBatch written = processor().write(List.of(work(7, 5L), work(8, 5L)));
 
-        assertThat(result.rowWarnings()).extracting(RowIssueDto::row).containsExactly(7, 8, 9, 9);
-        assertThat(result.rowWarnings().get(0).message()).contains("mismo evento");
-        assertThat(result.rowWarnings().get(1).message()).contains("Edificio Real");
-        assertThat(result.rowWarnings().get(2).message()).contains("Edificio Real");
-        assertThat(result.rowWarnings().get(3).message()).contains("mismo evento");
-        assertThat(result.pendingAllocations()).extracting(pa -> pa.target())
-                .containsExactly(new AllocationTarget.Event(2L));
+        assertThat(written.warnings()).isEmpty();
+        assertThat(written.allocations()).containsExactly(item(1L, 5L));
     }
 
     @Test
-    @DisplayName("lote vacío tras saltear todas las filas: no llama al bulk")
-    void loteVacioNoLlamaAlBulk() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenThrow(ResourceNotFoundException.of("Subject", 999));
+    @DisplayName("sin filas válidas no llama al alta de eventos")
+    void nothingToWrite() {
+        WrittenBatch written = processor().write(List.of());
 
-        IngestRowBatchProcessor.BatchResult result = process(List.of(new ImportedRow(7, row("Anual"))), 2026);
-
-        assertThat(result.processedRows()).isZero();
-        assertThat(result.skippedRows()).hasSize(1);
-        org.mockito.Mockito.verifyNoInteractions(academicEventService);
+        assertThat(processor().reject(written, List.of())).isEmpty();
+        verifyNoInteractions(academicEventService);
     }
 
     @Test
-    @DisplayName("startDate/endDate del año se derivan del TermType de la fila")
-    void startEndDateSeDerivanDelTermType() {
-        when(rowResolver.resolveRefs(any(), any(), anyInt(), any(), any(), any(), any()))
-                .thenReturn(resolved(5L));
-        when(academicEventService.findOrCreateRecurringEvents(any()))
-                .thenReturn(List.of(new FindOrCreateResult<>(1L, true)));
+    @DisplayName("IMP-RN-01: entre dos filas superpuestas queda afuera la de abajo, venga como venga el par")
+    void lowerRowLoses() {
+        stubEvents(1L, 2L);
+        WrittenBatch written = processor().write(List.of(work(7, 5L), work(8, 5L)));
 
-        process(List.of(new ImportedRow(7, row("1 Cuat."))), 2026);
+        for (EventOverlapDto overlap : List.of(new EventOverlapDto(1L, 5L, 2L, true, DAY),
+                new EventOverlapDto(2L, 5L, 1L, true, DAY))) {
+            assertThat(processor().reject(written, List.of(overlap))).containsExactly(
+                    ImportIssueDto.error(8, "Aula", "105", "Se superpone con la fila 7"));
+        }
+    }
 
-        ArgumentCaptor<TermType> termTypeCaptor = ArgumentCaptor.forClass(TermType.class);
-        verify(rowResolver).resolveRefs(any(), termTypeCaptor.capture(), anyInt(), any(), any(), any(), any());
-        assertThat(termTypeCaptor.getValue()).isEqualTo(TermType.PRIMER_CUATRIMESTRE);
+    @Test
+    @DisplayName("IMP-RN-01: la fila que choca con una clase cargada queda afuera y no arrastra a la que chocaba con ella")
+    void rejectedRowDoesNotRejectOthers() {
+        stubEvents(1L, 2L);
+        WrittenBatch written = processor().write(List.of(work(7, 5L), work(8, 5L)));
+
+        assertThat(processor().reject(written, List.of(new EventOverlapDto(1L, 5L, 2L, true, DAY),
+                new EventOverlapDto(1L, 5L, 90L, false, DAY)))).containsExactly(
+                ImportIssueDto.error(7, "Aula", "105", "El aula ya está ocupada por otra clase el 16/10/2026"));
+    }
+
+    @Test
+    @DisplayName("IMP-RN-01: una clase suspendida queda afuera en vez de frenar la planilla")
+    void suspendedClassIsRejected() {
+        stubEvents(1L, 2L);
+        WrittenBatch written = processor().write(List.of(work(7, 5L), work(8, 6L)));
+        when(academicEventService.findSuspendedIds(any())).thenReturn(Set.of(2L));
+
+        assertThat(processor().reject(written, List.of())).containsExactly(
+                ImportIssueDto.error(8, "Aula", "105", "La clase está suspendida y no recibe aula"));
+        verify(academicEventService).findSuspendedIds(Set.of(1L, 2L));
+    }
+
+    private void stubEvents(long... ids) {
+        lenient().when(academicEventService.findOrCreateRecurringEvents(any())).thenReturn(
+                LongStream.of(ids).mapToObj(id -> new FindOrCreateResult<>(id, true)).toList());
+    }
+
+    private static AllocationItem item(long eventId, long classroomId) {
+        return new AllocationItem(new AllocationTarget.Event(eventId), classroomId);
+    }
+
+    private static RowWork work(int rowNum, long classroomId) {
+        return new RowWork(rowNum, row(), refs(5L, classroomId));
+    }
+
+    private static RowDto row() {
+        return new RowDto("6301", 1, "105", "Edificio Central", DayOfWeek.MONDAY, "Anual",
+                LocalTime.of(18, 0), LocalTime.of(19, 30), null, 1, 1, 100, "Materia", 30);
+    }
+
+    private static IngestRowResolver.ResolvedRefs refs(long classroomBuildingId, long classroomId) {
+        return new IngestRowResolver.ResolvedRefs(
+                new SubjectResponseDto(10L, 100, "Materia", "Anual", null, true, null),
+                new CommissionResponseDto(20L, "6301", null, null),
+                new BuildingResponseDto(5L, "Edificio Central", true, null),
+                new ClassroomResponseDto(classroomId, 105, 40, classroomBuildingId, "Edificio Real", 1L, "Aula", null, true),
+                new CreateRecurringEventRequestDto(30, LocalTime.of(18, 0), 90, DayOfWeek.MONDAY, null, null, 10L, 20L));
     }
 }

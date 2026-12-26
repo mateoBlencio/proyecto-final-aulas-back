@@ -1,14 +1,13 @@
 package ar.edu.utn.frc.siga.ingest.source.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ar.edu.utn.frc.siga.ingest.ExcelTestWorkbooks;
 import ar.edu.utn.frc.siga.ingest.ExcelTestWorkbooks.DataRow;
-import ar.edu.utn.frc.siga.ingest.exception.InvalidRowException;
+import ar.edu.utn.frc.siga.ingest.dto.ImportIssueDto;
 import ar.edu.utn.frc.siga.ingest.mapper.ExcelRowMapper;
 import ar.edu.utn.frc.siga.ingest.source.IngestSource;
 import ar.edu.utn.frc.siga.ingest.validator.ExcelTemplateValidator;
@@ -59,9 +58,10 @@ class ExcelIngestSourceTest {
         when(validator.validate(file)).thenReturn(workbook);
         when(validator.extractYear(workbook.getSheet(ExcelTestWorkbooks.SHEET_NAME))).thenReturn(2026);
 
-        assertThatThrownBy(() -> source().parse(file))
-            .isInstanceOf(InvalidRowException.class)
-            .hasMessageContaining("Hora Comienzo");
+        IngestSource.ParsedContent parsed = source().parse(file);
+
+        assertThat(parsed.rows().getFirst().data()).isNull();
+        assertThat(parsed.rows().getFirst().issues()).extracting(ImportIssueDto::column).containsExactly("Hora Comienzo");
 
         verify(workbook).close();
     }
