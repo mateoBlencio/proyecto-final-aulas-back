@@ -802,8 +802,10 @@ class ManualAuditCorrectionIntegrationTest extends AbstractIntegrationTest {
         assertThat(listing).contains(PREFIX + "no exponer usuario de base");
         assertThat(detail).contains("\"recordId\":\"" + id + "\"");
         for (String body : List.of(listing, detail)) {
-            assertThat(body).doesNotContain("usuario_bd").doesNotContain("usuarioBd").doesNotContain("databaseUser")
-                    .doesNotContain("\"" + databaseUser + "\"");
+            assertThat(body).doesNotContain("usuario_bd").doesNotContain("usuarioBd").doesNotContain("databaseUser");
+            JsonNode entry = objectMapper.readTree(body).get("content").get(0);
+            assertThat(entry.get("revision").asInt()).isEqualTo(rev);
+            assertThat(entry.toString()).doesNotContain("\"" + databaseUser + "\"");
         }
     }
 

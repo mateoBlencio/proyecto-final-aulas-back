@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -77,6 +78,8 @@ class OccurrenceBoardApiIntegrationTest extends AbstractIntegrationTest {
     private WebApplicationContext webApplicationContext;
     @Autowired
     private JwtService jwtService;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -544,6 +547,52 @@ class OccurrenceBoardApiIntegrationTest extends AbstractIntegrationTest {
         }
         assertThat(countOf(specialtyCounts(mockMvc, w, "q", commission), specialties.getFirst())).isEqualTo(2);
         assertThat(countOf(specialtyCounts(mockMvc, w, "q", commission), specialties.get(1))).isZero();
+    }
+
+    @Test
+    @DisplayName("el conteo por especialidad excluye la clase de hoy ya empezada, salvo con onlyFuture=false")
+    void specialtyCountsSkipClassesAlreadyStarted() throws Exception {
+        LocalDate today = LocalDate.now();
+        Window w = new Window(today, today);
+        var sc = testData.materiaYComision();
+        Seeded started = seed(sc, freshWindow().day(1), 20);
+        jdbcTemplate.update("UPDATE evento_academico SET hora_inicio = '00:00' WHERE id_evento_academico = ?",
+                started.eventId());
+        jdbcTemplate.update("UPDATE ocurrencia SET fecha = ? WHERE id_ocurrencia = ?", today, started.occurrenceId());
+        String specialty = specialtyOf(sc);
+
+        assertThat(countOf(specialtyCounts(mockMvc, w), specialty)).isZero();
+        assertThat(countOf(specialtyCounts(mockMvc, w, "onlyFuture", "false"), specialty)).isEqualTo(1);
+        assertMatchesBoard(mockMvc, w, List.of(specialty));
+        assertMatchesBoard(mockMvc, w, List.of(specialty), "onlyFuture", "false");
+    }
+
+    @Test
+    @DisplayName("un auxiliar cuenta la fecha con un aula propia aunque la que falta sea de un edificio ajeno")
+    void specialtyCountsIncludeDatesWithAnOwnRoom() throws Exception {
+        Window w = freshWindow();
+        Building own = testData.edificio();
+        Classroom foreignRoom = testData.aula(testData.edificio(), testData.tipoAulaPorDefecto(), 100);
+        var shared = testData.materiaYComision();
+        var foreignOnly = testData.materiaYComision();
+        Seeded principal = seed(shared, w.day(1), 20);
+        allocate(principal.occurrenceId(), testData.aula(own, testData.tipoAulaPorDefecto(), 100));
+        releaseByDeactivation(occurrenceService.createSimultaneous(principal.occurrenceId(), 1).getFirst(), foreignRoom);
+        releaseByDeactivation(seed(foreignOnly, w.day(1), 20).occurrenceId(), foreignRoom);
+        MockMvc auxiliary = auxiliaryOf(own);
+
+        List<JsonNode> counts = specialtyCounts(auxiliary, w);
+
+        assertThat(countOf(counts, specialtyOf(shared))).isEqualTo(1);
+        assertThat(countOf(counts, specialtyOf(foreignOnly))).isZero();
+        assertMatchesBoard(auxiliary, w, List.of(specialtyOf(shared), specialtyOf(foreignOnly)));
+    }
+
+    private void releaseByDeactivation(Long occurrenceId, Classroom previous) {
+        jdbcTemplate.update("""
+                UPDATE ocurrencia SET estado = 'ROOM_RELEASED', motivo_liberacion = 'CLASSROOM_DEACTIVATED',
+                       id_aula_anterior = ? WHERE id_ocurrencia = ?
+                """, previous.getId(), occurrenceId);
     }
 
     @Test
