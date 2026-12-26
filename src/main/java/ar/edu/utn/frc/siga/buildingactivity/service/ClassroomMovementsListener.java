@@ -12,6 +12,7 @@ import ar.edu.utn.frc.siga.buildingactivity.model.BuildingActivity;
 import ar.edu.utn.frc.siga.buildingactivity.model.BuildingActivityType;
 import ar.edu.utn.frc.siga.buildingactivity.model.ClassroomRef;
 import ar.edu.utn.frc.siga.buildingactivity.repository.BuildingActivityRepository;
+import ar.edu.utn.frc.siga.buildingactivity.repository.BuildingActivityRowRepository;
 import ar.edu.utn.frc.siga.events.dto.response.AcademicEventResponseDto;
 import ar.edu.utn.frc.siga.events.dto.response.UniqueEventResponseDto;
 import ar.edu.utn.frc.siga.events.service.AcademicEventService;
@@ -55,6 +56,7 @@ class ClassroomMovementsListener {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
     private final BuildingActivityRepository repository;
+    private final BuildingActivityRowRepository rowRepository;
     private final UserService userService;
     private final ClassroomService classroomService;
     private final AcademicEventService academicEventService;
@@ -91,7 +93,7 @@ class ClassroomMovementsListener {
     }
 
     private void register(ClassroomMovements event, Long buildingId, String buildingName, List<ActivityLine> lines) {
-        repository.save(BuildingActivity.builder()
+        BuildingActivity saved = repository.saveAndFlush(BuildingActivity.builder()
                 .type(BuildingActivityType.ALLOCATION_CHANGE)
                 .buildingId(buildingId)
                 .buildingName(buildingName)
@@ -102,6 +104,7 @@ class ClassroomMovementsListener {
                 .occurredAt(event.occurredAt())
                 .lines(objectMapper.writeValueAsString(lines))
                 .build());
+        rowRepository.project(saved.getId());
 
         boolean directInSysacad = event.source() == AllocationSource.SYSACAD;
         Map<String, NotificationRecipient> recipientsByEmail = new LinkedHashMap<>();

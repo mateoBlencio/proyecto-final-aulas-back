@@ -19,7 +19,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 
-/** Log inmutable de movimientos de aula de un edificio; {@code lines} es un JSON de {@link ActivityLine}. */
+/** Log inmutable de movimientos de aula de un edificio; {@code lines} es un JSON de {@link ActivityLine} y {@code roomRequestItem}, de {@link TakenOverItem}. */
 @Entity
 @Table(name = "actividad_edificio")
 @Getter

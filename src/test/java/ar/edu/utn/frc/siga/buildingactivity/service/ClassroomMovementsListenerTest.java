@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.buildingactivity.service;
 
+import ar.edu.utn.frc.siga.buildingactivity.repository.BuildingActivityRowRepository;
 import ar.edu.utn.frc.siga.academic.dto.response.CommissionResponseDto;
 import ar.edu.utn.frc.siga.academic.dto.response.SubjectResponseDto;
 import ar.edu.utn.frc.siga.allocation.model.AllocationSource;
@@ -44,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -62,6 +64,8 @@ class ClassroomMovementsListenerTest {
     @Mock
     private BuildingActivityRepository repository;
     @Mock
+    private BuildingActivityRowRepository rowRepository;
+    @Mock
     private UserService userService;
     @Mock
     private ClassroomService classroomService;
@@ -76,8 +80,9 @@ class ClassroomMovementsListenerTest {
 
     @BeforeEach
     void setUp() {
-        listener = new ClassroomMovementsListener(repository, userService, classroomService, academicEventService,
+        listener = new ClassroomMovementsListener(repository, rowRepository, userService, classroomService, academicEventService,
                 notificationSender, objectMapper);
+        lenient().when(repository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
     }
 
     @Test
@@ -88,7 +93,7 @@ class ClassroomMovementsListenerTest {
 
         listener.on(event("op-1", change(10L, 5L, 6L)));
 
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
         verifyNoInteractions(notificationSender, classroomService, academicEventService);
     }
 
@@ -99,7 +104,7 @@ class ClassroomMovementsListenerTest {
 
         listener.on(event("op-1", change(10L, 5L, 6L)));
 
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
         verifyNoInteractions(userService, notificationSender, classroomService, academicEventService);
     }
 
@@ -358,7 +363,7 @@ class ClassroomMovementsListenerTest {
 
     private List<BuildingActivity> savedActivities(int expected) {
         ArgumentCaptor<BuildingActivity> captor = ArgumentCaptor.forClass(BuildingActivity.class);
-        verify(repository, times(expected)).save(captor.capture());
+        verify(repository, times(expected)).saveAndFlush(captor.capture());
         return captor.getAllValues();
     }
 

@@ -553,6 +553,7 @@ class RoomRequestResolutionServiceImplTest {
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
         when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of());
         when(composer.composeItem(item)).thenReturn(mockResponse());
+        when(composer.composeDetail(item)).thenReturn(mockDetail());
 
         service.takeOver(1L, "motivo", "subsecretaria@frc.utn.edu.ar");
 
@@ -600,6 +601,7 @@ class RoomRequestResolutionServiceImplTest {
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
         when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of());
         when(composer.composeItem(item)).thenReturn(mockResponse());
+        when(composer.composeDetail(item)).thenReturn(mockDetail());
 
         service.takeOver(1L, "se resuelve desde subsecretaría", "subsecretaria@frc.utn.edu.ar");
 
@@ -625,6 +627,7 @@ class RoomRequestResolutionServiceImplTest {
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
         when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of());
         when(composer.composeItem(item)).thenReturn(mockResponse());
+        when(composer.composeDetail(item)).thenReturn(mockDetail());
 
         service.takeOver(1L, "motivo", "subsecretaria@frc.utn.edu.ar");
 
