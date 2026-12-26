@@ -10,7 +10,6 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -88,13 +87,14 @@ public class DashboardReadRepository {
 
     public List<PendingItemRow> findOpenItems() {
         return jdbc.query("""
-                SELECT i.estado, i.id_edificio_derivado, i.fecha, i.hora_inicio, s.creado_en, i.fecha_derivacion
+                SELECT i.estado, i.id_edificio_derivado, i.fecha, i.hora_inicio,
+                       s.creado_en AT TIME ZONE 'UTC' AS creado_en, i.fecha_derivacion
                 FROM solicitud_aula_item i JOIN solicitud_aula s ON s.id_solicitud = i.id_solicitud
                 WHERE i.estado IN ('NEW', 'DERIVED_TO_BUILDING', 'IN_EVALUATION', 'NOTIFIED')
                 """, new MapSqlParameterSource(),
                 (rs, i) -> new PendingItemRow(rs.getString("estado"), (Long) rs.getObject("id_edificio_derivado"),
                         rs.getObject("fecha", LocalDate.class), rs.getObject("hora_inicio", LocalTime.class),
-                        toInstant(rs.getObject("creado_en", LocalDateTime.class)),
+                        toInstant(rs.getObject("creado_en", OffsetDateTime.class)),
                         toInstant(rs.getObject("fecha_derivacion", OffsetDateTime.class))));
     }
 
@@ -139,18 +139,17 @@ public class DashboardReadRepository {
     /**
      * Items that were open at {@code at}, per derived building (current derived building). Rebuilt from the
      * current state: created before {@code at} and not resolved (accepted) or cancelled before it.
-     * {@code creado_en} has no zone, so it is compared in the clock's zone.
+     * {@code creado_en} has no zone and Hibernate writes it in UTC.
      */
     public List<RequestCountRow> countPendingAt(Instant at) {
         return jdbc.query("""
                 SELECT i.id_edificio_derivado AS building_id, COUNT(*) AS total
                 FROM solicitud_aula_item i JOIN solicitud_aula s ON s.id_solicitud = i.id_solicitud
-                WHERE s.creado_en < :atLocal
+                WHERE s.creado_en AT TIME ZONE 'UTC' < :at
                   AND NOT (i.estado = 'RESOLVED'  AND COALESCE(i.fecha_aceptacion < :at, TRUE))
                   AND NOT (i.estado = 'CANCELLED' AND COALESCE(i.fecha_decision    < :at, TRUE))
                 GROUP BY 1
-                """, new MapSqlParameterSource().addValue("at", utc(at))
-                        .addValue("atLocal", LocalDateTime.ofInstant(at, clock.getZone())),
+                """, new MapSqlParameterSource().addValue("at", utc(at)),
                 (rs, i) -> new RequestCountRow(0, (Long) rs.getObject("building_id"), false, rs.getLong("total")));
     }
 
@@ -161,10 +160,6 @@ public class DashboardReadRepository {
 
     private static OffsetDateTime utc(Instant instant) {
         return instant.atOffset(ZoneOffset.UTC);
-    }
-
-    private Instant toInstant(LocalDateTime local) {
-        return local == null ? null : local.atZone(clock.getZone()).toInstant();
     }
 
     private static Instant toInstant(OffsetDateTime offset) {
