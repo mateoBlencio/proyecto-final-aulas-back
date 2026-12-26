@@ -568,8 +568,8 @@ class RoomRequestResolutionServiceImplTest {
         when(itemRepository.findWithRequestById(1L)).thenReturn(Optional.of(item));
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
         when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of(
-                new UserResponseDto(1L, "ana@utn.edu.ar", "Ana", "Perez", List.of(), null),
-                new UserResponseDto(2L, "luis@utn.edu.ar", "Luis", "Gomez", List.of(), null)));
+                new UserResponseDto(1L, "ana@utn.edu.ar", "Ana", "Perez", List.of(), null, null),
+                new UserResponseDto(2L, "luis@utn.edu.ar", "Luis", "Gomez", List.of(), null, null)));
         when(composer.composeDetail(item)).thenReturn(mockDetail());
         when(composer.composeItem(item)).thenReturn(mockResponse());
 
@@ -2067,7 +2067,7 @@ class RoomRequestResolutionServiceImplTest {
     }
 
     private static UserResponseDto auxiliar() {
-        return new UserResponseDto(1L, "auxiliar@frc.utn.edu.ar", "Auxiliar", "Aulico", List.of(), null);
+        return new UserResponseDto(1L, "auxiliar@frc.utn.edu.ar", "Auxiliar", "Aulico", List.of(), null, null);
     }
 
     private void doThrowOnTransitionTo(RoomRequestStatus current, RoomRequestStatus target) {

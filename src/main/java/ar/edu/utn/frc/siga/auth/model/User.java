@@ -58,6 +58,10 @@ public class User {
         return photoUpdatedAt == null ? null : photoUpdatedAt.toEpochMilli();
     }
 
+    @NotAudited
+    @Column(name = "ultimo_ingreso", insertable = false, updatable = false)
+    private Instant lastLoginAt;
+
     @Builder.Default
     @NotAudited
     @OneToMany(mappedBy = "user", fetch = FetchType.EAGER)

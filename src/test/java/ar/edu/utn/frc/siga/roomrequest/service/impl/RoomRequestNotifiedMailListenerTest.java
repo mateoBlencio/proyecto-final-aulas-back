@@ -187,8 +187,8 @@ class RoomRequestNotifiedMailListenerTest {
         stubItem(item);
         when(composer.composeDetail(item)).thenReturn(detail());
         when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 7L)).thenReturn(List.of(
-                new UserResponseDto(1L, "auxiliar@frc.utn.edu.ar", "Auxiliar", "Aulico", List.of(), null),
-                new UserResponseDto(2L, "otro@frc.utn.edu.ar", "Otro", "Auxiliar", List.of(), null)));
+                new UserResponseDto(1L, "auxiliar@frc.utn.edu.ar", "Auxiliar", "Aulico", List.of(), null, null),
+                new UserResponseDto(2L, "otro@frc.utn.edu.ar", "Otro", "Auxiliar", List.of(), null, null)));
 
         listener.on(new RoomRequestItemNotified(1L, 1, "subsecretaria@frc.utn.edu.ar"));
 
@@ -264,7 +264,7 @@ class RoomRequestNotifiedMailListenerTest {
     }
 
     private static UserResponseDto user(Long id, String email) {
-        return new UserResponseDto(id, email, "Nombre", "Apellido", List.of(), null);
+        return new UserResponseDto(id, email, "Nombre", "Apellido", List.of(), null, null);
     }
 
     private static RoomRequestItem item(Long derivedBuildingId) {

@@ -32,7 +32,7 @@ class UserControllerTest {
         UserController controller = new UserController(userService, roleAssignmentService,
                 org.mockito.Mockito.mock(ar.edu.utn.frc.siga.auth.service.UserPhotoService.class));
         SecurityUser principal = new SecurityUser(1L, "admin@frc.utn.edu.ar", "hash", true, Map.of());
-        UserResponseDto dto = new UserResponseDto(7L, "u@frc.utn.edu.ar", "Nombre", "Apellido", null, null);
+        UserResponseDto dto = new UserResponseDto(7L, "u@frc.utn.edu.ar", "Nombre", "Apellido", null, null, null);
         when(userService.setEnabled(7L, false, "admin@frc.utn.edu.ar")).thenReturn(dto);
 
         ResponseEntity<UserResponseDto> response =
