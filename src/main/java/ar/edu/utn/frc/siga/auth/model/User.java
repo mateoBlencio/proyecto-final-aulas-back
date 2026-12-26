@@ -54,6 +54,9 @@ public class User {
     @Column(name = "foto_actualizada_en")
     private Instant photoUpdatedAt;
 
+    @Column(name = "sesiones_cerradas_en")
+    private Instant sessionsClosedAt;
+
     public Long getPhotoVersion() {
         return photoUpdatedAt == null ? null : photoUpdatedAt.toEpochMilli();
     }

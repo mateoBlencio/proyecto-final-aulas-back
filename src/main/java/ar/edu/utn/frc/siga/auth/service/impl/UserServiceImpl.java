@@ -16,6 +16,7 @@ import ar.edu.utn.frc.siga.auth.service.RoleAssignmentService;
 import ar.edu.utn.frc.siga.auth.service.UserService;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import ar.edu.utn.frc.siga.common.util.Paging;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -100,6 +101,17 @@ public class UserServiceImpl implements UserService {
         }
         log.info("Usuario {}: id={}", enabled ? "habilitado" : "inhabilitado", id);
         return toDto(saved);
+    }
+
+    @Override
+    @Transactional
+    @AuditOperation(value = "Cierre de sesiones de usuario", subject = "User")
+    public void closeSessions(Long id) {
+        User user = findExisting(id);
+        user.setSessionsClosedAt(Instant.now());
+        userRepository.save(user);
+        refreshTokenService.revokeAllByUserId(id);
+        log.info("Sesiones de usuario cerradas: id={}", id);
     }
 
     @Override

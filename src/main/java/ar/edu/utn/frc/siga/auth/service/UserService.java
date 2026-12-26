@@ -17,6 +17,8 @@ public interface UserService {
 
     UserResponseDto setEnabled(Long id, boolean enabled, String currentUserEmail);
 
+    void closeSessions(Long id);
+
     Page<UserResponseDto> findEnabled(Pageable pageable);
 
     Page<UserResponseDto> findDisabled(Pageable pageable);

@@ -69,6 +69,17 @@ public class UserController {
         return ResponseEntity.ok(response);
     }
 
+    @DeleteMapping("/{id}/sessions")
+    @PreAuthorize("hasAuthority('PERM_USER_MANAGE')")
+    @Operation(summary = "Cerrar las sesiones de un usuario",
+            description = "Revoca todas sus sesiones sin inhabilitarlo. Un token de acceso ya emitido sirve hasta "
+                    + "vencer. 204 aunque no tenga sesiones abiertas; 404 si el usuario no existe.")
+    public ResponseEntity<Void> closeSessions(@PathVariable Long id) {
+        log.debug("DELETE /v1/users/{}/sessions", id);
+        userService.closeSessions(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping
     @PreAuthorize("hasAuthority('PERM_USER_READ')")
     public ResponseEntity<Page<UserResponseDto>> findEnabled(
