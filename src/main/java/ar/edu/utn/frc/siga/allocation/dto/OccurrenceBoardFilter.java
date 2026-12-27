@@ -7,7 +7,7 @@ import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * {@code roomChangesFrom} and {@code roomChangesTo} are the dates of the room changes to count, not of the classes.
+ * An event matches any of {@code specialties}; empty means all. {@code roomChangesFrom} and {@code roomChangesTo} are the dates of the room changes to count, not of the classes.
  */
 @NamedInterface("api")
 public record OccurrenceBoardFilter(
@@ -17,7 +17,7 @@ public record OccurrenceBoardFilter(
         Set<OccurrenceIssueType> issues,
         String q,
         DayOfWeek dayOfWeek,
-        String specialty,
+        Set<String> specialties,
         Integer minRoomChanges,
         Long buildingId,
         LocalDate roomChangesFrom,
@@ -26,6 +26,7 @@ public record OccurrenceBoardFilter(
 
     public OccurrenceBoardFilter {
         issues = issues == null ? Set.of() : Set.copyOf(issues);
+        specialties = specialties == null ? Set.of() : Set.copyOf(specialties);
     }
 
     public boolean onlyUnallocated() {

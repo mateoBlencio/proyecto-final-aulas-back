@@ -269,6 +269,35 @@ class RoomChangeIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(get(BOARD + "/by-specialty").param("minRoomChanges", "0")).andExpect(status().isBadRequest());
     }
 
+    @Test
+    @DisplayName("varias especialidades traen los eventos de cualquiera, y un nombre con coma no se parte")
+    void severalSpecialties() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(30);
+        Long own = event(date, date, 8);
+        String withComma = "Doctorado en Ingeniería, mención Materiales " + System.nanoTime();
+        String plain = specialty;
+        course = testData.materiaYComision();
+        jdbc.update("""
+                UPDATE especialidad SET nombre = ? WHERE id_especialidad = (SELECT p.id_especialidad FROM materia m
+                JOIN plan_estudio p ON p.id_plan = m.id_plan WHERE m.id_materia = ?)
+                """, withComma, course.subjectId());
+        Long comma = event(date, date, 8);
+
+        for (String path : List.of(BOARD, BOARD + "/groups")) {
+            assertThat(total(path, withComma)).as(path).isEqualTo(1);
+            assertThat(total(path, plain)).as(path).isEqualTo(1);
+            assertThat(total(path, plain, withComma)).as(path).isEqualTo(2);
+            assertThat(total(path, "Doctorado en Ingeniería")).as(path).isZero();
+        }
+        assertThat(own).isNotEqualTo(comma);
+    }
+
+    private int total(String path, String... specialties) throws Exception {
+        JsonNode body = objectMapper.readTree(mockMvc.perform(get(path).param("specialty", specialties))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        return path.equals(BOARD) ? body.at("/page/totalElements").asInt() : body.get("total").asInt();
+    }
+
     private int countOfSpecialty(String... params) throws Exception {
         for (JsonNode count : read(mockMvc, BOARD + "/by-specialty", params)) {
             if (specialty.equals(count.get("specialty").asText())) {

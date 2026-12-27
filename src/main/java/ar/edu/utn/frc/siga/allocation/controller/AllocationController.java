@@ -1,5 +1,9 @@
 package ar.edu.utn.frc.siga.allocation.controller;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import org.springframework.util.MultiValueMap;
 import ar.edu.utn.frc.siga.allocation.dto.OccurrenceBoardFilter;
 import ar.edu.utn.frc.siga.allocation.dto.request.AllocationBatchRequestDto;
 import ar.edu.utn.frc.siga.allocation.dto.request.ClassroomWithdrawalRequestDto;
@@ -209,6 +213,8 @@ public class AllocationController {
                        + "futura sin aula y 'futureDates' las fechas futuras con su situación (ALLOCATED, UNALLOCATED o "
                        + "RELEASED), ambas sin aplicar 'issues'; al ordenar, los eventos sin esa fecha van al final en "
                        + "los dos sentidos. Excluye las ocurrencias desde el día en que la materia, comisión, materia-comisión, plan o especialidad del evento se dio de baja.")
+    @Parameter(name = "specialty", in = ParameterIn.QUERY, array = @ArraySchema(schema = @Schema(type = "string")),
+            description = "Nombre exacto de la especialidad. Se repite para pedir varias: trae las de cualquiera.")
     public ResponseEntity<Page<OccurrenceBoardEventDto>> findOccurrencesBoard(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -216,7 +222,8 @@ public class AllocationController {
             @RequestParam(required = false) Set<OccurrenceIssueType> issues,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) DayOfWeek dayOfWeek,
-            @RequestParam(required = false) String specialty,
+            // Raw values: a list parameter would split a name with commas.
+            @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> params,
             @Parameter(description = "Solo eventos con esa cantidad de cambios de aula o más. Incluye los que ya no "
                     + "tienen fechas a la vista, con 'occurrences' vacío")
             @RequestParam(required = false) @Min(1) Integer minRoomChanges,
@@ -229,9 +236,9 @@ public class AllocationController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate roomChangesTo,
             @PageableDefault(size = 20) Pageable pageable) {
         log.debug("GET /v1/allocations/occurrences-board: from={}, to={}, onlyFuture={}, issues={}, q={}, dayOfWeek={}, specialty={}",
-                from, to, onlyFuture, issues, q, dayOfWeek, specialty);
+                from, to, onlyFuture, issues, q, dayOfWeek, params.get("specialty"));
         return ResponseEntity.ok(occurrenceBoardService.findBoard(new OccurrenceBoardFilter(from, to, onlyFuture,
-                issues, q, dayOfWeek, specialty, minRoomChanges, buildingId, roomChangesFrom, roomChangesTo), pageable));
+                issues, q, dayOfWeek, specialties(params), minRoomChanges, buildingId, roomChangesFrom, roomChangesTo), pageable));
     }
 
     @GetMapping("/occurrences-board/groups")
@@ -241,6 +248,8 @@ public class AllocationController {
                        + "clase (nextDate) o, con 'issues=UNALLOCATED', por la próxima sin aula "
                        + "(nextUnallocatedDate): esta semana, la próxima, más adelante y sin clases por venir. La "
                        + "semana va de lunes a domingo. Los cuatro grupos vienen siempre y suman 'total'.")
+    @Parameter(name = "specialty", in = ParameterIn.QUERY, array = @ArraySchema(schema = @Schema(type = "string")),
+            description = "Nombre exacto de la especialidad. Se repite para pedir varias: trae las de cualquiera.")
     public ResponseEntity<OccurrenceBoardGroupsDto> countOccurrencesBoardGroups(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -248,7 +257,8 @@ public class AllocationController {
             @RequestParam(required = false) Set<OccurrenceIssueType> issues,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) DayOfWeek dayOfWeek,
-            @RequestParam(required = false) String specialty,
+            // Raw values: a list parameter would split a name with commas.
+            @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> params,
             @RequestParam(required = false) @Min(1) Integer minRoomChanges,
             @RequestParam(required = false) Long buildingId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate roomChangesFrom,
@@ -256,7 +266,7 @@ public class AllocationController {
         log.debug("GET /v1/allocations/occurrences-board/groups: from={}, to={}, onlyFuture={}, issues={}, q={}",
                 from, to, onlyFuture, issues, q);
         return ResponseEntity.ok(occurrenceBoardService.countByDateGroup(new OccurrenceBoardFilter(from, to, onlyFuture,
-                issues, q, dayOfWeek, specialty, minRoomChanges, buildingId, roomChangesFrom, roomChangesTo)));
+                issues, q, dayOfWeek, specialties(params), minRoomChanges, buildingId, roomChangesFrom, roomChangesTo)));
     }
 
     @GetMapping("/occurrences-board/by-specialty")
@@ -435,5 +445,9 @@ public class AllocationController {
         List<Long> response = allocationService.cancelRelease(commandMapper.toDeallocationCommand(dto));
         log.info("Liberación revertida: reverted={}", response.size());
         return ResponseEntity.ok(response);
+    }
+
+    private static Set<String> specialties(MultiValueMap<String, String> params) {
+        return Set.copyOf(params.getOrDefault("specialty", List.of()));
     }
 }

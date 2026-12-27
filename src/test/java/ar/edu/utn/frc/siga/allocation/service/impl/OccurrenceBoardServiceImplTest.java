@@ -190,7 +190,7 @@ class OccurrenceBoardServiceImplTest {
 
     private List<OccurrenceBoardEventDto> board(boolean onlyFuture, Set<OccurrenceIssueType> issues, String q,
                                                 DayOfWeek dayOfWeek, String specialty) {
-        return service.findBoard(new OccurrenceBoardFilter(TODAY, TO, onlyFuture, issues, q, dayOfWeek, specialty, null, null, null, null),
+        return service.findBoard(new OccurrenceBoardFilter(TODAY, TO, onlyFuture, issues, q, dayOfWeek, setOf(specialty), null, null, null, null),
                 PageRequest.of(0, 50)).getContent();
     }
 
@@ -809,7 +809,7 @@ class OccurrenceBoardServiceImplTest {
     }
 
     private List<Long> find(String q, DayOfWeek dayOfWeek, String specialty, Sort sort) {
-        return service.findBoard(new OccurrenceBoardFilter(TODAY, DATE.plusYears(1), true, NO_FILTER, q, dayOfWeek, specialty, null, null, null, null),
+        return service.findBoard(new OccurrenceBoardFilter(TODAY, DATE.plusYears(1), true, NO_FILTER, q, dayOfWeek, setOf(specialty), null, null, null, null),
                         PageRequest.of(0, 50, sort)).getContent().stream()
                 .map(e -> e.event().id()).toList();
     }
@@ -1160,7 +1160,7 @@ class OccurrenceBoardServiceImplTest {
 
     private List<Long> run(BoardQuery query, PageRequest page) {
         return service.findBoard(new OccurrenceBoardFilter(query.from(), query.to(), query.onlyFuture(), query.issues(), query.q(),
-                        query.dayOfWeek(), query.specialty(), null, null, null, null), page).getContent().stream()
+                        query.dayOfWeek(), setOf(query.specialty()), null, null, null, null), page).getContent().stream()
                 .map(e -> e.event().id()).toList();
     }
 
@@ -1243,5 +1243,9 @@ class OccurrenceBoardServiceImplTest {
         assertThat(occurrenceIdsOf(inBuildingTwo)).containsExactly(11L);
         assertThat(inBuildingOneAgain).isEqualTo(inBuildingOne);
         verify(occurrenceService, times(2)).findSlotsBetween(any(), any());
+    }
+
+    private static Set<String> setOf(String value) {
+        return value == null ? Set.of() : Set.of(value);
     }
 }

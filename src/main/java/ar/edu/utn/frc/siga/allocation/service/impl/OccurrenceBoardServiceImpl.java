@@ -117,7 +117,7 @@ public class OccurrenceBoardServiceImpl implements OccurrenceBoardService {
     private List<OccurrenceBoardEventDto> matchingBoard(OccurrenceBoardFilter filter) {
         ConflictDateRange.Range range = resolveRange(filter);
         OccurrenceBoardCache.Key key = new OccurrenceBoardCache.Key(scopeOf(filter), range.from(), range.to(),
-                filter.onlyFuture(), filter.issues(), filter.q(), filter.dayOfWeek(), filter.specialty(),
+                filter.onlyFuture(), filter.issues(), filter.q(), filter.dayOfWeek(), filter.specialties(),
                 filter.buildingId(), filter.roomChangesFrom(), filter.roomChangesTo());
         List<OccurrenceBoardEventDto> items = new ArrayList<>(cache.get(key, () -> computeBoard(key)));
         Integer minRoomChanges = filter.minRoomChanges();
@@ -371,7 +371,7 @@ public class OccurrenceBoardServiceImpl implements OccurrenceBoardService {
 
     private static Set<Long> matching(Map<Long, AcademicEventResponseDto> eventById, OccurrenceBoardCache.Key key) {
         return eventById.values().stream()
-                .filter(e -> AcademicEventMatcher.matches(e, key.q(), key.dayOfWeek(), key.specialty()))
+                .filter(e -> AcademicEventMatcher.matches(e, key.q(), key.dayOfWeek(), key.specialties()))
                 .map(AcademicEventResponseDto::id)
                 .collect(Collectors.toSet());
     }
