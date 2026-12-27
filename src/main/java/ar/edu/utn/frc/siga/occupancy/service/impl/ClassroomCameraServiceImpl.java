@@ -99,24 +99,25 @@ class ClassroomCameraServiceImpl implements ClassroomCameraService {
         requireNoCamera(classroomId);
         boolean verified = probe(dto);
         String encryptedUrl = cipher.encrypt(classroomId, dto.rtspUrl());
-        try {
-            return transactionTemplate.execute(status -> {
-                ClassroomResponseDto classroom = requireAvailableClassroom(classroomId);
-                requireNoCamera(classroomId);
-                ClassroomCamera camera = cameraRepository.saveAndFlush(ClassroomCamera.builder()
+        return transactionTemplate.execute(status -> {
+            ClassroomResponseDto classroom = requireAvailableClassroom(classroomId);
+            requireNoCamera(classroomId);
+            ClassroomCamera camera;
+            try {
+                camera = cameraRepository.saveAndFlush(ClassroomCamera.builder()
                         .classroomId(classroomId)
                         .encryptedUrl(encryptedUrl)
                         .maskedUrl(RtspUrls.mask(dto.rtspUrl()))
                         .connectionVerified(verified)
                         .urlUpdatedAt(clock.instant())
                         .build());
-                planningService.planClassroom(classroomId);
-                return toResponse(camera, classroom);
-            });
-        } catch (DataIntegrityViolationException e) {
-            // Otra alta ganó entre el control y el insert.
-            throw new ClassroomCameraAlreadyExistsException(classroomId);
-        }
+            } catch (DataIntegrityViolationException e) {
+                // Otra alta ganó entre el control y el insert.
+                throw new ClassroomCameraAlreadyExistsException(classroomId);
+            }
+            planningService.planClassroom(classroomId);
+            return toResponse(camera, classroom);
+        });
     }
 
     @Override

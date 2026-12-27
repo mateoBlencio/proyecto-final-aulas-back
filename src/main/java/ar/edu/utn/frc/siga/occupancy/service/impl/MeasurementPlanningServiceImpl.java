@@ -1,6 +1,7 @@
 package ar.edu.utn.frc.siga.occupancy.service.impl;
 
 import ar.edu.utn.frc.siga.allocation.service.AllocationService;
+import ar.edu.utn.frc.siga.common.util.Zones;
 import ar.edu.utn.frc.siga.events.dto.response.OccurrenceSlotDto;
 import ar.edu.utn.frc.siga.events.service.OccurrenceService;
 import ar.edu.utn.frc.siga.occupancy.config.OccupancyProperties;
@@ -17,13 +18,13 @@ import ar.edu.utn.frc.siga.settings.model.SettingKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -38,8 +39,6 @@ import java.util.random.RandomGenerator;
 @Service
 @RequiredArgsConstructor
 class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
-
-    private static final ZoneId ZONE = ZoneId.of("America/Argentina/Buenos_Aires");
 
     private final ClassroomCameraRepository cameraRepository;
     private final CameraMeasurementRepository measurementRepository;
@@ -75,6 +74,7 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void planClassroom(Long classroomId) {
         measurementRepository.lockPlanning();
         Instant now = clock.instant();
@@ -85,6 +85,7 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void discardClassroom(Long classroomId) {
         measurementRepository.lockPlanning();
         List<CameraMeasurement> rows = measurementRepository
@@ -94,7 +95,7 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
     }
 
     private List<DesiredMeasurement> desired(Predicate<Long> classroomFilter, Instant now) {
-        LocalDate today = now.atZone(ZONE).toLocalDate();
+        LocalDate today = now.atZone(Zones.LOCAL).toLocalDate();
         List<OccurrenceSlotDto> slots = occurrenceService
                 .findSlotsBetween(today, today.plusDays(properties.getPlanning().getHorizonDays() - 1L));
         if (slots.isEmpty()) {
@@ -113,7 +114,7 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
             if (classroomId == null || !classroomFilter.test(classroomId) || duration <= 0) {
                 continue;
             }
-            Instant classStart = slot.date().atTime(slot.startTime()).atZone(ZONE).toInstant();
+            Instant classStart = slot.date().atTime(slot.startTime()).atZone(Zones.LOCAL).toInstant();
             List<PlannedSlot> planned = MeasurementScheduleCalculator.plan(classStart, duration, rules, random);
             Long classOccurrenceId = slot.mirrorOfOccurrenceId() != null
                     ? slot.mirrorOfOccurrenceId() : slot.occurrenceId();
