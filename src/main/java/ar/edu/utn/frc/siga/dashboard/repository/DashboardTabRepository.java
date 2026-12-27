@@ -146,21 +146,26 @@ public class DashboardTabRepository {
             return List.of();
         }
         return jdbc.query("""
+                WITH ocupada AS MATERIALIZED (
+                    SELECT o2.fecha, a2.id_aula, e2.hora_inicio, e2.duracion_minutos
+                    FROM ocurrencia o2
+                    JOIN asignacion_aula a2 ON a2.id_ocurrencia = o2.id_ocurrencia
+                    JOIN evento_academico e2 ON e2.id_evento_academico = o2.id_evento_academico
+                    WHERE o2.fecha BETWEEN :from AND :to AND o2.estado <> 'ROOM_RELEASED'
+                )
                 SELECT o.motivo_liberacion, o.fecha, e.duracion_minutos,
-                       least(e.duracion_minutos, coalesce((
-                           SELECT sum(greatest(0, extract(epoch FROM
-                                      least(e.hora_inicio + e.duracion_minutos * interval '1 minute',
-                                            e2.hora_inicio + e2.duracion_minutos * interval '1 minute')
-                                      - greatest(e.hora_inicio, e2.hora_inicio)) / 60))
-                           FROM ocurrencia o2
-                           JOIN asignacion_aula a2 ON a2.id_ocurrencia = o2.id_ocurrencia AND a2.id_aula = o.id_aula_anterior
-                           JOIN evento_academico e2 ON e2.id_evento_academico = o2.id_evento_academico
-                           WHERE o2.fecha = o.fecha AND o2.estado <> 'ROOM_RELEASED'), 0))::bigint AS reusados
+                       least(e.duracion_minutos, coalesce(sum(greatest(0, extract(epoch FROM
+                           least(e.hora_inicio + e.duracion_minutos * interval '1 minute',
+                                 x.hora_inicio + x.duracion_minutos * interval '1 minute')
+                           - greatest(e.hora_inicio, x.hora_inicio)) / 60))
+                           FILTER (WHERE x.id_aula IS NOT NULL), 0))::bigint AS reusados
                 FROM ocurrencia o
                 JOIN evento_academico e ON e.id_evento_academico = o.id_evento_academico
                 JOIN aula c ON c.id_aula = o.id_aula_anterior
+                LEFT JOIN ocupada x ON x.fecha = o.fecha AND x.id_aula = o.id_aula_anterior
                 WHERE o.estado = 'ROOM_RELEASED' AND o.motivo_liberacion IN ('VIRTUAL_CLASS', 'CANCELLED', 'OTHER')
                   AND o.fecha BETWEEN :from AND :to AND (:unrestricted OR c.id_edificio IN (:buildingIds))
+                GROUP BY o.id_ocurrencia, e.id_evento_academico
                 """, scoped(range(from, to), scope),
                 (rs, i) -> new ReleaseRow(rs.getString("motivo_liberacion"), rs.getObject("fecha", LocalDate.class),
                         rs.getLong("duracion_minutos"), rs.getLong("reusados")));
