@@ -93,6 +93,11 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
                 .build();
     }
 
+    private List<Integer> imports() {
+        return jdbcTemplate.queryForList("SELECT eventos FROM importacion_planilla ORDER BY id_importacion",
+                Integer.class);
+    }
+
     private String uniqueBuilding() {
         return "Edificio-IT-" + IntegrationTestData.nextSeq();
     }
@@ -144,6 +149,8 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
         long eventsBefore = eventRepository.count();
 
         var workbook = ExcelTestWorkbooks.validTemplate().withDataRow(row1).withDataRow(row2);
+        mockMvc.perform(multipart("/v1/imports/preview").file(workbook.toMultipartFile())).andExpect(status().isOk());
+        int importsBefore = imports().size();
 
         MvcResult result = mockMvc.perform(multipart("/v1/imports").file(workbook.toMultipartFile()))
                 .andExpect(status().isOk())
@@ -152,6 +159,7 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
         IngestResultDto response = objectMapper.readValue(
                 result.getResponse().getContentAsString(), IngestResultDto.class);
         assertThat(response.processedRows()).isEqualTo(2);
+        assertThat(imports()).as("la vista previa no cuenta").hasSize(importsBefore + 1).last().isEqualTo(2);
 
         assertThat(commissionRepository.count()).isEqualTo(commissionsBefore);
         assertThat(eventRepository.count()).isEqualTo(eventsBefore);
@@ -204,6 +212,7 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
         IngestResultDto response = objectMapper.readValue(
                 second.getResponse().getContentAsString(), IngestResultDto.class);
         assertThat(response.processedRows()).isEqualTo(1);
+        assertThat(imports()).as("reimportar sin cambios también queda").endsWith(1, 1);
 
         assertThat(specialtyRepository.count()).isEqualTo(specialtiesAfterFirst);
         assertThat(eventRepository.count()).isEqualTo(eventsAfterFirst);

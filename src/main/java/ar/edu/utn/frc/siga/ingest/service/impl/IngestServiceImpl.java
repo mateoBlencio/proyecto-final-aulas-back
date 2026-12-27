@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.ingest.service.impl;
 
+import ar.edu.utn.frc.siga.ingest.repository.ImportLogRepository;
 import ar.edu.utn.frc.siga.allocation.exception.ReallocationConflictException;
 import ar.edu.utn.frc.siga.allocation.service.AllocationService;
 import ar.edu.utn.frc.siga.allocation.service.OccurrenceBoardService;
@@ -39,15 +40,17 @@ public class IngestServiceImpl implements IngestService {
     private final IngestRowBatchProcessor batchProcessor;
     private final AllocationService allocationService;
     private final OccurrenceBoardService occurrenceBoardService;
+    private final ImportLogRepository importLog;
     private final TransactionTemplate transactionTemplate;
 
     public IngestServiceImpl(List<IngestSource> sources, IngestRowBatchProcessor batchProcessor,
             AllocationService allocationService, OccurrenceBoardService occurrenceBoardService,
-            PlatformTransactionManager transactionManager) {
+            ImportLogRepository importLog, PlatformTransactionManager transactionManager) {
         this.sources = sources;
         this.batchProcessor = batchProcessor;
         this.allocationService = allocationService;
         this.occurrenceBoardService = occurrenceBoardService;
+        this.importLog = importLog;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -144,6 +147,7 @@ public class IngestServiceImpl implements IngestService {
         } else if (!allocations.isEmpty()) {
             SystemScope.run(() -> allocationService.reallocate(
                 AllocationCommand.imported(allocations, "Importado de Excel")));
+            importLog.save(written.rowsByEvent().size());
         }
         return new Attempt(written, rejected);
     }

@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.ingest.service.impl;
 
+import ar.edu.utn.frc.siga.ingest.repository.ImportLogRepository;
 import ar.edu.utn.frc.siga.allocation.service.AllocationService;
 import ar.edu.utn.frc.siga.allocation.service.OccurrenceBoardService;
 import ar.edu.utn.frc.siga.ingest.dto.IngestResultDto;
@@ -19,6 +20,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,7 +60,7 @@ class IngestSourceSelectionTest {
         lenient().when(csvSource.supports(any())).thenReturn(false);
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         service = new IngestServiceImpl(List.of(excelSource, csvSource), batchProcessor, allocationService,
-                occurrenceBoardService, transactionManager);
+                occurrenceBoardService, mock(ImportLogRepository.class), transactionManager);
     }
 
     @Test

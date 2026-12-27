@@ -41,6 +41,9 @@ public interface SysacadScheduleLogRepository extends JpaRepository<SysacadSched
             """)
     List<SysacadScheduleLogEntry> findLastConfirmedSends(@Param("scheduleIds") Collection<Long> scheduleIds);
 
+    List<SysacadScheduleLogEntry> findByTypeAndOccurredAtGreaterThanEqualOrderByOccurredAt(ScheduleLogType type,
+            Instant since);
+
     @Query("""
             select e from SysacadScheduleLogEntry e
             where e.type in :types and e.occurredAt > :after and e.occurredAt <= :until

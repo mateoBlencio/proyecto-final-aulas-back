@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.ingest.service.impl;
 
+import ar.edu.utn.frc.siga.ingest.repository.ImportLogRepository;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -114,7 +116,7 @@ class IngestServiceImplTest {
         ExcelIngestSource excelSource = new ExcelIngestSource(new ExcelTemplateValidator(), new ExcelRowMapper());
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         service = new IngestServiceImpl(List.of(excelSource), batchProcessor, allocationService,
-            occurrenceBoardService, transactionManager);
+            occurrenceBoardService, mock(ImportLogRepository.class), transactionManager);
     }
 
     @Test

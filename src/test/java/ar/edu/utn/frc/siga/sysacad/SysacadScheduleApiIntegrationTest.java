@@ -1,7 +1,11 @@
 package ar.edu.utn.frc.siga.sysacad;
 
+import org.springframework.core.io.ClassPathResource;
+import java.util.List;
+import java.nio.charset.StandardCharsets;
 import ar.edu.utn.frc.siga.sysacad.internal.config.SysacadWriteMode;
 import ar.edu.utn.frc.siga.settings.service.SettingsStore;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
@@ -82,6 +86,8 @@ class SysacadScheduleApiIntegrationTest extends AbstractIntegrationTest {
     void cleanTestRows() {
         jdbc.update("DELETE FROM sysacad_horario_registro");
         jdbc.update("DELETE FROM sysacad_horario");
+        jdbc.update("DELETE FROM importacion_planilla");
+        jdbc.update("UPDATE sysacad_envio_estado SET ultimo_envio = NULL, ultimo_envio_cambios = NULL");
     }
 
     private long insertSchedule(String status, boolean sendable, boolean present, Long eventId) {
@@ -217,6 +223,65 @@ class SysacadScheduleApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.mode").value("SANDBOX"))
                 .andExpect(jsonPath("$.reviewCount").value(1))
                 .andExpect(jsonPath("$.waitingCount").value(0));
+    }
+
+    @Test
+    @DisplayName("GET write/status: sin envíos ni importaciones, el último envío y la última importación van en null")
+    void statusWithoutSendsOrImports() throws Exception {
+        mockMvc.perform(get("/v1/sysacad/write/status"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastSentAt").value(nullValue()))
+                .andExpect(jsonPath("$.lastSentCount").value(nullValue()))
+                .andExpect(jsonPath("$.lastImport").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("GET write/status: trae el último envío con sus cambios y la última planilla con sus eventos")
+    void statusReturnsLastSendAndLastImport() throws Exception {
+        jdbc.update("UPDATE sysacad_envio_estado SET ultimo_envio = '2095-10-15T17:05:12Z', ultimo_envio_cambios = 4");
+        jdbc.update("INSERT INTO importacion_planilla (fecha, eventos) VALUES ('2095-10-13T14:20:00Z', 48), "
+                + "('2095-09-01T14:20:00Z', 7)");
+
+        mockMvc.perform(get("/v1/sysacad/write/status"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastSentAt").value("2095-10-15T17:05:12Z"))
+                .andExpect(jsonPath("$.lastSentCount").value(4))
+                .andExpect(jsonPath("$.lastImport.importedAt").value("2095-10-13T14:20:00Z"))
+                .andExpect(jsonPath("$.lastImport.events").value(48));
+    }
+
+    @Test
+    @DisplayName("la migración reconstruye el último envío desde el registro y las importaciones desde la auditoría")
+    void migrationRebuildsLastSendAndImports() throws Exception {
+        long id = reviewSchedule();
+        for (String at : List.of("2095-10-14T09:00:00Z", "2095-10-15T17:03:00Z", "2095-10-15T17:04:30Z",
+                "2095-10-15T17:05:00Z")) {
+            jdbc.update("INSERT INTO sysacad_horario_registro (id_horario, fecha, tipo) "
+                    + "VALUES (?, ?::timestamptz, 'SEND_CONFIRMED')", id, at);
+        }
+        jdbc.update("INSERT INTO sysacad_horario_registro (id_horario, fecha, tipo) "
+                + "VALUES (?, '2095-10-16T09:00:00Z', 'SANDBOX_SEND')", id);
+        SubjectAndCommission academic = testData.materiaYComision();
+        LocalDate date = LocalDate.now().plusDays(30);
+        Long eventId = testData.eventoRecurrente(academic.subjectId(), academic.commissionId(), date.getDayOfWeek(),
+                LocalTime.of(8, 0), 90, date, date, 30);
+        jdbc.update("UPDATE revinfo SET descripcion = 'Importación de eventos desde archivo x.xlsx', "
+                + "fecha_revision = '2095-10-13 11:20:00' WHERE rev = (SELECT min(rev) FROM evento_academico_aud "
+                + "WHERE id_evento_academico = ?)", eventId);
+
+        String migration = new ClassPathResource("db/migration/V89__ultimo_envio_e_importacion.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        for (String statement : migration.replaceAll("(?m)^--.*$", "").split(";")) {
+            if (statement.strip().startsWith("UPDATE") || statement.strip().startsWith("INSERT")) {
+                jdbc.update(statement);
+            }
+        }
+
+        mockMvc.perform(get("/v1/sysacad/write/status"))
+                .andExpect(jsonPath("$.lastSentAt").value("2095-10-15T17:05:00Z"))
+                .andExpect(jsonPath("$.lastSentCount").value(3))
+                .andExpect(jsonPath("$.lastImport.importedAt").value("2095-10-13T14:20:00Z"))
+                .andExpect(jsonPath("$.lastImport.events").value(1));
     }
 
     @Test

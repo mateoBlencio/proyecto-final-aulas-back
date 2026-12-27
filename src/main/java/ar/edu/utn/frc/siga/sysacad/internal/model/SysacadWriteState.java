@@ -45,4 +45,10 @@ public class SysacadWriteState {
 
     @Column(name = "ultimo_error", length = 1000)
     private String lastError;
+
+    @Column(name = "ultimo_envio")
+    private Instant lastSendAt;
+
+    @Column(name = "ultimo_envio_cambios")
+    private Integer lastSendChanges;
 }
