@@ -18,7 +18,7 @@ final class AcademicEventMatcher {
             return false;
         }
         var subject = event.subject();
-        String specialtyName = subject == null ? null : subject.studyPlan().specialty().name();
+        String specialtyName = specialtyOf(event);
         if (specialty != null && !specialty.equals(specialtyName)) {
             return false;
         }
@@ -33,6 +33,10 @@ final class AcademicEventMatcher {
         return fold(subject == null ? null : subject.name()).contains(needle)
                 || fold(specialtyName).contains(needle)
                 || (commission != null && fold(commission.courseCode()).contains(needle));
+    }
+
+    static String specialtyOf(AcademicEventResponseDto event) {
+        return event.subject() == null ? null : event.subject().studyPlan().specialty().name();
     }
 
     private static String fold(String value) {

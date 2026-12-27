@@ -2,6 +2,7 @@ package ar.edu.utn.frc.siga.allocation.service.impl;
 
 import ar.edu.utn.frc.siga.academic.dto.response.AcademicPeriodResponseDto;
 import ar.edu.utn.frc.siga.academic.service.AcademicPeriodService;
+import ar.edu.utn.frc.siga.allocation.dto.OccurrenceBoardFilter;
 import ar.edu.utn.frc.siga.allocation.dto.response.NotPermittedIssueDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardDateDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceBoardEventDto;
@@ -31,6 +32,7 @@ import ar.edu.utn.frc.siga.events.service.AcademicEventService;
 import ar.edu.utn.frc.siga.events.service.OccurrenceService;
 import ar.edu.utn.frc.siga.space.dto.response.ClassroomResponseDto;
 import ar.edu.utn.frc.siga.space.dto.response.ClassroomSubjectPermissionDto;
+import ar.edu.utn.frc.siga.space.service.BuildingService;
 import ar.edu.utn.frc.siga.space.service.ClassroomService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -112,7 +114,7 @@ class OccurrenceBoardServiceImplTest {
         service = new OccurrenceBoardServiceImpl(occurrenceService, allocationRepository, academicEventService,
                 classroomService, buildingScopeResolver, new ConflictDateRange(academicPeriodService),
                 new OccurrenceBoardCache(), mock(UnallocatedBySpecialtyRepository.class),
-                mock(RoomChangeRepository.class));
+                mock(RoomChangeRepository.class), mock(BuildingService.class));
         lenient().when(buildingScopeResolver.scopeFor(any())).thenReturn(BuildingScope.unrestricted());
         lenient().when(academicPeriodService.findActive()).thenReturn(List.of());
         stubDataFromLists();
@@ -188,7 +190,7 @@ class OccurrenceBoardServiceImplTest {
 
     private List<OccurrenceBoardEventDto> board(boolean onlyFuture, Set<OccurrenceIssueType> issues, String q,
                                                 DayOfWeek dayOfWeek, String specialty) {
-        return service.findBoard(TODAY, TO, onlyFuture, issues, q, dayOfWeek, specialty, null,
+        return service.findBoard(new OccurrenceBoardFilter(TODAY, TO, onlyFuture, issues, q, dayOfWeek, specialty, null, null, null, null),
                 PageRequest.of(0, 50)).getContent();
     }
 
@@ -749,7 +751,7 @@ class OccurrenceBoardServiceImplTest {
                 new AcademicPeriodResponseDto(1L, 2026, 1, TODAY.minusDays(50), TODAY.plusDays(200), null, null),
                 new AcademicPeriodResponseDto(2L, 2026, 2, earliest, TODAY.plusDays(100), null, null)));
 
-        service.findBoard(null, null, false, NO_FILTER, null, null, null, null, PageRequest.of(0, 20));
+        service.findBoard(new OccurrenceBoardFilter(null, null, false, NO_FILTER, null, null, null, null, null, null, null), PageRequest.of(0, 20));
 
         ArgumentCaptor<LocalDate> from = ArgumentCaptor.forClass(LocalDate.class);
         ArgumentCaptor<LocalDate> to = ArgumentCaptor.forClass(LocalDate.class);
@@ -762,7 +764,7 @@ class OccurrenceBoardServiceImplTest {
     @DisplayName("onlyFuture=false sin from y sin períodos activos usa hoy")
     void defaultFromWithoutActivePeriodsIsToday() {
 
-        service.findBoard(null, null, false, NO_FILTER, null, null, null, null, PageRequest.of(0, 20));
+        service.findBoard(new OccurrenceBoardFilter(null, null, false, NO_FILTER, null, null, null, null, null, null, null), PageRequest.of(0, 20));
 
         ArgumentCaptor<LocalDate> from = ArgumentCaptor.forClass(LocalDate.class);
         ArgumentCaptor<LocalDate> to = ArgumentCaptor.forClass(LocalDate.class);
@@ -777,7 +779,7 @@ class OccurrenceBoardServiceImplTest {
         lenient().when(academicPeriodService.findActive()).thenReturn(List.of(
                 new AcademicPeriodResponseDto(1L, 2026, 1, TODAY.minusDays(100), TODAY.plusDays(100), null, null)));
 
-        service.findBoard(null, null, true, NO_FILTER, null, null, null, null, PageRequest.of(0, 20));
+        service.findBoard(new OccurrenceBoardFilter(null, null, true, NO_FILTER, null, null, null, null, null, null, null), PageRequest.of(0, 20));
 
         ArgumentCaptor<LocalDate> from = ArgumentCaptor.forClass(LocalDate.class);
         verify(occurrenceService).findSlotsBetween(from.capture(), any());
@@ -807,7 +809,7 @@ class OccurrenceBoardServiceImplTest {
     }
 
     private List<Long> find(String q, DayOfWeek dayOfWeek, String specialty, Sort sort) {
-        return service.findBoard(TODAY, DATE.plusYears(1), true, NO_FILTER, q, dayOfWeek, specialty, null,
+        return service.findBoard(new OccurrenceBoardFilter(TODAY, DATE.plusYears(1), true, NO_FILTER, q, dayOfWeek, specialty, null, null, null, null),
                         PageRequest.of(0, 50, sort)).getContent().stream()
                 .map(e -> e.event().id()).toList();
     }
@@ -837,7 +839,7 @@ class OccurrenceBoardServiceImplTest {
     @Test
     @DisplayName("un sort inexistente lanza InvalidSortPropertyException antes de consultar nada")
     void unknownSortThrowsBeforeQuerying() {
-        assertThatThrownBy(() -> service.findBoard(TODAY, DATE, true, NO_FILTER, null, null, null, null,
+        assertThatThrownBy(() -> service.findBoard(new OccurrenceBoardFilter(TODAY, DATE, true, NO_FILTER, null, null, null, null, null, null, null),
                 PageRequest.of(0, 20, Sort.by("foo"))))
                 .isInstanceOf(InvalidSortPropertyException.class);
 
@@ -876,8 +878,8 @@ class OccurrenceBoardServiceImplTest {
         needsRoom(10, 1, TODAY.minusDays(7), 1);
         needsRoom(20, 1, DATE, 1);
 
-        OccurrenceBoardEventDto result = single(service.findBoard(TODAY.minusDays(30), TO, false, NO_FILTER, null,
-                null, null, null, PageRequest.of(0, 20)).getContent());
+        OccurrenceBoardEventDto result = single(service.findBoard(new OccurrenceBoardFilter(TODAY.minusDays(30), TO, false, NO_FILTER, null,
+                null, null, null, null, null, null), PageRequest.of(0, 20)).getContent());
 
         assertThat(result.occurrences()).hasSize(2);
         assertThat(result.nextUnallocatedDate()).isEqualTo(DATE);
@@ -1157,8 +1159,8 @@ class OccurrenceBoardServiceImplTest {
     private static final BoardQuery BASE_QUERY = new BoardQuery(TODAY, TO, true, null, null, null, null);
 
     private List<Long> run(BoardQuery query, PageRequest page) {
-        return service.findBoard(query.from(), query.to(), query.onlyFuture(), query.issues(), query.q(),
-                        query.dayOfWeek(), query.specialty(), null, page).getContent().stream()
+        return service.findBoard(new OccurrenceBoardFilter(query.from(), query.to(), query.onlyFuture(), query.issues(), query.q(),
+                        query.dayOfWeek(), query.specialty(), null, null, null, null), page).getContent().stream()
                 .map(e -> e.event().id()).toList();
     }
 

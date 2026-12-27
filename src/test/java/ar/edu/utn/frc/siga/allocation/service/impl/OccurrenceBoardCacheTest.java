@@ -46,7 +46,7 @@ class OccurrenceBoardCacheTest {
 
     private static OccurrenceBoardCache.Key key(LocalDate from, Set<OccurrenceIssueType> issues) {
         return new OccurrenceBoardCache.Key(BuildingScope.unrestricted(), from, from.plusMonths(6), true, issues,
-                null, null, null);
+                null, null, null, null, null, null);
     }
 
     private static OccurrenceBoardCache.Key key(LocalDate from) {

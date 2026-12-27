@@ -154,6 +154,131 @@ class RoomChangeIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly("THIS_WEEK 0", "NEXT_WEEK 1", "LATER 1", "NO_UPCOMING 0");
     }
 
+    @Test
+    @DisplayName("EVT-RN-06: con edificio se cuentan los cambios que salieron de él o llegaron a él, aunque la clase ya no esté")
+    void buildingCountsChangesThatLeftOrArrived() throws Exception {
+        Building other = testData.edificio();
+        Classroom foreign = testData.aula(other, testData.tipoAulaPorDefecto(), 100);
+        Building unrelated = testData.edificio();
+        LocalDate date = LocalDate.now().plusDays(30);
+        Long left = event(date, date, 8);
+        Long inside = event(date, date, 10);
+        Long outside = event(date, date, 12);
+        assign(left, first);
+        move(mockMvc, left, second);
+        move(mockMvc, left, foreign);
+        assign(inside, first);
+        assign(outside, foreign);
+
+        JsonNode withChanges = board("buildingId", building.getId().toString(), "minRoomChanges", "1");
+        assertThat(eventIds(withChanges)).containsExactly(left);
+        assertThat(withChanges.get(0).get("roomChangeCount").asInt()).isEqualTo(2);
+        assertThat(withChanges.get(0).get("occurrences").size()).isZero();
+        assertThat(withChanges.get(0).get("futureDates").size()).isZero();
+        assertThat(withChanges.get(0).get("summary").get("total").asInt()).isZero();
+        assertThat(withChanges.get(0).get("nextDate").asText()).isEqualTo(date.toString());
+        assertThat(eventIds(board("buildingId", building.getId().toString()))).containsExactly(inside);
+        assertThat(eventNode(board("buildingId", other.getId().toString()), left).get("roomChangeCount").asInt())
+                .isEqualTo(1);
+        assertThat(eventIds(board("buildingId", other.getId().toString()))).containsExactlyInAnyOrder(left, outside);
+        assertThat(eventIds(board("buildingId", unrelated.getId().toString(), "minRoomChanges", "1"))).isEmpty();
+        assertThat(eventIds(board(auxiliaryOf(building), "minRoomChanges", "1"))).containsExactly(left);
+        assertThat(groups("buildingId", building.getId().toString(), "minRoomChanges", "1").get("total").asInt())
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("una fecha sin aula no es de ningún edificio, salvo que la clase tenga otra aula en él")
+    void unallocatedDatesHaveNoBuilding() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(30);
+        event(date, date, 8);
+
+        assertThat(eventIds(board("buildingId", building.getId().toString()))).isEmpty();
+        assertThat(eventIds(board("buildingId", building.getId().toString(), "issues", "UNALLOCATED"))).isEmpty();
+        assertThat(eventIds(board("issues", "UNALLOCATED"))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("el edificio tiene que existir y estar en el alcance del usuario")
+    void buildingMustBeInScope() throws Exception {
+        MockMvc auxiliary = auxiliaryOf(building);
+
+        assertThat(eventIds(board(auxiliary, "buildingId", building.getId().toString()))).isEmpty();
+        for (String path : List.of(BOARD, BOARD + "/groups", BOARD + "/by-specialty")) {
+            auxiliary.perform(get(path).param("buildingId", testData.edificio().getId().toString()))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get(path).param("buildingId", "999999999")).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    @DisplayName("DSH-RN-05: el tablero cuenta lo mismo que el Dashboard con el mismo edificio y período")
+    void matchesTheDashboard() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(30);
+        Building other = testData.edificio();
+        Long twice = event(date, date, 8);
+        Long once = event(date, date, 10);
+        Long beforePeriod = event(date, date, 12);
+        for (Long event : List.of(twice, once, beforePeriod)) {
+            assign(event, first);
+            move(mockMvc, event, second);
+        }
+        move(mockMvc, twice, testData.aula(other, testData.tipoAulaPorDefecto(), 100));
+        int year = LocalDate.now().getYear() - 1;
+        jdbc.update("UPDATE ocurrencia SET fecha = make_date(?, 9, 15) WHERE id_evento_academico IN (?, ?, ?)", year,
+                twice, once, beforePeriod);
+        jdbc.update("UPDATE cambio_aula SET ocurrido_en = make_timestamptz(?, 9, 10, 12, 0, 0) "
+                + "WHERE id_evento_academico IN (?, ?)", year, twice, once);
+        jdbc.update("UPDATE cambio_aula SET ocurrido_en = make_timestamptz(?, 1, 10, 12, 0, 0) "
+                + "WHERE id_evento_academico = ?", year, beforePeriod);
+
+        JsonNode dashboard = objectMapper.readTree(mockMvc.perform(get("/v1/dashboard/allocations")
+                        .param("type", "TERM").param("year", "" + year).param("semester", "2")
+                        .param("buildingId", building.getId().toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode period = dashboard.get("period");
+        JsonNode content = objectMapper.readTree(mockMvc.perform(get(BOARD).param("onlyFuture", "false")
+                        .param("from", period.get("from").asText()).param("to", period.get("end").asText())
+                        .param("roomChangesFrom", period.get("from").asText())
+                        .param("roomChangesTo", period.get("to").asText())
+                        .param("minRoomChanges", "1").param("sort", "roomChangeCount,desc")
+                        .param("buildingId", building.getId().toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("content");
+
+        assertThat(eventIds(content)).containsExactly(twice, once);
+        assertThat(dashboard.at("/roomChanges/classes").asInt()).isEqualTo(2);
+        assertThat(content.valueStream().mapToInt(node -> node.get("roomChangeCount").asInt()).sum())
+                .isEqualTo(dashboard.at("/roomChanges/total").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("la cuenta por especialidad acepta los filtros del tablero y suma lo mismo que los grupos")
+    void countsBySpecialtyWithBoardFilters() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(30);
+        Long moved = event(date, date, 8);
+        event(date, date, 10);
+        assign(moved, first);
+        move(mockMvc, moved, second);
+
+        assertThat(countOfSpecialty()).isEqualTo(2);
+        assertThat(countOfSpecialty("minRoomChanges", "1")).isEqualTo(1);
+        assertThat(countOfSpecialty("minRoomChanges", "2")).isZero();
+        assertThat(countOfSpecialty("issues", "UNALLOCATED")).isEqualTo(1);
+        assertThat(countOfSpecialty("issues", "UNALLOCATED", "minRoomChanges", "1")).isZero();
+        assertThat(countOfSpecialty("buildingId", building.getId().toString())).isEqualTo(1);
+        mockMvc.perform(get(BOARD + "/by-specialty").param("minRoomChanges", "0")).andExpect(status().isBadRequest());
+    }
+
+    private int countOfSpecialty(String... params) throws Exception {
+        for (JsonNode count : read(mockMvc, BOARD + "/by-specialty", params)) {
+            if (specialty.equals(count.get("specialty").asText())) {
+                assertThat(count.get("events").asInt()).isEqualTo(groups(params).get("total").asInt());
+                return count.get("events").asInt();
+            }
+        }
+        return 0;
+    }
+
     private void restartRebuild() {
         jdbc.update("""
                 UPDATE cambio_aula_reconstruccion SET proxima_rev = (SELECT min(rev) FROM asignacion_aula_aud),

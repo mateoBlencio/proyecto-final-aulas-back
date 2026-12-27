@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.allocation.controller;
 
+import ar.edu.utn.frc.siga.allocation.dto.OccurrenceBoardFilter;
 import ar.edu.utn.frc.siga.allocation.dto.request.AllocationBatchRequestDto;
 import ar.edu.utn.frc.siga.allocation.dto.request.ClassroomWithdrawalRequestDto;
 import ar.edu.utn.frc.siga.allocation.dto.request.DeallocationBatchRequestDto;
@@ -12,7 +13,7 @@ import ar.edu.utn.frc.siga.allocation.dto.response.AllocationSearchResultDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.ClassroomWithdrawalResultDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.DeallocatedOccurrenceDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.ReleasedOccurrenceDto;
-import ar.edu.utn.frc.siga.allocation.dto.response.SpecialtyUnallocatedCountDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.SpecialtyEventCountDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.UniqueEventAllocationResponseDto;
 import ar.edu.utn.frc.siga.allocation.mapper.AllocationCommandMapper;
 import ar.edu.utn.frc.siga.allocation.mapper.EventAllocationComposer;
@@ -216,13 +217,21 @@ public class AllocationController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) DayOfWeek dayOfWeek,
             @RequestParam(required = false) String specialty,
-            @Parameter(description = "Solo eventos con esa cantidad de cambios de aula o más")
+            @Parameter(description = "Solo eventos con esa cantidad de cambios de aula o más. Incluye los que ya no "
+                    + "tienen fechas a la vista, con 'occurrences' vacío")
             @RequestParam(required = false) @Min(1) Integer minRoomChanges,
+            @Parameter(description = "Solo fechas con aula en ese edificio, o liberadas de él. 'roomChangeCount' cuenta "
+                    + "los cambios que salieron del edificio o llegaron a él. 404 si no existe; 403 fuera del alcance")
+            @RequestParam(required = false) Long buildingId,
+            @Parameter(description = "Cuenta los cambios de aula hechos desde esa fecha")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate roomChangesFrom,
+            @Parameter(description = "Cuenta los cambios de aula hechos hasta esa fecha, inclusive")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate roomChangesTo,
             @PageableDefault(size = 20) Pageable pageable) {
         log.debug("GET /v1/allocations/occurrences-board: from={}, to={}, onlyFuture={}, issues={}, q={}, dayOfWeek={}, specialty={}",
                 from, to, onlyFuture, issues, q, dayOfWeek, specialty);
-        return ResponseEntity.ok(occurrenceBoardService.findBoard(
-                from, to, onlyFuture, issues, q, dayOfWeek, specialty, minRoomChanges, pageable));
+        return ResponseEntity.ok(occurrenceBoardService.findBoard(new OccurrenceBoardFilter(from, to, onlyFuture,
+                issues, q, dayOfWeek, specialty, minRoomChanges, buildingId, roomChangesFrom, roomChangesTo), pageable));
     }
 
     @GetMapping("/occurrences-board/groups")
@@ -240,29 +249,37 @@ public class AllocationController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) DayOfWeek dayOfWeek,
             @RequestParam(required = false) String specialty,
-            @RequestParam(required = false) @Min(1) Integer minRoomChanges) {
+            @RequestParam(required = false) @Min(1) Integer minRoomChanges,
+            @RequestParam(required = false) Long buildingId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate roomChangesFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate roomChangesTo) {
         log.debug("GET /v1/allocations/occurrences-board/groups: from={}, to={}, onlyFuture={}, issues={}, q={}",
                 from, to, onlyFuture, issues, q);
-        return ResponseEntity.ok(occurrenceBoardService.countByDateGroup(
-                from, to, onlyFuture, issues, q, dayOfWeek, specialty, minRoomChanges));
+        return ResponseEntity.ok(occurrenceBoardService.countByDateGroup(new OccurrenceBoardFilter(from, to, onlyFuture,
+                issues, q, dayOfWeek, specialty, minRoomChanges, buildingId, roomChangesFrom, roomChangesTo)));
     }
 
-    @GetMapping("/occurrences-board/unallocated-by-specialty")
+    @GetMapping("/occurrences-board/by-specialty")
     @PreAuthorize("hasAuthority('PERM_CONFLICT_READ')")
-    @Operation(summary = "Contar eventos sin aula por especialidad",
-               description = "Cantidad de eventos con al menos una fecha sin aula, por especialidad: coincide con el "
-                       + "total de /occurrences-board con 'issues=UNALLOCATED' y esa especialidad. Mismos 'from', 'to', "
-                       + "'onlyFuture', 'q', 'dayOfWeek' y alcance por edificio que el tablero. Orden por nombre; "
-                       + "'specialty' null agrupa los eventos sin materia. No trae las especialidades en cero.")
-    public ResponseEntity<List<SpecialtyUnallocatedCountDto>> countUnallocatedBySpecialty(
+    @Operation(summary = "Contar los eventos del tablero por especialidad",
+               description = "Mismos filtros que /occurrences-board/groups, menos 'specialty': la suma es su 'total'. "
+                       + "Orden por nombre; 'specialty' null agrupa los eventos sin materia, al final. No trae las "
+                       + "especialidades en cero.")
+    public ResponseEntity<List<SpecialtyEventCountDto>> countOccurrencesBoardBySpecialty(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "true") boolean onlyFuture,
+            @RequestParam(required = false) Set<OccurrenceIssueType> issues,
             @RequestParam(required = false) String q,
-            @RequestParam(required = false) DayOfWeek dayOfWeek) {
-        log.debug("GET /v1/allocations/occurrences-board/unallocated-by-specialty: from={}, to={}, onlyFuture={}, "
-                + "q={}, dayOfWeek={}", from, to, onlyFuture, q, dayOfWeek);
-        return ResponseEntity.ok(occurrenceBoardService.countUnallocatedBySpecialty(from, to, onlyFuture, q, dayOfWeek));
+            @RequestParam(required = false) DayOfWeek dayOfWeek,
+            @RequestParam(required = false) @Min(1) Integer minRoomChanges,
+            @RequestParam(required = false) Long buildingId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate roomChangesFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate roomChangesTo) {
+        log.debug("GET /v1/allocations/occurrences-board/by-specialty: from={}, to={}, onlyFuture={}, issues={}, q={}",
+                from, to, onlyFuture, issues, q);
+        return ResponseEntity.ok(occurrenceBoardService.countBySpecialty(new OccurrenceBoardFilter(from, to, onlyFuture,
+                issues, q, dayOfWeek, null, minRoomChanges, buildingId, roomChangesFrom, roomChangesTo)));
     }
 
     @PostMapping

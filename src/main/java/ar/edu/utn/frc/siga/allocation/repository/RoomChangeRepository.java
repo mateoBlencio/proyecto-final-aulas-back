@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.allocation.repository;
 
+import java.time.LocalDate;
 import ar.edu.utn.frc.siga.common.security.BuildingScope;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -30,6 +31,8 @@ public class RoomChangeRepository {
                               WHERE lower(u.correo) = lower(%s) AND ur.rol = 'ADMINISTRADOR')
                  THEN 'ADMINISTRADOR' ELSE 'AUXILIAR_AULICO' END""";
 
+    private static final String ZONE = "America/Argentina/Buenos_Aires";
+
     private final NamedParameterJdbcTemplate jdbc;
 
     public void record(String operationId, String actor, Instant occurredAt, Collection<Move> moves) {
@@ -49,15 +52,27 @@ public class RoomChangeRepository {
                         .toArray(SqlParameterSource[]::new));
     }
 
-    /** Only events with at least one change. With a restricted scope, changes that left or reached its buildings. */
-    public Map<Long, Integer> countByEvent(Collection<Long> eventIds, BuildingScope scope) {
+    /**
+     * Only events with at least one change, made between both dates if given. With a restricted scope, changes that
+     * left or reached its buildings.
+     */
+    public Map<Long, Integer> countByEvent(Collection<Long> eventIds, BuildingScope scope, LocalDate from,
+                                           LocalDate to) {
         if (eventIds.isEmpty() || (!scope.isUnrestricted() && scope.buildingIds().isEmpty())) {
             return Map.of();
         }
         MapSqlParameterSource params = new MapSqlParameterSource("eventIds", eventIds.toArray(Long[]::new));
-        String inScope = "";
+        String filters = "";
+        if (from != null) {
+            filters += " AND ca.ocurrido_en >= :from::timestamp AT TIME ZONE :zone";
+            params.addValue("from", from).addValue("zone", ZONE);
+        }
+        if (to != null) {
+            filters += " AND ca.ocurrido_en < (:to::date + 1)::timestamp AT TIME ZONE :zone";
+            params.addValue("to", to).addValue("zone", ZONE);
+        }
         if (!scope.isUnrestricted()) {
-            inScope = """
+            filters += """
                      AND EXISTS (SELECT 1 FROM aula a WHERE a.id_aula IN (ca.id_aula_desde, ca.id_aula_hasta)
                                    AND a.id_edificio IN (:buildingIds))
                     """;
@@ -68,7 +83,7 @@ public class RoomChangeRepository {
                 SELECT ca.id_evento_academico, count(DISTINCT ca.operacion_id) AS cambios
                 FROM cambio_aula ca
                 WHERE ca.id_evento_academico = ANY (:eventIds)
-                """ + inScope + " GROUP BY ca.id_evento_academico", params,
+                """ + filters + " GROUP BY ca.id_evento_academico", params,
                 rs -> {
                     counts.put(rs.getLong("id_evento_academico"), rs.getInt("cambios"));
                 });

@@ -53,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OccurrenceBoardApiIntegrationTest extends AbstractIntegrationTest {
 
     private static final String BOARD = "/v1/allocations/occurrences-board";
-    private static final String BY_SPECIALTY = BOARD + "/unallocated-by-specialty";
+    private static final String BY_SPECIALTY = BOARD + "/by-specialty";
     private static final LocalTime START = LocalTime.of(9, 0);
     private static final int DURATION = 60;
     private static final AtomicInteger WINDOWS = new AtomicInteger();
@@ -403,7 +403,7 @@ class OccurrenceBoardApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<JsonNode> specialtyCounts(MockMvc mvc, Window w, String... params) throws Exception {
-        MockHttpServletRequestBuilder request = get(BY_SPECIALTY)
+        MockHttpServletRequestBuilder request = get(BY_SPECIALTY).param("issues", "UNALLOCATED")
                 .param("from", w.from().toString()).param("to", w.to().toString());
         for (int i = 0; i < params.length; i += 2) {
             request.param(params[i], params[i + 1]);

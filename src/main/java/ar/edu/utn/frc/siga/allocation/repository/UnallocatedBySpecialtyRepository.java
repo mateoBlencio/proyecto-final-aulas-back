@@ -1,6 +1,6 @@
 package ar.edu.utn.frc.siga.allocation.repository;
 
-import ar.edu.utn.frc.siga.allocation.dto.response.SpecialtyUnallocatedCountDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.SpecialtyEventCountDto;
 import ar.edu.utn.frc.siga.common.search.LikePatterns;
 import ar.edu.utn.frc.siga.common.security.BuildingScope;
 import java.time.DayOfWeek;
@@ -18,7 +18,7 @@ public class UnallocatedBySpecialtyRepository {
 
     private final NamedParameterJdbcTemplate jdbc;
 
-    public List<SpecialtyUnallocatedCountDto> count(LocalDate from, LocalDate to, LocalDateTime notBefore, String q,
+    public List<SpecialtyEventCountDto> count(LocalDate from, LocalDate to, LocalDateTime notBefore, String q,
                                                     DayOfWeek dayOfWeek, BuildingScope scope) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("from", from)
@@ -71,7 +71,7 @@ public class UnallocatedBySpecialtyRepository {
                 """ + filters + """
                  GROUP BY es.nombre
                  ORDER BY es.nombre NULLS LAST
-                """, params, (rs, i) -> new SpecialtyUnallocatedCountDto(
+                """, params, (rs, i) -> new SpecialtyEventCountDto(
                         rs.getString("especialidad"), rs.getLong("eventos")));
     }
 }
