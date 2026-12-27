@@ -94,7 +94,7 @@ class AuditListingDetailIntegrationTest extends AbstractIntegrationTest {
         JsonNode entry = entryOfRevision(lastRevisionOfUser(id));
 
         assertThat(entry.get("type").asString()).isEqualTo("OPERATION");
-        assertThat(entry.get("recordLabel").asString()).isEqualTo(email);
+        assertThat(entry.get("recordLabel").asString()).isEqualTo("Lista Do");
         assertThat(changedFields(entry)).contains("email", "firstName", "lastName");
     }
 

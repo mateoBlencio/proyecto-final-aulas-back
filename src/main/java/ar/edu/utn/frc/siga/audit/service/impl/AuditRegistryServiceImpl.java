@@ -1,5 +1,9 @@
 package ar.edu.utn.frc.siga.audit.service.impl;
 
+import ar.edu.utn.frc.siga.audit.dto.response.AuditLogEntryType;
+import java.util.HashSet;
+import ar.edu.utn.frc.siga.audit.repository.AuditReferenceRepository.Reference;
+import ar.edu.utn.frc.siga.audit.repository.AuditReferenceRepository;
 import ar.edu.utn.frc.siga.audit.AuditUser;
 import ar.edu.utn.frc.siga.audit.dto.response.FieldChangeDto;
 import ar.edu.utn.frc.siga.audit.model.RevisionKind;
@@ -62,6 +66,7 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
     private final AuditLabelResolver labelResolver;
     private final ReferenceLabelLoader referenceLabelLoader;
     private final AuditUserNames userNames;
+    private final AuditReferenceRepository referenceRepository;
 
     @Value("${siga.audit.export.max-rows:10000}")
     private long exportMaxRows;
@@ -136,9 +141,9 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
                 .toList());
         Map<RecordRevision, String> labels = labelResolver.resolve(states);
         FieldValueFormatter formatter = new FieldValueFormatter(referenceLabelLoader.load(states));
-        return withActors(groups.stream()
+        return withReferences(withActors(groups.stream()
                 .map(row -> toEntry(row, labels, key -> diff(key, row.commonKind(), states, formatter)))
-                .toList());
+                .toList()));
     }
 
     // The CSV has no changes column and only names the record of loose changes: nothing else is loaded.
@@ -179,21 +184,13 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
     }
 
     @Override
-    public Page<AuditLogEntryDto> findEntityHistory(String entityType, String recordId, Pageable pageable) {
-        AuditedEntity entity = registry.byLabel(entityType)
-                .orElseThrow(() -> new InvalidSelectionException("Tipo de entidad desconocido: '" + entityType + "'"));
-        AuditLogCriteria criteria = new AuditLogCriteria(null, null, null, null, List.of(entity), null, null);
-        return findItems(criteria, ChangeScope.ofRecord(entity, recordId), pageable);
-    }
-
-    @Override
     public AuditOperationChainDto findOperationChain(String operationId) {
         AuditChainRows chain = repository.findOperationChain(operationId);
         List<AuditLogEntryDto> entries = chain.rows().stream()
                 .sorted(Comparator.comparingInt(AuditGroupRow::revision))
                 .map(auditLogEntryMapper::toOperation)
                 .toList();
-        return new AuditOperationChainDto(withActors(entries), chain.truncated());
+        return new AuditOperationChainDto(withReferences(withActors(entries)), chain.truncated());
     }
 
     @Override
@@ -217,7 +214,7 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
                             diff(key, row.metadata().kind(), states, formatter));
                 })
                 .toList();
-        return new PageImpl<>(withActors(content), pageable, total);
+        return new PageImpl<>(withReferences(withActors(content)), pageable, total);
     }
 
     private List<AuditLogEntryDto> withActors(List<AuditLogEntryDto> entries) {
@@ -233,6 +230,43 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
                     return actor == null ? entry : AuditLogEntryDto.withActor(entry, actor);
                 })
                 .toList();
+    }
+
+    private List<AuditLogEntryDto> withReferences(List<AuditLogEntryDto> entries) {
+        Set<Integer> revisions = new HashSet<>();
+        Set<String> operationIds = new HashSet<>();
+        entries.forEach(entry -> {
+            if (entry.type() == AuditLogEntryType.OPERATION) {
+                operationIds.add(entry.operationId());
+            } else {
+                revisions.add(entry.revision());
+            }
+        });
+        List<Reference> references = referenceRepository.find(revisions, operationIds);
+        if (references.isEmpty()) {
+            return entries;
+        }
+        return entries.stream().map(entry -> {
+            List<Reference> own = references.stream().filter(reference -> belongsTo(reference, entry)).toList();
+            return AuditLogEntryDto.withReferences(entry, onlyOne(own, Reference::userId),
+                    onlyOne(own, Reference::roomRequestNumber));
+        }).toList();
+    }
+
+    private boolean belongsTo(Reference reference, AuditLogEntryDto entry) {
+        return switch (entry.type()) {
+            case OPERATION -> entry.operationId().equals(reference.operationId());
+            case TRANSACTION -> entry.revision() == reference.revision();
+            case CHANGE -> entry.revision() == reference.revision()
+                    && entry.recordId().equals(reference.recordId())
+                    && registry.byLabel(entry.entityType())
+                            .filter(entity -> entity.auditTable().equals(reference.auditTable())).isPresent();
+        };
+    }
+
+    private static Long onlyOne(List<Reference> references, Function<Reference, Long> idOf) {
+        List<Long> ids = references.stream().map(idOf).filter(Objects::nonNull).distinct().limit(2).toList();
+        return ids.size() == 1 ? ids.getFirst() : null;
     }
 
     private Optional<RecordRevision> singleRecordKey(AuditGroupRow row) {

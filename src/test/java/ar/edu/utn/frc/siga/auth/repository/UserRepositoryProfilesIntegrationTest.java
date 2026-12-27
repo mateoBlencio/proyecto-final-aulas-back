@@ -2,7 +2,7 @@ package ar.edu.utn.frc.siga.auth.repository;
 
 import ar.edu.utn.frc.siga.AbstractIntegrationTest;
 import ar.edu.utn.frc.siga.auth.model.User;
-import ar.edu.utn.frc.siga.auth.repository.UserRepository.UserEmail;
+import ar.edu.utn.frc.siga.auth.repository.UserRepository.UserProfile;
 import ar.edu.utn.frc.siga.testsupport.IntegrationTestData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,8 +12,8 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("UserRepository.findEmailsByIdIn (integración)")
-class UserRepositoryEmailsIntegrationTest extends AbstractIntegrationTest {
+@DisplayName("UserRepository.findProfilesByIdIn (integración)")
+class UserRepositoryProfilesIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
@@ -35,10 +35,10 @@ class UserRepositoryEmailsIntegrationTest extends AbstractIntegrationTest {
         User disabled = saveUser("email-it-off-", false);
         User notRequested = saveUser("email-it-other-", true);
 
-        List<UserEmail> result = userRepository.findEmailsByIdIn(List.of(enabled.getId(), disabled.getId(), -1L));
+        List<UserProfile> result = userRepository.findProfilesByIdIn(List.of(enabled.getId(), disabled.getId(), -1L));
 
-        assertThat(result).extracting(UserEmail::getId).containsExactlyInAnyOrder(enabled.getId(), disabled.getId());
-        assertThat(result).extracting(UserEmail::getEmail)
+        assertThat(result).extracting(UserProfile::getId).containsExactlyInAnyOrder(enabled.getId(), disabled.getId());
+        assertThat(result).extracting(UserProfile::getEmail)
                 .containsExactlyInAnyOrder(enabled.getEmail(), disabled.getEmail())
                 .doesNotContain(notRequested.getEmail());
     }
@@ -46,6 +46,6 @@ class UserRepositoryEmailsIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("con ids que no existen devuelve lista vacía")
     void unknownIdsReturnEmpty() {
-        assertThat(userRepository.findEmailsByIdIn(List.of(-1L, -2L))).isEmpty();
+        assertThat(userRepository.findProfilesByIdIn(List.of(-1L, -2L))).isEmpty();
     }
 }

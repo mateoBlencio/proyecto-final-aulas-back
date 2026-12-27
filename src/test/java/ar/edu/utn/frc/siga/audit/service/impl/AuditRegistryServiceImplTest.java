@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.audit.service.impl;
 
+import ar.edu.utn.frc.siga.audit.repository.AuditReferenceRepository;
 import ar.edu.utn.frc.siga.audit.AuditLabelProvider;
 import ar.edu.utn.frc.siga.audit.AuditedRecord;
 import ar.edu.utn.frc.siga.audit.dto.AuditLogFilter;
@@ -93,7 +94,7 @@ class AuditRegistryServiceImplTest {
                 new AuditLabelResolver(List.of(providers), mock(PlatformTransactionManager.class));
         return new AuditRegistryServiceImpl(repository, stateRepository, registry, new AuditLogEntryMapperImpl(),
                 labelResolver, new ReferenceLabelLoader(registry, stateRepository, labelResolver),
-                emails -> Map.of());
+                emails -> Map.of(), mock(AuditReferenceRepository.class));
     }
 
     /** Provider of {@code ALLOCATION} records (java type String in this fixture) labelling each with "L-{id}". */
@@ -545,26 +546,6 @@ class AuditRegistryServiceImplTest {
     }
 
     @Test
-    @DisplayName("findEntityHistory ancla recordLabel en la revisión más reciente: todas las filas del registro llevan la misma etiqueta")
-    void findEntityHistory_recordLabelOnEveryRow() {
-        service = serviceWith(allocationLabels());
-        RevisionMetadata newer = new RevisionMetadata("7", 30, DATE, "user@frc", ActorType.HUMAN, RevisionKind.MODIFIED,
-                "Edición", null);
-        RevisionMetadata older = new RevisionMetadata("7", 20, DATE, "user@frc", ActorType.HUMAN, RevisionKind.CREATED,
-                "Alta", null);
-        when(repository.countChanges(any(), any())).thenReturn(2L);
-        when(repository.findChanges(any(), any(), any())).thenReturn(List.of(
-                new AuditChangeRow(newer, ALLOCATION), new AuditChangeRow(older, ALLOCATION)));
-        when(stateRepository.load(any())).thenReturn(Map.of(
-                new RecordRevision(ALLOCATION, "7", 30), someState(),
-                new RecordRevision(ALLOCATION, "7", 20), someState()));
-
-        Page<AuditLogEntryDto> page = service.findEntityHistory("Asignación", "7", PageRequest.of(0, 10));
-
-        assertThat(page.getContent()).extracting(AuditLogEntryDto::recordLabel).containsExactly("L-7", "L-7");
-    }
-
-    @Test
     @DisplayName("findOperationItems con un proveedor que lanza devuelve los items con recordLabel null y su diff intacto")
     void drillDown_failingProvider_keepsItemsWithNullLabel() {
         service = serviceWith(failingAllocationLabels());
@@ -596,7 +577,7 @@ class AuditRegistryServiceImplTest {
                 new ReferenceLabelLoader(registry, stateRepository, labelResolver), emails -> {
                     calls.incrementAndGet();
                     return Map.of("ana@frc", new ar.edu.utn.frc.siga.audit.AuditUser(1L, "Ana Pérez", null));
-                });
+                }, mock(AuditReferenceRepository.class));
 
         Page<AuditLogEntryDto> page = withNames.findAll(filter(null), PageRequest.of(0, 20));
 
@@ -654,73 +635,6 @@ class AuditRegistryServiceImplTest {
 
         verify(repository).countChanges(any(), org.mockito.ArgumentMatchers.eq(ChangeScope.ofRevision(77)));
         verify(repository).findChanges(any(), org.mockito.ArgumentMatchers.eq(ChangeScope.ofRevision(77)), any());
-    }
-
-    @Test
-    @DisplayName("findEntityHistory resuelve la entidad por etiqueta, pasa ChangeScope.ofRecord y un criteria con ese único target")
-    void findEntityHistory_usesRecordScopeAndSingleTarget() {
-        when(repository.countChanges(any(), any())).thenReturn(0L);
-
-        service.findEntityHistory("Asignación", "7", PageRequest.of(0, 10));
-
-        ArgumentCaptor<AuditLogCriteria> countCriteria = ArgumentCaptor.forClass(AuditLogCriteria.class);
-        ArgumentCaptor<AuditLogCriteria> findCriteria = ArgumentCaptor.forClass(AuditLogCriteria.class);
-        verify(repository).countChanges(countCriteria.capture(),
-                org.mockito.ArgumentMatchers.eq(ChangeScope.ofRecord(ALLOCATION, "7")));
-        verify(repository).findChanges(findCriteria.capture(),
-                org.mockito.ArgumentMatchers.eq(ChangeScope.ofRecord(ALLOCATION, "7")), any());
-        assertThat(List.of(countCriteria.getValue(), findCriteria.getValue())).allSatisfy(criteria -> {
-            assertThat(criteria.targets()).containsExactly(ALLOCATION);
-            assertThat(criteria.from()).isNull();
-            assertThat(criteria.toExclusive()).isNull();
-            assertThat(criteria.user()).isNull();
-            assertThat(criteria.kind()).isNull();
-            assertThat(criteria.actor()).isNull();
-            assertThat(criteria.q()).isNull();
-        });
-    }
-
-    @Test
-    @DisplayName("findEntityHistory resuelve 'Configuración' con un id de texto y lo pasa a ofRecord con la entidad de Setting")
-    void findEntityHistory_convertsIdToEntityIdType() {
-        when(repository.countChanges(any(), any())).thenReturn(0L);
-
-        service.findEntityHistory("Configuración", "events.hours.end", PageRequest.of(0, 10));
-
-        verify(repository).findChanges(any(),
-                org.mockito.ArgumentMatchers.eq(ChangeScope.ofRecord(SETTING, "events.hours.end")), any());
-    }
-
-    @Test
-    @DisplayName("findEntityHistory mapea las filas a CHANGE con el total del count y el diff calculado")
-    void findEntityHistory_mapsRowsToChanges() {
-        RevisionMetadata row = new RevisionMetadata("7", 30, DATE, "user@frc", ActorType.HUMAN, RevisionKind.MODIFIED,
-                "Edición", null);
-        when(repository.countChanges(any(), any())).thenReturn(5L);
-        when(repository.findChanges(any(), any(), any())).thenReturn(List.of(new AuditChangeRow(row, ALLOCATION)));
-
-        Page<AuditLogEntryDto> page = service.findEntityHistory("Asignación", "7", PageRequest.of(0, 1));
-
-        assertThat(page.getTotalElements()).isEqualTo(5);
-        assertThat(page.getContent()).singleElement().satisfies(entry -> {
-            assertThat(entry.type()).isEqualTo(AuditLogEntryType.CHANGE);
-            assertThat(entry.entityType()).isEqualTo("Asignación");
-            assertThat(entry.recordId()).isEqualTo("7");
-            assertThat(entry.revision()).isEqualTo(30);
-        });
-        verify(stateRepository).load(any());
-    }
-
-    @Test
-    @DisplayName("findEntityHistory con una etiqueta desconocida o un id no convertible lanza InvalidSelectionException sin consultar")
-    void findEntityHistory_invalidInput_throwsWithoutQuerying() {
-        assertThatThrownBy(() -> service.findEntityHistory("NoExiste", "1", PageRequest.of(0, 10)))
-                .isInstanceOf(InvalidSelectionException.class);
-        assertThatThrownBy(() -> service.findEntityHistory("Asignación", "abc", PageRequest.of(0, 10)))
-                .isInstanceOf(InvalidSelectionException.class);
-
-        verifyNoInteractions(repository);
-        verifyNoInteractions(stateRepository);
     }
 
     @Test

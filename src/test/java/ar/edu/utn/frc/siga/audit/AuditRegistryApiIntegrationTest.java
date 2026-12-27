@@ -1,5 +1,8 @@
 package ar.edu.utn.frc.siga.audit;
 
+import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestStatus;
+import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestType;
+import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestRepository;
 import ar.edu.utn.frc.siga.AbstractIntegrationTest;
 import ar.edu.utn.frc.siga.auth.model.SystemRole;
 import ar.edu.utn.frc.siga.events.dto.request.CreateRecurringEventRequestDto;
@@ -100,6 +103,8 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private IntegrationTestData testData;
+    @Autowired
+    private RoomRequestRepository roomRequestRepository;
     @Autowired
     private AcademicEventService academicEventService;
     @Autowired
@@ -1095,7 +1100,7 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
         assertThat(items).hasSize(1);
         assertThat(items.getFirst().get("kind").asText()).isEqualTo("DELETED");
         assertThat(changeSummary(items.getFirst())).containsExactlyInAnyOrder(
-                "user:" + email + ":null", "role:Consulta:null", "scopeType:Global:null");
+                "user:Diff Test:null", "role:Consulta:null", "scopeType:Global:null");
     }
 
     @Test
@@ -1147,7 +1152,7 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
                 "Asignación de rol");
 
         assertThat(changeSummary(occurrence)).anyMatch(c -> c.startsWith("event:null:") && !c.equals("event:null:" + eventId));
-        assertThat(changeSummary(assignment)).contains("user:null:" + email);
+        assertThat(changeSummary(assignment)).contains("user:null:Diff Test");
         for (JsonNode entry : List.of(occurrence, assignment)) {
             for (JsonNode change : entry.get("changes")) {
                 assertThat(change.get("field").asText()).doesNotEndWith("_id");
@@ -1300,166 +1305,10 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // ---- GET /v1/audit/entities/{entityType}/{recordId} ----
-
-    private static final String ENTITY_HISTORY = "/v1/audit/entities/{entityType}/{recordId}";
-
-    /** Seeds a recurring event and releases its occurrence: the occurrence ends with a creation and a modification. */
-    private long occurrenceWithTwoRevisions(int daysAhead) throws Exception {
-        seedRecurringEvent(LocalDate.now().plusDays(daysAhead));
-        long occurrenceId = jdbcTemplate.queryForObject(
-                "SELECT MAX(id_ocurrencia) FROM ocurrencia_aud WHERE revtype = 0", Long.class);
-        mockMvc.perform(post("/v1/allocations/releases").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"items\":[{\"occurrenceIds\":[" + occurrenceId + "]}],\"reason\":\"OTHER\",\"note\":\"test\"}")).andExpect(status().is2xxSuccessful());
-        return occurrenceId;
-    }
-
-    private List<Integer> revisionsOf(JsonNode page) {
-        List<Integer> revisions = new ArrayList<>();
-        page.get("content").forEach(item -> revisions.add(item.get("revision").asInt()));
-        return revisions;
-    }
-
     @Test
-    @DisplayName("la configuración modificada dos veces trae sus revisiones en orden descendente y nada de otras claves")
-    void entityHistory_settingModifiedTwice_returnsOnlyThatKeyDescending() throws Exception {
-        SettingKey key = SettingKey.EVENTS_HOURS_END;
-        String current = settingsStore.getRaw(key);
-        originalSettings.putIfAbsent(key, current);
-        List<String> candidates = List.of("21:20", "21:21", "21:22").stream().filter(v -> !v.equals(current)).toList();
-        String a = candidates.get(0);
-        String b = candidates.get(1);
-        bumpSetting(a);
-        bumpSetting(b);
-        writeSettingsInOneTransaction(SettingKey.OPTIMIZER_WEIGHT_OVERCROWDING);
-        List<Integer> expectedRevisions = jdbcTemplate.queryForList(
-                "SELECT rev FROM configuracion_aud WHERE clave = ? ORDER BY rev DESC", Integer.class, key.getKey());
-
-        JsonNode page = json(mockMvc, get(ENTITY_HISTORY, "Configuración", key.getKey()).param("size", "100"));
-
-        assertThat(expectedRevisions.size()).isGreaterThanOrEqualTo(2);
-        assertThat(revisionsOf(page)).containsExactlyElementsOf(expectedRevisions);
-        assertThat(page.get("page").get("totalElements").asLong()).isEqualTo(expectedRevisions.size());
-        page.get("content").forEach(item -> {
-            assertThat(item.get("type").asText()).isEqualTo("CHANGE");
-            assertThat(item.get("entityType").asText()).isEqualTo("Configuración");
-            assertThat(item.get("recordId").asText()).isEqualTo(key.getKey());
-        });
-        assertThat(changeSummary(page.get("content").get(0))).containsExactly("value:" + a + ":" + b);
-        assertThat(changeSummary(page.get("content").get(1)).getFirst()).endsWith(":" + a);
-    }
-
-    @Test
-    @DisplayName("la historia de una ocurrencia: totalElements igual al count de ocurrencia_aud, todos con recordId igual al id y con diff")
-    void entityHistory_occurrence_matchesAuditTableAndCarriesDiff() throws Exception {
-        long occurrenceId = occurrenceWithTwoRevisions(80);
-        long expected = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM ocurrencia_aud WHERE id_ocurrencia = ?", Long.class, occurrenceId);
-
-        JsonNode page = json(mockMvc, get(ENTITY_HISTORY, "Ocurrencia", occurrenceId).param("size", "100"));
-
-        assertThat(expected).isGreaterThanOrEqualTo(2);
-        assertThat(page.get("page").get("totalElements").asLong()).isEqualTo(expected);
-        assertThat(page.get("content")).hasSize((int) expected);
-        page.get("content").forEach(item -> {
-            assertThat(item.get("recordId").asText()).isEqualTo(String.valueOf(occurrenceId));
-            assertThat(item.get("entityType").asText()).isEqualTo("Ocurrencia");
-            assertThat(item.get("changes").isArray()).isTrue();
-            assertThat(item.get("changes")).isNotEmpty();
-        });
-        assertThat(changeSummary(page.get("content").get(0))).containsExactlyInAnyOrder(
-                "status:Necesita aula:Aula liberada", "releaseReason:null:Otro",
-                "releaseNote:null:test");
-    }
-
-    @Test
-    @DisplayName("un id no numérico para una entidad con id numérico responde 400")
-    void entityHistory_nonNumericId_returns400() throws Exception {
-        mockMvc.perform(get(ENTITY_HISTORY, "Ocurrencia", "abc")).andExpect(status().isBadRequest());
-    }
-
-    @Test
-    @DisplayName("un entityType desconocido responde 400")
-    void entityHistory_unknownEntityType_returns400() throws Exception {
-        mockMvc.perform(get(ENTITY_HISTORY, "Inexistente", "1")).andExpect(status().isBadRequest());
-    }
-
-    @Test
-    @DisplayName("un id numérico que nunca existió responde 200 con página vacía")
-    void entityHistory_idThatNeverExisted_returnsEmptyPage() throws Exception {
-        mockMvc.perform(get(ENTITY_HISTORY, "Ocurrencia", 987654321L))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content", hasSize(0)))
-                .andExpect(jsonPath("$.page.totalElements").value(0));
-        mockMvc.perform(get(ENTITY_HISTORY, "Configuración", "no.existe.clave"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content", hasSize(0)));
-    }
-
-    @Test
-    @DisplayName("un AUXILIAR_AULICO, sin PERM_AUDIT_READ, recibe 403")
-    void entityHistory_forbiddenWithoutAuditPermission() throws Exception {
-        MockMvc auxMockMvc = mockMvcAsAuxiliar("auxiliar@frc.utn.edu.ar");
-
-        auxMockMvc.perform(get(ENTITY_HISTORY, "Ocurrencia", 1)).andExpect(status().isForbidden());
-    }
-
-    @Test
-    @DisplayName("'Asignación de rol' con espacios y acento, codificada en la URL, se decodifica y devuelve la historia del registro")
-    void entityHistory_labelWithSpacesAndAccent_isDecodedFromTheUrl() throws Exception {
-        long userId = createUser(uniqueUserEmail(), true);
-        long assignmentId = jdbcTemplate.queryForObject(
-                "SELECT id_usuario_rol FROM usuario_rol WHERE id_usuario = ?", Long.class, userId);
-
-        MvcResult result = mockMvc.perform(get(ENTITY_HISTORY, "Asignación de rol", assignmentId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content", hasSize(1)))
-                .andExpect(jsonPath("$.content[0].entityType").value("Asignación de rol"))
-                .andExpect(jsonPath("$.content[0].kind").value("CREATED"))
-                .andExpect(jsonPath("$.content[0].recordId").value(String.valueOf(assignmentId)))
-                .andReturn();
-
-        // Proves the template variable was percent-encoded on the wire, so the controller really decoded it.
-        assertThat(result.getRequest().getRequestURI())
-                .contains("Asignaci%C3%B3n%20de%20rol")
-                .doesNotContain(" ");
-    }
-
-    @Test
-    @DisplayName("'Evento académico' codificada en la URL devuelve la historia del evento, que incluye la subclase")
-    void entityHistory_academicEventLabel_isDecodedFromTheUrl() throws Exception {
-        seedRecurringEvent(LocalDate.now().plusDays(90));
-        long eventId = jdbcTemplate.queryForObject("SELECT MAX(id_evento_academico) FROM evento_recurrente_aud", Long.class);
-        long expected = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM evento_academico_aud WHERE id_evento_academico = ?", Long.class, eventId);
-
-        MvcResult result = mockMvc.perform(get(ENTITY_HISTORY, "Evento académico", eventId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.page.totalElements").value(expected))
-                .andExpect(jsonPath("$.content[0].entityType").value("Evento académico"))
-                .andExpect(jsonPath("$.content[0].recordId").value(String.valueOf(eventId)))
-                .andReturn();
-
-        assertThat(result.getRequest().getRequestURI()).contains("Evento%20acad%C3%A9mico");
-    }
-
-    @Test
-    @DisplayName("size=1 sobre un registro con dos revisiones da el totalElements correcto y la página 2 distinta de la 1")
-    void entityHistory_pagination_secondPageDiffersFromFirst() throws Exception {
-        long occurrenceId = occurrenceWithTwoRevisions(100);
-        long total = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM ocurrencia_aud WHERE id_ocurrencia = ?", Long.class, occurrenceId);
-
-        JsonNode first = json(mockMvc, get(ENTITY_HISTORY, "Ocurrencia", occurrenceId).param("size", "1").param("page", "0"));
-        JsonNode second = json(mockMvc, get(ENTITY_HISTORY, "Ocurrencia", occurrenceId).param("size", "1").param("page", "1"));
-
-        assertThat(total).isGreaterThanOrEqualTo(2);
-        assertThat(first.get("page").get("totalElements").asLong()).isEqualTo(total);
-        assertThat(second.get("page").get("totalElements").asLong()).isEqualTo(total);
-        assertThat(first.get("content")).hasSize(1);
-        assertThat(second.get("content")).hasSize(1);
-        int firstRevision = first.get("content").get(0).get("revision").asInt();
-        int secondRevision = second.get("content").get(0).get("revision").asInt();
-        assertThat(secondRevision).isLessThan(firstRevision);
+    @DisplayName("AUD: el historial de un registro no existe más")
+    void entityHistoryIsGone() throws Exception {
+        mockMvc.perform(get("/v1/audit/entities/{entityType}/{recordId}", "Ocurrencia", 1)).andExpect(status().isNotFound());
     }
 
     // ---- recordLabel -------------------------------------------------------------------------------------
@@ -1546,19 +1395,21 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("el CHANGE de alta de un usuario lleva su email como recordLabel")
-    void recordLabel_ofUser_isEmail() throws Exception {
+    @DisplayName("el CHANGE de alta de un usuario lleva su nombre como recordLabel y su id como relatedUserId")
+    void recordLabel_ofUser_isFullName() throws Exception {
         String email = uniqueUserEmail();
         long userId = createUser(email, false);
 
         JsonNode user = ofType(revisionItems(lastRevisionOf("usuario_aud", "id_usuario", userId)), "Usuario");
 
-        assertThat(user.get("recordLabel").asText()).isEqualTo(email);
+        assertThat(user.get("recordLabel").asText()).isEqualTo("Diff Test");
+        assertThat(user.get("relatedUserId").asLong()).isEqualTo(userId);
+        assertThat(isAbsent(user.get("roomRequestNumber"))).isTrue();
     }
 
     @Test
-    @DisplayName("la asignación de rol lleva '{ROL} de {email}' como recordLabel")
-    void recordLabel_ofRoleAssignment_isRoleAndEmail() throws Exception {
+    @DisplayName("la asignación de rol lleva '{rol} de {nombre}' como recordLabel y el id de la persona")
+    void recordLabel_ofRoleAssignment_isRoleAndFullName() throws Exception {
         String email = uniqueUserEmail();
         long userId = createUser(email, true);
         long assignmentId = jdbcTemplate.queryForObject(
@@ -1567,7 +1418,55 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
         JsonNode assignment = ofType(revisionItems(lastRevisionOf("usuario_rol_aud", "id_usuario_rol", assignmentId)),
                 "Asignación de rol");
 
-        assertThat(assignment.get("recordLabel").asText()).isEqualTo("Consulta de " + email);
+        assertThat(assignment.get("recordLabel").asText()).isEqualTo("Consulta de Diff Test");
+        assertThat(assignment.get("relatedUserId").asLong()).isEqualTo(userId);
+    }
+
+    @Test
+    @DisplayName("una operación de varios registros sobre una sola persona lleva su id en el listado")
+    void relatedUserId_ofGroupedOperation() throws Exception {
+        long userId = createUser(uniqueUserEmail(), true);
+        int revision = lastRevisionOf("usuario_aud", "id_usuario", userId);
+
+        JsonNode listing = json(mockMvc, get("/v1/audit").param("size", "200"));
+
+        JsonNode entry = entriesOfRevision(listing, revision).getFirst();
+        assertThat(entry.get("recordCount").asInt()).isGreaterThan(1);
+        assertThat(entry.get("relatedUserId").asLong()).isEqualTo(userId);
+    }
+
+    @Test
+    @DisplayName("una transacción con dos personas no lleva relatedUserId, y cada cambio lleva el suyo")
+    void relatedUserId_ofTwoPeople() throws Exception {
+        long one = createUser(uniqueUserEmail(), false);
+        long other = createUser(uniqueUserEmail(), false);
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx -> List.of(one, other).forEach(id ->
+                userRepository.findById(id).orElseThrow().setFirstName("Cambiado")));
+        int revision = lastRevisionOf("usuario_aud", "id_usuario", one);
+
+        JsonNode listing = json(mockMvc, get("/v1/audit").param("size", "200"));
+
+        assertThat(isAbsent(entriesOfRevision(listing, revision).getFirst().get("relatedUserId"))).isTrue();
+        assertThat(revisionItems(revision)).allSatisfy(item ->
+                assertThat(item.get("relatedUserId").asText()).isEqualTo(item.get("recordId").asText()));
+    }
+
+    @Test
+    @DisplayName("los registros de un pedido y la transacción que lo crea llevan su número")
+    void roomRequestNumber_ofRequestRecords() throws Exception {
+        var academic = testData.materiaYComision();
+        var request = testData.solicitudDeAula(RoomRequestType.ONE_TIME_ROOM_CHANGE, academic.subjectId());
+        var item = testData.itemDePedido(request, academic.commissionId(), LocalDate.now().plusDays(20),
+                RoomRequestStatus.IN_EVALUATION);
+        roomRequestRepository.save(request);
+        long number = item.getId();
+        int revision = lastRevisionOf("solicitud_aula_item_aud", "id_item", number);
+
+        JsonNode listing = json(mockMvc, get("/v1/audit").param("size", "200"));
+
+        assertThat(ofType(revisionItems(revision), "Ítem de solicitud de aula").get("roomRequestNumber").asLong())
+                .isEqualTo(number);
+        assertThat(entriesOfRevision(listing, revision).getFirst().get("roomRequestNumber").asLong()).isEqualTo(number);
     }
 
     @Test
@@ -1603,7 +1502,7 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
         JsonNode change = entriesOfRevision(listing, revision).getFirst();
         assertThat(change.get("type").asText()).isEqualTo("CHANGE");
         assertThat(change.get("entityType").asText()).isEqualTo("Usuario");
-        assertThat(change.get("recordLabel").asText()).isEqualTo(email);
+        assertThat(change.get("recordLabel").asText()).isEqualTo("Cambiado Test");
         JsonNode setting = entriesOfRevision(listing, settingRevision).getFirst();
         assertThat(setting.get("type").asText()).isEqualTo("CHANGE");
         assertThat(isAbsent(setting.get("recordLabel"))).isTrue();
@@ -1640,9 +1539,9 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
 
         List<JsonNode> items = revisionItems(revision);
 
-        assertThat(ofType(items, "Usuario").get("recordLabel").asText()).isEqualTo(email);
+        assertThat(ofType(items, "Usuario").get("recordLabel").asText()).isEqualTo("Cambiado Test");
         assertThat(ofType(items, "Configuración").get("recordLabel").asText()).isEqualTo("setting-label");
-        assertThat(ofType(items, "Asignación de rol").get("recordLabel").asText()).isEqualTo("Consulta de " + email);
+        assertThat(ofType(items, "Asignación de rol").get("recordLabel").asText()).isEqualTo("Consulta de Cambiado Test");
     }
 
     @Test
@@ -1707,8 +1606,8 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
         List<JsonNode> items = new ArrayList<>();
         page.get("content").forEach(items::add);
         assertThat(isAbsent(ofType(items, "Configuración").get("recordLabel"))).isTrue();
-        assertThat(ofType(items, "Usuario").get("recordLabel").asText()).isEqualTo(email);
-        assertThat(ofType(items, "Asignación de rol").get("recordLabel").asText()).isEqualTo("Consulta de " + email);
+        assertThat(ofType(items, "Usuario").get("recordLabel").asText()).isEqualTo("Cambiado Test");
+        assertThat(ofType(items, "Asignación de rol").get("recordLabel").asText()).isEqualTo("Consulta de Cambiado Test");
     }
 
     /**

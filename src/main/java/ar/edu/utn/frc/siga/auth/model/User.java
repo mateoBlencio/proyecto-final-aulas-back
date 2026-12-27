@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.auth.model;
 
+import java.util.stream.Stream;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -70,4 +71,10 @@ public class User {
     @OneToMany(mappedBy = "user", fetch = FetchType.EAGER)
     private List<RoleAssignment> roleAssignments = new ArrayList<>();
 
+
+    /** Null if both parts are missing. */
+    public static String fullName(String firstName, String lastName) {
+        return Stream.of(firstName, lastName).filter(part -> part != null && !part.isBlank())
+                .reduce((first, last) -> first + " " + last).orElse(null);
+    }
 }

@@ -62,13 +62,27 @@ public record AuditLogEntryDto(
         List<String> entityTypes,
         @Schema(description = "Diff por campo de un registro. Null en las entradas de varios registros y si el "
                 + "estado auditado no está disponible. Vacío si no cambió ningún campo auditado.")
-        List<FieldChangeDto> changes) {
+        List<FieldChangeDto> changes,
+        @Schema(description = "Id de la persona a la que se le cambió el usuario o el rol. En una entrada de varios "
+                + "registros, solo si todos son de la misma persona. Null en el resto.")
+        Long relatedUserId,
+        @Schema(description = "Número del pedido de aula. En una entrada de varios registros, solo si es un único "
+                + "pedido. Null en el resto.")
+        Long roomRequestNumber) {
+
+    public static AuditLogEntryDto withReferences(AuditLogEntryDto entry, Long relatedUserId, Long roomRequestNumber) {
+        return new AuditLogEntryDto(entry.type, entry.revision, entry.date, entry.user, entry.userFullName,
+                entry.userId, entry.photoVersion, entry.actorType, entry.description, entry.kind, entry.entityType,
+                entry.recordId, entry.recordLabel, entry.operationId, entry.parentOperationId, entry.recordCount,
+                entry.entityTypes, entry.changes, relatedUserId, roomRequestNumber);
+    }
 
     // Static so MapStruct does not read it as a fluent setter.
     public static AuditLogEntryDto withActor(AuditLogEntryDto entry, AuditUser actor) {
         return new AuditLogEntryDto(entry.type, entry.revision, entry.date, entry.user, actor.fullName(), actor.id(),
                 actor.photoVersion(), entry.actorType,
                 entry.description, entry.kind, entry.entityType, entry.recordId, entry.recordLabel, entry.operationId,
-                entry.parentOperationId, entry.recordCount, entry.entityTypes, entry.changes);
+                entry.parentOperationId, entry.recordCount, entry.entityTypes, entry.changes, entry.relatedUserId,
+                entry.roomRequestNumber);
     }
 }

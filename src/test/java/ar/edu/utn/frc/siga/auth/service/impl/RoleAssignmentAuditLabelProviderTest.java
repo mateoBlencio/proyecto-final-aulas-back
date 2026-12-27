@@ -3,7 +3,7 @@ package ar.edu.utn.frc.siga.auth.service.impl;
 import ar.edu.utn.frc.siga.audit.AuditedRecord;
 import ar.edu.utn.frc.siga.auth.model.RoleAssignment;
 import ar.edu.utn.frc.siga.auth.repository.UserRepository;
-import ar.edu.utn.frc.siga.auth.repository.UserRepository.UserEmail;
+import ar.edu.utn.frc.siga.auth.repository.UserRepository.UserProfile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,6 +17,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.lenient;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
@@ -38,16 +40,14 @@ class RoleAssignmentAuditLabelProviderTest {
         provider = new RoleAssignmentAuditLabelProvider(userRepository);
     }
 
-    private record Email(Long id, String email) implements UserEmail {
-        @Override
-        public Long getId() {
-            return id;
-        }
-
-        @Override
-        public String getEmail() {
-            return email;
-        }
+    private static UserProfile profile(Long id, String email, String firstName, String lastName) {
+        UserProfile profile = mock(UserProfile.class);
+        lenient().when(profile.getId()).thenReturn(id);
+        lenient().when(profile.getEmail()).thenReturn(email);
+        lenient().when(profile.getFirstName()).thenReturn(firstName);
+        lenient().when(profile.getLastName()).thenReturn(lastName);
+        lenient().when(profile.fullName()).thenCallRealMethod();
+        return profile;
     }
 
     private static AuditedRecord record(String id, String role, Long userId) {
@@ -64,38 +64,40 @@ class RoleAssignmentAuditLabelProviderTest {
     }
 
     @Test
-    @DisplayName("formato '{rol en español} de {email}'")
+    @DisplayName("formato '{rol en español} de {nombre y apellido}'; el resumen conserva el email")
     void labels_roleAndEmail() {
-        when(userRepository.findEmailsByIdIn(any())).thenReturn(List.of(new Email(7L, "ana@frc.utn.edu.ar")));
+        UserProfile ana = profile(7L, "ana@frc.utn.edu.ar", "Ana", "Gómez");
+        when(userRepository.findProfilesByIdIn(any())).thenReturn(List.of(ana));
 
         Map<String, String> labels = provider.labels(List.of(record("1", "ADMINISTRADOR", 7L)));
 
-        assertThat(labels).containsExactly(Map.entry("1", "Administrador de ana@frc.utn.edu.ar"));
+        assertThat(labels).containsExactly(Map.entry("1", "Administrador de Ana Gómez"));
     }
 
     @Test
     @DisplayName("una sola consulta de emails para todos los registros, con los ids de usuario sin repetir")
     @SuppressWarnings("unchecked")
     void labels_severalRecords_oneBatchLookup() {
-        when(userRepository.findEmailsByIdIn(any())).thenReturn(
-                List.of(new Email(7L, "ana@frc.utn.edu.ar"), new Email(8L, "luis@frc.utn.edu.ar")));
+        UserProfile ana = profile(7L, "ana@frc.utn.edu.ar", "Ana", "Gómez");
+        UserProfile luis = profile(8L, "luis@frc.utn.edu.ar", " ", null);
+        when(userRepository.findProfilesByIdIn(any())).thenReturn(List.of(ana, luis));
 
         Map<String, String> labels = provider.labels(List.of(
                 record("1", "CONSULTA", 7L), record("2", "ADMINISTRADOR", 7L), record("3", "CONSULTA", 8L)));
 
         ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.forClass(Collection.class);
-        verify(userRepository, times(1)).findEmailsByIdIn(ids.capture());
+        verify(userRepository, times(1)).findProfilesByIdIn(ids.capture());
         assertThat(ids.getValue()).containsExactlyInAnyOrder(7L, 8L);
         assertThat(labels).containsOnly(
-                Map.entry("1", "Consulta de ana@frc.utn.edu.ar"),
-                Map.entry("2", "Administrador de ana@frc.utn.edu.ar"),
+                Map.entry("1", "Consulta de Ana Gómez"),
+                Map.entry("2", "Administrador de Ana Gómez"),
                 Map.entry("3", "Consulta de luis@frc.utn.edu.ar"));
     }
 
     @Test
     @DisplayName("si no se encuentra el usuario muestra solo el rol")
     void labels_userNotFound_showsOnlyRole() {
-        when(userRepository.findEmailsByIdIn(any())).thenReturn(List.of());
+        when(userRepository.findProfilesByIdIn(any())).thenReturn(List.of());
 
         assertThat(provider.labels(List.of(record("1", "CONSULTA", 7L)))).containsExactly(Map.entry("1", "Consulta"));
     }
@@ -111,7 +113,8 @@ class RoleAssignmentAuditLabelProviderTest {
     @Test
     @DisplayName("sin rol el registro no tiene etiqueta aunque exista el usuario")
     void labels_noRole_hasNoLabel() {
-        when(userRepository.findEmailsByIdIn(any())).thenReturn(List.of(new Email(7L, "ana@frc.utn.edu.ar")));
+        UserProfile ana = profile(7L, "ana@frc.utn.edu.ar", "Ana", "Gómez");
+        when(userRepository.findProfilesByIdIn(any())).thenReturn(List.of(ana));
 
         assertThat(provider.labels(List.of(record("1", null, 7L)))).isEmpty();
     }

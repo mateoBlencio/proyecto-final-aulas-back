@@ -86,9 +86,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
             """)
     Set<Long> findBuildingIdsForUserAndRole(@Param("email") String email, @Param("role") SystemRole role);
 
-    /** Id and email of the users, without loading their role assignments. */
-    @Query("select u.id as id, u.email as email from User u where u.id in :ids")
-    List<UserEmail> findEmailsByIdIn(@Param("ids") Collection<Long> ids);
+    @Query("""
+            select u.id as id, u.email as email, u.firstName as firstName, u.lastName as lastName,
+                   u.photoUpdatedAt as photoUpdatedAt
+            from User u where u.id in :ids
+            """)
+    List<UserProfile> findProfilesByIdIn(@Param("ids") Collection<Long> ids);
 
     /** Data shown next to the changes of a user, without loading role assignments. */
     @Query("""
@@ -108,11 +111,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
         String getLastName();
 
         Instant getPhotoUpdatedAt();
-    }
 
-    interface UserEmail {
-        Long getId();
-
-        String getEmail();
+        /** Null without first and last name. */
+        default String fullName() {
+            return User.fullName(getFirstName(), getLastName());
+        }
     }
 }

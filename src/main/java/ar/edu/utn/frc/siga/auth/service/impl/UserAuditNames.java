@@ -13,7 +13,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
@@ -27,12 +26,8 @@ class UserAuditNames implements AuditUserNames {
         Set<String> normalized = emails.stream().map(AuthDomainProperties::normalizeEmail).collect(Collectors.toSet());
         Map<String, AuditUser> usersByNormalized = new HashMap<>();
         for (UserRepository.UserProfile user : userRepository.findProfilesByEmailIn(normalized)) {
-            String fullName = Stream.of(user.getFirstName(), user.getLastName())
-                    .filter(part -> part != null && !part.isBlank())
-                    .reduce((first, last) -> first + " " + last)
-                    .orElse(null);
             usersByNormalized.put(AuthDomainProperties.normalizeEmail(user.getEmail()), new AuditUser(user.getId(),
-                    fullName, user.getPhotoUpdatedAt() == null ? null : user.getPhotoUpdatedAt().toEpochMilli()));
+                    user.fullName(), user.getPhotoUpdatedAt() == null ? null : user.getPhotoUpdatedAt().toEpochMilli()));
         }
         // Quien consulta busca con el correo tal como lo guardó la revisión.
         Map<String, AuditUser> users = new HashMap<>();
