@@ -17,11 +17,6 @@ class OptimizerSettingsProvider implements OptimizerSettings {
     }
 
     @Override
-    public long getSolverSecondsSpentLimit() {
-        return settingsReader.getLong(SettingKey.OPTIMIZER_SOLVER_SECONDS_SPENT_LIMIT);
-    }
-
-    @Override
     public int getWeight(SettingKey key) {
         return settingsReader.getInt(key);
     }

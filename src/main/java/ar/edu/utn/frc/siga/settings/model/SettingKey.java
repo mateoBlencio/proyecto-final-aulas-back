@@ -31,9 +31,6 @@ public enum SettingKey {
     OPTIMIZER_WEIGHT_UNUSED_CAPACITY(
             "optimizer.weights.unusedCapacity", SettingType.INT, RiskLevel.SAFE, "optimizer", null,
             "Aula demasiado grande"),
-    OPTIMIZER_SOLVER_SECONDS_SPENT_LIMIT(
-            "optimizer.solverSecondsSpentLimit", SettingType.LONG, RiskLevel.SAFE, "optimizer", null,
-            "Algoritmo: duración máxima"),
     PREVIEW_DEFAULT_TIME_LIMIT_SECONDS(
             "preview.defaultTimeLimitSeconds", SettingType.INT, RiskLevel.SAFE, "preview", null,
             "Vista previa: duración del cálculo"),

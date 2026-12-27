@@ -39,11 +39,6 @@ class OptimizerSuggestionSolverTest {
             }
 
             @Override
-            public long getSolverSecondsSpentLimit() {
-                return 5;
-            }
-
-            @Override
             public int getWeight(SettingKey key) {
                 return 1000;
             }
@@ -53,7 +48,7 @@ class OptimizerSuggestionSolverTest {
         properties.setEnvironmentMode(EnvironmentMode.PHASE_ASSERT);
         OptimizerConfiguration configuration = new OptimizerConfiguration();
         solverManager = configuration.scheduleSolverManager(
-                configuration.scheduleSolverFactory(properties, settings), properties);
+                configuration.scheduleSolverFactory(properties), properties);
         service = new OptimizerServiceImpl(solverManager, settings);
     }
 

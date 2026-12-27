@@ -8,7 +8,6 @@ import ai.timefold.solver.core.api.solver.SolverManager;
 import ai.timefold.solver.core.config.score.director.ScoreDirectorFactoryConfig;
 import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.core.config.solver.SolverManagerConfig;
-import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,17 +17,14 @@ import org.springframework.context.annotation.Configuration;
 public class OptimizerConfiguration {
 
     @Bean
-    public SolverFactory<ScheduleSolution> scheduleSolverFactory(
-            OptimizerProperties properties, OptimizerSettings settings) {
+    public SolverFactory<ScheduleSolution> scheduleSolverFactory(OptimizerProperties properties) {
         ScoreDirectorFactoryConfig scoreDirectorFactoryConfig = new ScoreDirectorFactoryConfig()
                 .withConstraintProviderClass(ClassroomConstraintProvider.class);
         SolverConfig config = new SolverConfig()
                 .withSolutionClass(ScheduleSolution.class)
                 .withEntityClasses(ClassAllocation.class)
                 .withScoreDirectorFactory(scoreDirectorFactoryConfig)
-                .withEnvironmentMode(properties.getEnvironmentMode())
-                .withTerminationConfig(new TerminationConfig()
-                        .withSecondsSpentLimit(settings.getSolverSecondsSpentLimit()));
+                .withEnvironmentMode(properties.getEnvironmentMode());
         return SolverFactory.create(config);
     }
 

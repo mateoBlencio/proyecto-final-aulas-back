@@ -34,7 +34,7 @@ class SettingValueValidatorTest {
     @Test
     @DisplayName("INT por debajo del mínimo lanza 400")
     void intBelowMinIsRejected() {
-        assertThatThrownBy(() -> validator.validate(SettingKey.OPTIMIZER_SOLVER_SECONDS_SPENT_LIMIT, "0"))
+        assertThatThrownBy(() -> validator.validate(SettingKey.PREVIEW_DEFAULT_TIME_LIMIT_SECONDS, "0"))
                 .isInstanceOf(InvalidSettingValueException.class);
     }
 
