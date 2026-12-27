@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.audit.service.impl;
 
+import ar.edu.utn.frc.siga.audit.AuditUser;
 import ar.edu.utn.frc.siga.audit.AuditUserNames;
 import ar.edu.utn.frc.siga.audit.dto.RevisionMetadata;
 import ar.edu.utn.frc.siga.audit.dto.response.RevisionDto;
@@ -92,7 +93,7 @@ public class RevisionReaderImpl implements RevisionReader {
                 .map(row -> ((SigaRevision) ((Object[]) row)[1]).getUsuario())
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<String, String> fullNames = emails.isEmpty() ? Map.of() : userNames.fullNames(emails);
+        Map<String, AuditUser> users = emails.isEmpty() ? Map.of() : userNames.users(emails);
         return results.stream()
                 .map(row -> {
                     Object[] tuple = (Object[]) row;
@@ -100,11 +101,13 @@ public class RevisionReaderImpl implements RevisionReader {
                     RevisionType revisionType = (RevisionType) tuple[2];
                     @SuppressWarnings("unchecked")
                     E entity = (E) tuple[0];
+                    AuditUser author = revision.getUsuario() == null ? null : users.get(revision.getUsuario());
                     return new RevisionDto<>(
                             revision.getId(),
                             revision.getFechaRevision(),
                             revision.getUsuario(),
-                            revision.getUsuario() == null ? null : fullNames.get(revision.getUsuario()),
+                            author == null ? null : author.fullName(),
+                            author,
                             toKind(revisionType),
                             revisionType == RevisionType.DEL ? null : toSnapshot.apply(entity),
                             entityManager.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(entity));

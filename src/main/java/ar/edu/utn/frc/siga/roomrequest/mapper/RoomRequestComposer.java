@@ -180,7 +180,7 @@ public class RoomRequestComposer {
                 catalogsResolver.resolveReleasedTargetDatesByItemId(List.of(item))).getFirst();
 
         return new RoomRequestItemDetailDto(header, itemDto, allowedActions, toOverlappingDtos(overlapping, catalogs),
-                state.occurred(), state.closureReason(), state.seen());
+                state.occurred(), state.closureReason(), state.seen(), state.referenceDate());
     }
 
     /** Por ítem activo de parcial fuera de horario: los pedidos activos de otra materia que se pisan con él. Un solo query por lote. */

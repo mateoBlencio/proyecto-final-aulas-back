@@ -13,10 +13,13 @@ import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository.Item
 import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository.Viewer;
 import ar.edu.utn.frc.siga.settings.api.SettingsReader;
 import ar.edu.utn.frc.siga.settings.model.SettingKey;
+import ar.edu.utn.frc.siga.audit.AuditUser;
+import ar.edu.utn.frc.siga.audit.AuditUserNames;
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import ar.edu.utn.frc.siga.roomrequest.dto.RoomRequestItemFilter;
 import ar.edu.utn.frc.siga.roomrequest.dto.request.CreateRoomRequestDto;
+import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestDecisionDto;
 import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestItemDetailDto;
 import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestItemRowDto;
 import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestItemStatusCountDto;
@@ -27,6 +30,8 @@ import ar.edu.utn.frc.siga.roomrequest.mapper.RoomRequestComposer;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequest;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestItem;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestStatus;
+import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestDecisionRepository;
+import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestDecisionRepository.Decision;
 import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestItemRepository;
 import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestRepository;
 import ar.edu.utn.frc.siga.roomrequest.service.RoomRequestService;
@@ -50,6 +55,9 @@ import java.util.stream.Stream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -64,6 +72,10 @@ public class RoomRequestServiceImpl implements RoomRequestService {
     private final RoomRequestHandlers handlers;
     private final RoomRequestAccessControl accessControl;
     private final RoomRequestLimitsValidator limitsValidator;
+    private final RoomRequestDecisionRepository decisionRepository;
+    private final AuditUserNames userNames;
+    private final AcceptanceDeadlineCalculator deadlineCalculator;
+    private final RoomRequestOccurrenceResolver occurrenceResolver;
 
     @Override
     @Transactional
@@ -205,8 +217,27 @@ public class RoomRequestServiceImpl implements RoomRequestService {
         RoomRequestItem item = itemRepository.findWithRequestById(itemId)
                 .orElseThrow(() -> ResourceNotFoundException.of("RoomRequestItem", itemId));
         accessControl.authorizeRead(item, actorEmail);
+        ItemState state = trayRepository.findState(itemId, viewer(actorEmail));
         return composer.composeDetail(item,
-                accessControl.allowedActions(item, accessControl.resolveActor(actorEmail)),
-                trayRepository.findState(itemId, viewer(actorEmail)));
+                        accessControl.allowedActions(item, accessControl.resolveActor(actorEmail)), state)
+                .with(estimateAcceptanceDeadline(item, state), decisionsOf(itemId));
+    }
+
+    private Instant estimateAcceptanceDeadline(RoomRequestItem item, ItemState state) {
+        boolean notNotified = item.getStatus() == RoomRequestStatus.NEW
+                || item.getStatus() == RoomRequestStatus.DERIVED_TO_BUILDING
+                || item.getStatus() == RoomRequestStatus.IN_EVALUATION;
+        return !notNotified || state.occurred() ? null : deadlineCalculator.calculate(Instant.now(),
+                AcceptanceDeadlineCalculator.eventStart(item, occurrenceResolver));
+    }
+
+    private List<RoomRequestDecisionDto> decisionsOf(Long itemId) {
+        List<Decision> decisions = decisionRepository.findByItemId(itemId);
+        Set<String> emails = decisions.stream().map(Decision::email).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<String, AuditUser> authors = emails.isEmpty() ? Map.of() : userNames.users(emails);
+        return decisions.stream()
+                .map(d -> new RoomRequestDecisionDto(d.kind(), d.date(),
+                        d.email() == null ? null : authors.get(d.email()), d.automatic(), d.reason()))
+                .toList();
     }
 }

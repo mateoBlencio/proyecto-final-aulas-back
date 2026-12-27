@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ar.edu.utn.frc.siga.audit.AuditUser;
 import ar.edu.utn.frc.siga.auth.repository.UserRepository;
 import java.time.Instant;
 import java.util.Collection;
@@ -75,13 +76,14 @@ class UserAuditNamesTest {
     @Test
     @DisplayName("consulta con emails normalizados y devuelve el nombre bajo la clave original de la revisión")
     @SuppressWarnings("unchecked")
-    void fullNamesKeepsOriginalKey() {
+    void usersKeepsOriginalKey() {
         when(userRepository.findProfilesByEmailIn(any()))
                 .thenReturn(List.of(user("jperez@sistemas.frc.utn.edu.ar", "Juan", "Pérez")));
 
-        Map<String, String> names = userAuditNames.fullNames(List.of("JPerez@Sistemas.FRC.utn.edu.ar"));
+        Map<String, AuditUser> users = userAuditNames.users(List.of("JPerez@Sistemas.FRC.utn.edu.ar"));
 
-        assertThat(names).containsExactly(Map.entry("JPerez@Sistemas.FRC.utn.edu.ar", "Juan Pérez"));
+        assertThat(users).containsOnlyKeys("JPerez@Sistemas.FRC.utn.edu.ar");
+        assertThat(users.values()).extracting(AuditUser::fullName).containsExactly("Juan Pérez");
         ArgumentCaptor<Collection<String>> captor = ArgumentCaptor.forClass(Collection.class);
         verify(userRepository).findProfilesByEmailIn(captor.capture());
         assertThat(captor.getValue()).containsExactly("jperez@sistemas.frc.utn.edu.ar");
@@ -89,25 +91,26 @@ class UserAuditNamesTest {
 
     @Test
     @DisplayName("dos variantes del mismo email reciben el mismo nombre, cada una bajo su clave")
-    void fullNamesResolvesEveryVariant() {
+    void usersResolvesEveryVariant() {
         when(userRepository.findProfilesByEmailIn(any()))
                 .thenReturn(List.of(user("ana@frc.utn.edu.ar", "Ana", "López")));
 
-        Map<String, String> names = userAuditNames.fullNames(List.of("ana@frc.utn.edu.ar", "ANA@frc.utn.edu.ar"));
+        Map<String, AuditUser> users = userAuditNames.users(List.of("ana@frc.utn.edu.ar", "ANA@frc.utn.edu.ar"));
 
-        assertThat(names).containsOnly(
-                Map.entry("ana@frc.utn.edu.ar", "Ana López"), Map.entry("ANA@frc.utn.edu.ar", "Ana López"));
+        assertThat(users).containsOnlyKeys("ana@frc.utn.edu.ar", "ANA@frc.utn.edu.ar");
+        assertThat(users.values()).extracting(AuditUser::fullName).containsOnly("Ana López");
     }
 
     @Test
-    @DisplayName("un email sin usuario o con usuario sin nombre no aparece en el mapa")
-    void fullNamesSkipsUnknownAndNameless() {
+    @DisplayName("un email sin usuario no aparece en el mapa; un usuario sin nombre sale con el nombre nulo")
+    void usersSkipsUnknown() {
         when(userRepository.findProfilesByEmailIn(any()))
                 .thenReturn(List.of(user("sinnombre@frc.utn.edu.ar", null, " ")));
 
-        Map<String, String> names = userAuditNames.fullNames(
+        Map<String, AuditUser> users = userAuditNames.users(
                 List.of("sinnombre@frc.utn.edu.ar", "nadie@frc.utn.edu.ar"));
 
-        assertThat(names).isEmpty();
+        assertThat(users).containsOnlyKeys("sinnombre@frc.utn.edu.ar");
+        assertThat(users.get("sinnombre@frc.utn.edu.ar").fullName()).isNull();
     }
 }

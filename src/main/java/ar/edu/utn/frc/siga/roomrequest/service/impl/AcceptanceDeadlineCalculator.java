@@ -2,6 +2,8 @@ package ar.edu.utn.frc.siga.roomrequest.service.impl;
 
 import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
 import ar.edu.utn.frc.siga.academic.service.HolidayService;
+import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestItem;
+import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestType;
 import ar.edu.utn.frc.siga.settings.api.SettingsReader;
 import ar.edu.utn.frc.siga.settings.model.SettingKey;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +40,17 @@ class AcceptanceDeadlineCalculator {
         Instant beforeEvent = eventStart.atZone(ZONE).toInstant()
                 .minus(settingsReader.getInt(SettingKey.ROOM_REQUESTS_ACCEPTANCE_HOURS_BEFORE_EVENT), ChronoUnit.HOURS);
         return beforeEvent.isBefore(byBusinessHours) ? beforeEvent : byBusinessHours;
+    }
+
+    /** Inicio del evento en hora local; para un cambio regular, el de la próxima clase. Nulo si no hay. */
+    static LocalDateTime eventStart(RoomRequestItem item, RoomRequestOccurrenceResolver occurrenceResolver) {
+        if (item.getStartTime() == null) {
+            return null;
+        }
+        LocalDate date = item.getRequest().getType() == RoomRequestType.REGULAR_ROOM_CHANGE
+                ? occurrenceResolver.nextClassDate(item).orElse(null)
+                : item.getDate();
+        return date == null ? null : date.atTime(item.getStartTime());
     }
 
     /** Cada día hábil que pasa suma 24 horas; las horas que sobran de un día completo se suman corridas al final. */

@@ -63,5 +63,15 @@ docs {
   usuario autenticado puede ejecutar sobre el pedido (rol, estado y edificio
   derivado). Pista de UI: el back valida igual en cada endpoint.
 
+  referenceDate: fecha del pedido como en la bandeja; en un cambio regular, la próxima clase.
+
+  estimatedAcceptanceDeadline: cuándo se confirmaría solo si se notificara ahora. null si ya se
+  notificó, se cerró o su fecha pasó.
+
+  decisions: todas las decisiones, de la más vieja a la más nueva, según la auditoría. Cada una trae
+  kind (ASSIGNED | DERIVED | RETURNED | TAKEN_OVER | NOTIFIED | ACCEPTED | REOPENED | CANCELLED), date,
+  author (id, fullName, photoVersion, avatar; null si la tomó el sistema o el usuario ya no existe),
+  automatic y reason.
+
   404 si el id no existe.
 }

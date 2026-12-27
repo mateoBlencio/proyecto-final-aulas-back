@@ -55,7 +55,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -424,7 +423,8 @@ public class RoomRequestResolutionServiceImpl implements RoomRequestResolutionSe
         }
 
         Instant now = Instant.now();
-        item.notifyTeacher(actor, now, deadlineCalculator.calculate(now, eventStart(item)));
+        item.notifyTeacher(actor, now, deadlineCalculator.calculate(now,
+                AcceptanceDeadlineCalculator.eventStart(item, occurrenceResolver)));
 
         // El mail sale después del commit (RoomRequestNotifiedMailListener): un fallo al enviarlo no revierte el estado.
         eventPublisher.publishEvent(new RoomRequestItemNotified(itemId, item.getNotificationRound(), actor));
@@ -507,16 +507,5 @@ public class RoomRequestResolutionServiceImpl implements RoomRequestResolutionSe
             return occurrenceResolver.nextClassDate(item).isPresent();
         }
         return item.getDate() != null && !item.getDate().isBefore(LocalDate.now(AcceptanceDeadlineCalculator.ZONE));
-    }
-
-    /** Inicio del evento en hora local; para un cambio regular, el de la próxima clase. Nulo si no hay. */
-    private LocalDateTime eventStart(RoomRequestItem item) {
-        if (item.getStartTime() == null) {
-            return null;
-        }
-        LocalDate date = item.getRequest().getType() == RoomRequestType.REGULAR_ROOM_CHANGE
-                ? occurrenceResolver.nextClassDate(item).orElse(null)
-                : item.getDate();
-        return date == null ? null : date.atTime(item.getStartTime());
     }
 }

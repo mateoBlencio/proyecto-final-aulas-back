@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.roomrequest.service.impl;
 
+import ar.edu.utn.frc.siga.audit.AuditUserNames;
 import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository;
 import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository.ItemState;
 import ar.edu.utn.frc.siga.settings.api.SettingsReader;
@@ -23,6 +24,7 @@ import ar.edu.utn.frc.siga.roomrequest.model.RoomRequest;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestItem;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestStatus;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestType;
+import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestDecisionRepository;
 import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestItemRepository;
 import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestRepository;
 import ar.edu.utn.frc.siga.roomrequest.validator.RoomRequestAccessControl;
@@ -72,6 +74,14 @@ class RoomRequestServiceImplTest {
     @Mock
     private RoomRequestHandlers handlers;
     @Mock
+    private RoomRequestDecisionRepository decisionRepository;
+    @Mock
+    private AuditUserNames userNames;
+    @Mock
+    private AcceptanceDeadlineCalculator deadlineCalculator;
+    @Mock
+    private RoomRequestOccurrenceResolver occurrenceResolver;
+    @Mock
     private RoomRequestAccessControl accessControl;
     @Mock
     private RoomRequestLimitsValidator limitsValidator;
@@ -80,7 +90,8 @@ class RoomRequestServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new RoomRequestServiceImpl(repository, itemRepository, trayRepository, settingsReader, composer, handlers, accessControl, limitsValidator);
+        service = new RoomRequestServiceImpl(repository, itemRepository, trayRepository, settingsReader, composer, handlers, accessControl, limitsValidator,
+                decisionRepository, userNames, deadlineCalculator, occurrenceResolver);
     }
 
     @Test
@@ -172,7 +183,7 @@ class RoomRequestServiceImplTest {
     @DisplayName("findItemById: delega en el repositorio y compone el detalle con las acciones permitidas")
     void findItemByIdDelegatesToRepositoryAndComposer() {
         RoomRequestItem item = RoomRequestItem.builder().id(5L).build();
-        RoomRequestItemDetailDto detail = new RoomRequestItemDetailDto(null, null, List.of(Action.CANCEL), List.of(), false, null, true);
+        RoomRequestItemDetailDto detail = new RoomRequestItemDetailDto(null, null, List.of(Action.CANCEL), List.of());
         RoomRequestAccessControl.Actor actor = new RoomRequestAccessControl.Actor(true, Set.of());
         when(itemRepository.findWithRequestById(5L)).thenReturn(Optional.of(item));
         when(accessControl.resolveActor("subsecretaria@frc.utn.edu.ar")).thenReturn(actor);
@@ -183,7 +194,7 @@ class RoomRequestServiceImplTest {
 
         RoomRequestItemDetailDto result = service.findItemById(5L, "subsecretaria@frc.utn.edu.ar");
 
-        assertThat(result).isSameAs(detail);
+        assertThat(result).isEqualTo(detail);
     }
 
     @Test
