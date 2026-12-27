@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.buildingactivity.dto.response;
 
+import ar.edu.utn.frc.siga.audit.AuditUser;
+import ar.edu.utn.frc.siga.common.dto.AvatarDto;
 import ar.edu.utn.frc.siga.allocation.model.AllocationSource;
 import ar.edu.utn.frc.siga.buildingactivity.model.BuildingActivityType;
 import ar.edu.utn.frc.siga.buildingactivity.model.ClassroomRef;
@@ -33,6 +35,12 @@ public record BuildingActivityDto(
         String actor,
         @Schema(description = "Nombre y apellido de quien hizo el movimiento. Null si el actor es el sistema o ya no existe como usuario.")
         String actorFullName,
+        @Schema(description = "Id del usuario que hizo el movimiento. Null si el actor es el sistema o ya no existe como usuario.")
+        Long actorId,
+        @Schema(description = "Versión de la foto de perfil de quien hizo el movimiento. Null si no tiene foto.")
+        Long photoVersion,
+        @Schema(description = "Avatar de quien hizo el movimiento.")
+        AvatarDto avatar,
         Instant occurredAt,
         boolean seen,
         RoomRequestItemRef roomRequestItem) {
@@ -40,8 +48,9 @@ public record BuildingActivityDto(
     public record BuildingRef(Long id, String name) {
     }
 
-    public BuildingActivityDto withActorFullName(String fullName) {
+    public BuildingActivityDto withActor(AuditUser user) {
         return new BuildingActivityDto(id, activityId, type, building, eventLabel, date, startTime, endTime, lastDate,
-                classCount, fromClassroom, toClassroom, source, reason, actor, fullName, occurredAt, seen, roomRequestItem);
+                classCount, fromClassroom, toClassroom, source, reason, actor, user.fullName(), user.id(), user.photoVersion(),
+                user.avatar(), occurredAt, seen, roomRequestItem);
     }
 }

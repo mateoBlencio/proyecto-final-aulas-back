@@ -202,6 +202,6 @@ public class UserServiceImpl implements UserService {
         UserResponseDto base = userMapper.toDto(user);
         return new UserResponseDto(base.id(), base.email(), base.firstName(), base.lastName(),
                 roleAssignmentComposer.composeAll(user.getRoleAssignments()), user.getPhotoVersion(),
-                user.getLastLoginAt());
+                user.getLastLoginAt(), user.getAvatar());
     }
 }

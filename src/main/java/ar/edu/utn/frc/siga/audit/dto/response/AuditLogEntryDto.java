@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.audit.dto.response;
 
+import ar.edu.utn.frc.siga.common.dto.AvatarDto;
 import ar.edu.utn.frc.siga.audit.AuditUser;
 import ar.edu.utn.frc.siga.audit.model.ActorType;
 import ar.edu.utn.frc.siga.audit.model.RevisionKind;
@@ -68,13 +69,15 @@ public record AuditLogEntryDto(
         Long relatedUserId,
         @Schema(description = "Número del pedido de aula. En una entrada de varios registros, solo si es un único "
                 + "pedido. Null en el resto.")
-        Long roomRequestNumber) {
+        Long roomRequestNumber,
+        @Schema(description = "Avatar del usuario que hizo el cambio.")
+        AvatarDto avatar) {
 
     public static AuditLogEntryDto withReferences(AuditLogEntryDto entry, Long relatedUserId, Long roomRequestNumber) {
         return new AuditLogEntryDto(entry.type, entry.revision, entry.date, entry.user, entry.userFullName,
                 entry.userId, entry.photoVersion, entry.actorType, entry.description, entry.kind, entry.entityType,
                 entry.recordId, entry.recordLabel, entry.operationId, entry.parentOperationId, entry.recordCount,
-                entry.entityTypes, entry.changes, relatedUserId, roomRequestNumber);
+                entry.entityTypes, entry.changes, relatedUserId, roomRequestNumber, entry.avatar);
     }
 
     // Static so MapStruct does not read it as a fluent setter.
@@ -83,6 +86,6 @@ public record AuditLogEntryDto(
                 actor.photoVersion(), entry.actorType,
                 entry.description, entry.kind, entry.entityType, entry.recordId, entry.recordLabel, entry.operationId,
                 entry.parentOperationId, entry.recordCount, entry.entityTypes, entry.changes, entry.relatedUserId,
-                entry.roomRequestNumber);
+                entry.roomRequestNumber, actor.avatar());
     }
 }

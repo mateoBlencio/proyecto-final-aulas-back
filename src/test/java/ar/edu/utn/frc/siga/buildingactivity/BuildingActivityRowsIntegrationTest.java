@@ -185,7 +185,11 @@ class BuildingActivityRowsIntegrationTest extends AbstractIntegrationTest {
         assertThat(rows("UPCOMING", "to", "2026-03-08")).isEmpty();
         assertThat(rows("UPCOMING", "source", "AUTOMATIC")).isEmpty();
         assertThat(rows("UPCOMING", "q", "analisis").get(0).get("actorFullName").asText()).isEqualTo("Fixture User");
-        assertThat(rows("UPCOMING", "q", "quimica").get(0).get("actorFullName").isNull()).isTrue();
+        assertThat(rows("UPCOMING", "q", "analisis").get(0).get("actorId").asLong()).isPositive();
+        JsonNode unknown = rows("UPCOMING", "q", "quimica").get(0);
+        for (String field : List.of("actorFullName", "actorId", "photoVersion", "avatar")) {
+            assertThat(unknown.get(field).isNull()).as(field).isTrue();
+        }
         auxiliary.perform(get(URL)).andExpect(status().isBadRequest());
         auxiliary.perform(get(URL).param("tab", "UPCOMING").param("buildingId", testData.edificio().getId().toString()))
                 .andExpect(status().isForbidden());

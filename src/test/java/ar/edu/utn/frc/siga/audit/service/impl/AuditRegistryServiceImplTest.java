@@ -576,7 +576,7 @@ class AuditRegistryServiceImplTest {
                 new AuditLogEntryMapperImpl(), labelResolver,
                 new ReferenceLabelLoader(registry, stateRepository, labelResolver), emails -> {
                     calls.incrementAndGet();
-                    return Map.of("ana@frc", new ar.edu.utn.frc.siga.audit.AuditUser(1L, "Ana Pérez", null));
+                    return Map.of("ana@frc", new ar.edu.utn.frc.siga.audit.AuditUser(1L, "Ana Pérez", null, null));
                 }, mock(AuditReferenceRepository.class));
 
         Page<AuditLogEntryDto> page = withNames.findAll(filter(null), PageRequest.of(0, 20));

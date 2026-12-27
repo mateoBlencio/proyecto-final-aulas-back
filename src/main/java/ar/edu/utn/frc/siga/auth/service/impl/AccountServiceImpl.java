@@ -160,7 +160,7 @@ public class AccountServiceImpl implements AccountService {
     private MeResponseDto toMe(SecurityUser principal, User user) {
         return new MeResponseDto(user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(),
                 roleAssignmentComposer.composeAll(user.getRoleAssignments()), permissionsOf(principal),
-                user.getPhotoVersion());
+                user.getPhotoVersion(), user.getAvatar());
     }
 
     private static List<PermissionGrantDto> permissionsOf(SecurityUser principal) {

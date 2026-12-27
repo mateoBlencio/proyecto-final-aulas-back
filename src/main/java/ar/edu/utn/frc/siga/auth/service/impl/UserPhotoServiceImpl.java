@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.auth.service.impl;
 
+import ar.edu.utn.frc.siga.audit.AuditOperations;
+import ar.edu.utn.frc.siga.common.model.AvatarStyle;
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.auth.exception.ProfilePhotoException;
 import ar.edu.utn.frc.siga.auth.model.User;
@@ -35,8 +37,22 @@ class UserPhotoServiceImpl implements UserPhotoService {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         userPhotoRepository.save(new UserPhoto(user.getId(), content, CONTENT_TYPE, now));
         user.setPhotoUpdatedAt(now);
+        user.setAvatarStyle(null);
+        user.setAvatarSeed(null);
         userRepository.save(user);
         log.info("Foto de perfil actualizada: userId={}", user.getId());
+    }
+
+    @Override
+    @Transactional
+    @AuditOperation(value = "Cambio de avatar", subject = "User")
+    public void chooseAvatar(String email, AvatarStyle style, String seed) {
+        User user = findOwn(email);
+        deletePhoto(user);
+        user.setAvatarStyle(style);
+        user.setAvatarSeed(seed);
+        userRepository.save(user);
+        log.info("Avatar elegido: userId={}, style={}", user.getId(), style);
     }
 
     @Override
@@ -44,13 +60,24 @@ class UserPhotoServiceImpl implements UserPhotoService {
     @AuditOperation(value = "Eliminación de foto de perfil", subject = "User")
     public void remove(String email) {
         User user = findOwn(email);
-        if (user.getPhotoUpdatedAt() == null) {
+        if (user.getPhotoUpdatedAt() == null && user.getAvatarStyle() == null) {
             return;
         }
-        userPhotoRepository.deleteById(user.getId());
-        user.setPhotoUpdatedAt(null);
+        if (user.getAvatarStyle() != null) {
+            AuditOperations.describe("Eliminación de avatar");
+        }
+        deletePhoto(user);
+        user.setAvatarStyle(null);
+        user.setAvatarSeed(null);
         userRepository.save(user);
-        log.info("Foto de perfil eliminada: userId={}", user.getId());
+        log.info("Foto o avatar eliminado: userId={}", user.getId());
+    }
+
+    private void deletePhoto(User user) {
+        if (user.getPhotoUpdatedAt() != null) {
+            userPhotoRepository.deleteById(user.getId());
+            user.setPhotoUpdatedAt(null);
+        }
     }
 
     @Override

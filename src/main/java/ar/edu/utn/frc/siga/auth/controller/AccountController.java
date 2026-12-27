@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.auth.controller;
 
+import ar.edu.utn.frc.siga.auth.dto.request.ChooseAvatarRequest;
 import ar.edu.utn.frc.siga.auth.dto.request.ChangePasswordRequest;
 import ar.edu.utn.frc.siga.auth.dto.request.UpdateProfileRequest;
 import ar.edu.utn.frc.siga.auth.dto.response.MeResponseDto;
@@ -54,7 +55,8 @@ public class AccountController {
 
     @PutMapping(path = "/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Subir mi foto de perfil",
-            description = "JPEG o PNG de hasta 2 MB en la parte 'file'. Se guarda como JPEG cuadrado de 256 px.")
+            description = "JPEG o PNG de hasta 2 MB en la parte 'file'. Se guarda como JPEG cuadrado de 256 px. "
+                    + "Reemplaza al avatar elegido.")
     public ResponseEntity<MeResponseDto> replacePhoto(
             @RequestPart(name = "file", required = false) MultipartFile file,
             @AuthenticationPrincipal SecurityUser principal) throws IOException {
@@ -68,8 +70,17 @@ public class AccountController {
         return ResponseEntity.ok(accountService.me(principal));
     }
 
+    @PutMapping("/avatar")
+    @Operation(summary = "Elegir mi avatar",
+            description = "Guarda el estilo y la semilla con los que el cliente dibuja el avatar. Reemplaza a la foto subida.")
+    public ResponseEntity<MeResponseDto> chooseAvatar(@Valid @RequestBody ChooseAvatarRequest request,
+                                                      @AuthenticationPrincipal SecurityUser principal) {
+        userPhotoService.chooseAvatar(principal.getEmail(), request.style(), request.seed());
+        return ResponseEntity.ok(accountService.me(principal));
+    }
+
     @DeleteMapping("/photo")
-    @Operation(summary = "Quitar mi foto de perfil")
+    @Operation(summary = "Quitar mi foto de perfil o mi avatar", description = "Vuelve a las iniciales. 204 también si no había nada.")
     public ResponseEntity<Void> removePhoto(@AuthenticationPrincipal SecurityUser principal) {
         userPhotoService.remove(principal.getEmail());
         return ResponseEntity.noContent().build();

@@ -24,6 +24,7 @@ public interface AuditLogEntryMapper {
     @Mapping(target = "recordCount", ignore = true)
     @Mapping(target = "entityTypes", ignore = true)
     @Mapping(target = "relatedUserId", ignore = true)
+    @Mapping(target = "avatar", ignore = true)
     @Mapping(target = "roomRequestNumber", ignore = true)
     AuditLogEntryDto toChange(RevisionMetadata metadata, String entityType, String recordLabel, List<FieldChangeDto> changes);
 
@@ -34,13 +35,13 @@ public interface AuditLogEntryMapper {
     default AuditLogEntryDto toOperation(AuditGroupRow row, String recordLabel, List<FieldChangeDto> changes) {
         return new AuditLogEntryDto(AuditLogEntryType.OPERATION, row.revision(), row.date(), row.user(), null, null,
                 null, row.actorType(), row.description(), row.commonKind(), null, null, recordLabel, row.operationId(),
-                row.parentOperationId(), (int) row.recordCount(), row.entityTypes(), changes, null, null);
+                row.parentOperationId(), (int) row.recordCount(), row.entityTypes(), changes, null, null, null);
     }
 
     default AuditLogEntryDto toTransaction(AuditGroupRow row) {
         return new AuditLogEntryDto(AuditLogEntryType.TRANSACTION, row.revision(), row.date(), row.user(), null, null,
                 null, row.actorType(), describeTransaction(row), row.commonKind(), null, null, null, null, null,
-                (int) row.recordCount(), row.entityTypes(), null, null, null);
+                (int) row.recordCount(), row.entityTypes(), null, null, null, null);
     }
 
     default String describeTransaction(AuditGroupRow row) {

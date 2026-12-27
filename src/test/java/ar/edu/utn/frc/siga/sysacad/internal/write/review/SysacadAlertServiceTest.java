@@ -91,7 +91,7 @@ class SysacadAlertServiceTest {
     }
 
     private static UserResponseDto user(String email) {
-        return new UserResponseDto(1L, email, "Sub", "Secretaria", List.of(), null, null);
+        return new UserResponseDto(1L, email, "Sub", "Secretaria", List.of(), null, null, null);
     }
 
     private void subsecretaria(String... emails) {

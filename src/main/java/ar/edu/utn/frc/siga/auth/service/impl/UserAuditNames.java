@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.auth.service.impl;
 
+import ar.edu.utn.frc.siga.common.dto.AvatarDto;
 import ar.edu.utn.frc.siga.audit.AuditUser;
 import ar.edu.utn.frc.siga.audit.AuditUserNames;
 import ar.edu.utn.frc.siga.auth.config.AuthDomainProperties;
@@ -27,7 +28,8 @@ class UserAuditNames implements AuditUserNames {
         Map<String, AuditUser> usersByNormalized = new HashMap<>();
         for (UserRepository.UserProfile user : userRepository.findProfilesByEmailIn(normalized)) {
             usersByNormalized.put(AuthDomainProperties.normalizeEmail(user.getEmail()), new AuditUser(user.getId(),
-                    user.fullName(), user.getPhotoUpdatedAt() == null ? null : user.getPhotoUpdatedAt().toEpochMilli()));
+                    user.fullName(), user.getPhotoUpdatedAt() == null ? null : user.getPhotoUpdatedAt().toEpochMilli(),
+                    AvatarDto.of(user.getAvatarStyle(), user.getAvatarSeed())));
         }
         // Quien consulta busca con el correo tal como lo guardó la revisión.
         Map<String, AuditUser> users = new HashMap<>();

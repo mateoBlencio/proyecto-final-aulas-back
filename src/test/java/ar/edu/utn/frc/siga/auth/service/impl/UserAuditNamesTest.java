@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.auth.service.impl;
 
+import ar.edu.utn.frc.siga.common.model.AvatarStyle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -53,6 +54,16 @@ class UserAuditNamesTest {
 
         @Override
         public Instant getPhotoUpdatedAt() {
+            return null;
+        }
+
+        @Override
+        public AvatarStyle getAvatarStyle() {
+            return null;
+        }
+
+        @Override
+        public String getAvatarSeed() {
             return null;
         }
     }

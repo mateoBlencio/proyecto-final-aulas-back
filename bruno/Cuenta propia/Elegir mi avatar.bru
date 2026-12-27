@@ -1,0 +1,25 @@
+meta {
+  name: Elegir mi avatar
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{baseUrl}}/v1/users/me/avatar
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "style": "planets",
+    "seed": "a8f3c1"
+  }
+}
+
+docs {
+  PUT /v1/users/me/avatar. Devuelve la cuenta. Borra la foto subida, si había.
+  style: planets, constellation, shapes, waves, glass, squircles, patchwork, landscape,
+  skyline, cats, dogs, bears, jonna u open-peeps. seed: de 1 a 64 letras sin acento,
+  números, - o _. 400 con errors.style / errors.seed.
+}

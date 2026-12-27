@@ -393,6 +393,6 @@ class ClassroomMovementsListenerTest {
     }
 
     private UserResponseDto user(String email, String firstName, String lastName) {
-        return new UserResponseDto(1L, email, firstName, lastName, List.of(), null, null);
+        return new UserResponseDto(1L, email, firstName, lastName, List.of(), null, null, null);
     }
 }

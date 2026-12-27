@@ -227,7 +227,7 @@ public class BuildingActivityRowRepository {
                 rs.getObject("hora_inicio", LocalTime.class), rs.getObject("hora_fin", LocalTime.class), last,
                 rs.getInt(tab == BuildingActivityTab.UPCOMING ? "quedan" : "total"),
                 read(rs.getString("aula_desde"), ClassroomRef.class), read(rs.getString("aula_hasta"), ClassroomRef.class),
-                AllocationSource.valueOf(rs.getString("origen")), rs.getString("motivo"), rs.getString("usuario"), null,
+                AllocationSource.valueOf(rs.getString("origen")), rs.getString("motivo"), rs.getString("usuario"), null, null, null, null,
                 rs.getObject("ocurrido_en", OffsetDateTime.class).toInstant(), rs.getBoolean("visto"),
                 takenOver ? read(rs.getString("solicitud"), RoomRequestItemRef.class) : null);
     }

@@ -1,5 +1,9 @@
 package ar.edu.utn.frc.siga.auth.model;
 
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.EnumType;
+import ar.edu.utn.frc.siga.common.model.AvatarStyle;
+import ar.edu.utn.frc.siga.common.dto.AvatarDto;
 import java.util.stream.Stream;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -55,8 +59,19 @@ public class User {
     @Column(name = "foto_actualizada_en")
     private Instant photoUpdatedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "avatar_estilo", length = 30)
+    private AvatarStyle avatarStyle;
+
+    @Column(name = "avatar_semilla", length = 64)
+    private String avatarSeed;
+
     @Column(name = "sesiones_cerradas_en")
     private Instant sessionsClosedAt;
+
+    public AvatarDto getAvatar() {
+        return AvatarDto.of(avatarStyle, avatarSeed);
+    }
 
     public Long getPhotoVersion() {
         return photoUpdatedAt == null ? null : photoUpdatedAt.toEpochMilli();

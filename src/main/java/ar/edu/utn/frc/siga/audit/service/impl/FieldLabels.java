@@ -29,6 +29,8 @@ public final class FieldLabels {
             Map.entry("user", "Usuario"), Map.entry("role", "Rol"), Map.entry("scopeType", "Tipo de alcance"),
             Map.entry("scopeId", "Alcance"), Map.entry("email", "Correo"), Map.entry("enabled", "Habilitado"),
             Map.entry("photoUpdatedAt", "Foto de perfil"),
+            Map.entry("avatarStyle", "Avatar"),
+            Map.entry("avatarSeed", "Variante del avatar"),
             Map.entry("sessionsClosedAt", "Cierre de sesiones"), Map.entry("firstName", "Nombre"), Map.entry("lastName", "Apellido"), Map.entry("month", "Mes"),
             Map.entry("reason", "Motivo"), Map.entry("regeneratedAt", "Fecha de regeneración"),
             Map.entry("event", "Evento"), Map.entry("roomSlot", "Número de aula del evento"),

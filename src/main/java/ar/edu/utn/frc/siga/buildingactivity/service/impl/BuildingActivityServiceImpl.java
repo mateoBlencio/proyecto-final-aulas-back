@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.buildingactivity.service.impl;
 
+import ar.edu.utn.frc.siga.audit.AuditUser;
 import ar.edu.utn.frc.siga.audit.AuditUserNames;
 import ar.edu.utn.frc.siga.buildingactivity.dto.BuildingActivityCriteria;
 import ar.edu.utn.frc.siga.buildingactivity.dto.request.MarkSeenRequestDto;
@@ -43,8 +44,8 @@ class BuildingActivityServiceImpl implements BuildingActivityService {
         Page<BuildingActivityDto> page = repository.find(criteria, viewer(user),
                 PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), MAX_PAGE_SIZE)));
         Set<String> actors = page.stream().map(BuildingActivityDto::actor).collect(Collectors.toSet());
-        Map<String, String> fullNames = actors.isEmpty() ? Map.of() : userNames.fullNames(actors);
-        return page.map(row -> row.withActorFullName(fullNames.get(row.actor())));
+        Map<String, AuditUser> users = actors.isEmpty() ? Map.of() : userNames.users(actors);
+        return page.map(row -> users.containsKey(row.actor()) ? row.withActor(users.get(row.actor())) : row);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.auth.repository;
 
+import ar.edu.utn.frc.siga.common.model.AvatarStyle;
 import ar.edu.utn.frc.siga.auth.model.SystemRole;
 import ar.edu.utn.frc.siga.auth.model.User;
 import jakarta.persistence.LockModeType;
@@ -88,7 +89,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("""
             select u.id as id, u.email as email, u.firstName as firstName, u.lastName as lastName,
-                   u.photoUpdatedAt as photoUpdatedAt
+                   u.photoUpdatedAt as photoUpdatedAt, u.avatarStyle as avatarStyle, u.avatarSeed as avatarSeed
             from User u where u.id in :ids
             """)
     List<UserProfile> findProfilesByIdIn(@Param("ids") Collection<Long> ids);
@@ -96,7 +97,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** Data shown next to the changes of a user, without loading role assignments. */
     @Query("""
             select u.id as id, u.email as email, u.firstName as firstName, u.lastName as lastName,
-                   u.photoUpdatedAt as photoUpdatedAt
+                   u.photoUpdatedAt as photoUpdatedAt, u.avatarStyle as avatarStyle, u.avatarSeed as avatarSeed
             from User u where u.email in :emails
             """)
     List<UserProfile> findProfilesByEmailIn(@Param("emails") Collection<String> emails);
@@ -111,6 +112,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
         String getLastName();
 
         Instant getPhotoUpdatedAt();
+
+        AvatarStyle getAvatarStyle();
+
+        String getAvatarSeed();
 
         /** Null without first and last name. */
         default String fullName() {
