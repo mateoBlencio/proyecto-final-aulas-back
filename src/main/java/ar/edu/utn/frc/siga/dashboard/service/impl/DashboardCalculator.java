@@ -167,6 +167,11 @@ public final class DashboardCalculator {
                 (long) building.roomCount() * days * bandMinutes, base.occupiedBySlot(), available, base.bySource());
     }
 
+    /** Minutes of the daily band taken by the classes of one room and date. */
+    static long occupiedMinutes(List<AllocationUnitRow> roomDay, DashboardParameters params) {
+        return mergedClippedIntervals(roomDay, params).stream().mapToLong(interval -> interval[1] - interval[0]).sum();
+    }
+
     /** Intervals of one room and date, clipped to the daily band, sorted and merged. */
     private static List<int[]> mergedClippedIntervals(List<AllocationUnitRow> group, DashboardParameters params) {
         List<int[]> clipped = new ArrayList<>();

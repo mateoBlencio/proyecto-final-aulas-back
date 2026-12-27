@@ -1,0 +1,25 @@
+meta {
+  name: Detalle de un aula
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/v1/dashboard/occupancy/classrooms/1?type=TERM
+  body: none
+  auth: inherit
+}
+
+params:query {
+  type: TERM
+  ~year: 2026
+  ~semester: 1
+  ~years: 3
+  ~weekOf: 2026-10-12
+}
+
+docs {
+  GET /v1/dashboard/occupancy/classrooms/1. Permiso: PERM_DASHBOARD_READ.
+  type: TERM, ACADEMIC_YEAR, LAST_YEARS (con years) o WEEK (con weekOf).
+  Ocupación por día de la semana y las clases que usaron el aula en el período.
+}

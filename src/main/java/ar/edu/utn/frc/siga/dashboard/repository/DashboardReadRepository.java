@@ -166,7 +166,7 @@ public class DashboardReadRepository {
         return offset == null ? null : offset.toInstant();
     }
 
-    private static AllocationUnitRow toUnit(ResultSet rs) throws SQLException {
+    static AllocationUnitRow toUnit(ResultSet rs) throws SQLException {
         int start = rs.getObject("hora_inicio", LocalTime.class).toSecondOfDay() / 60;
         return new AllocationUnitRow(rs.getLong("id_asignacion"), rs.getLong("id_aula"), rs.getLong("id_edificio"),
                 rs.getString("origen"), rs.getObject("fecha", LocalDate.class), rs.getLong("id_evento_academico"),

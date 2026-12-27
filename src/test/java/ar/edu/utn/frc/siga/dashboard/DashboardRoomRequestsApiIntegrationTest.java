@@ -1,6 +1,7 @@
 package ar.edu.utn.frc.siga.dashboard;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,6 +14,7 @@ import ar.edu.utn.frc.siga.space.model.Classroom;
 import ar.edu.utn.frc.siga.testsupport.IntegrationTestData;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -79,8 +81,8 @@ class DashboardRoomRequestsApiIntegrationTest extends DashboardIntegrationSuppor
         testData.itemDePedido(request, sc.commissionId(), LocalDate.now().plusDays(30), RoomRequestStatus.NEW);
         roomRequestRepository.save(request);
 
-        assertThat(readRepository.findOpenItems()).isNotEmpty()
-                .allSatisfy(open -> assertThat(open.createdAt()).isBeforeOrEqualTo(Instant.now()));
+        assertThat(readRepository.findOpenItems()).anySatisfy(open ->
+                assertThat(open.createdAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES)));
     }
 
     @Test

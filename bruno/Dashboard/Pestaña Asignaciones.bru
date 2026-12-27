@@ -1,0 +1,27 @@
+meta {
+  name: Pestaña Asignaciones
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/v1/dashboard/allocations?type=TERM
+  body: none
+  auth: inherit
+}
+
+params:query {
+  type: TERM
+  ~year: 2026
+  ~semester: 1
+  ~years: 3
+  ~weekOf: 2026-10-12
+  ~buildingId: 1
+}
+
+docs {
+  GET /v1/dashboard/allocations. Permiso: PERM_DASHBOARD_READ.
+  type: TERM, ACADEMIC_YEAR, LAST_YEARS (con years) o WEEK (con weekOf).
+  week son siete días desde hoy, sin mirar el período. Con buildingId, o para un usuario
+  acotado, unallocated es null: una clase sin aula no tiene edificio.
+}
