@@ -53,6 +53,16 @@ class SystemRoleTest {
     }
 
     @Test
+    @DisplayName("quien ve el Dashboard ve Eventos con el mismo alcance: DASHBOARD_READ y CONFLICT_READ van juntos")
+    void dashboardAndConflictReadGoTogether() {
+        assertThat(Permission.CONFLICT_READ.scopeType()).isEqualTo(Permission.DASHBOARD_READ.scopeType());
+        for (SystemRole role : SystemRole.values()) {
+            assertThat(role.permissions().contains(Permission.CONFLICT_READ)).as(role.name())
+                    .isEqualTo(role.permissions().contains(Permission.DASHBOARD_READ));
+        }
+    }
+
+    @Test
     @DisplayName("USER_READ es de ADMINISTRADOR y no de AUXILIAR_AULICO")
     void userReadIsSubsecretariaOnly() {
         assertThat(SystemRole.ADMINISTRADOR.permissions()).contains(Permission.USER_READ);

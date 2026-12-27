@@ -212,43 +212,76 @@ class RoomChangeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("DSH-RN-05: el tablero cuenta lo mismo que el Dashboard con el mismo edificio y período")
+    @DisplayName("DSH-RN-05: el tablero y sus grupos cuentan lo mismo que el Dashboard: campus, un edificio y un auxiliar")
     void matchesTheDashboard() throws Exception {
         LocalDate date = LocalDate.now().plusDays(30);
         Building other = testData.edificio();
+        Classroom foreign = testData.aula(other, testData.tipoAulaPorDefecto(), 100);
+        Classroom foreignSecond = testData.aula(other, testData.tipoAulaPorDefecto(), 100);
+        int year = LocalDate.now().getYear() - 1;
+        RoomChangeCount campusBefore = sameCount(mockMvc, year, null);
+
         Long twice = event(date, date, 8);
         Long once = event(date, date, 10);
         Long beforePeriod = event(date, date, 12);
+        Long elsewhere = event(date, date, 14);
         for (Long event : List.of(twice, once, beforePeriod)) {
             assign(event, first);
             move(mockMvc, event, second);
         }
-        move(mockMvc, twice, testData.aula(other, testData.tipoAulaPorDefecto(), 100));
-        int year = LocalDate.now().getYear() - 1;
-        jdbc.update("UPDATE ocurrencia SET fecha = make_date(?, 9, 15) WHERE id_evento_academico IN (?, ?, ?)", year,
-                twice, once, beforePeriod);
+        move(mockMvc, twice, foreign);
+        assign(elsewhere, foreign);
+        move(mockMvc, elsewhere, foreignSecond);
+        jdbc.update("UPDATE ocurrencia SET fecha = make_date(?, 9, 15) WHERE id_evento_academico IN (?, ?, ?, ?)", year,
+                twice, once, beforePeriod, elsewhere);
         jdbc.update("UPDATE cambio_aula SET ocurrido_en = make_timestamptz(?, 9, 10, 12, 0, 0) "
-                + "WHERE id_evento_academico IN (?, ?)", year, twice, once);
+                + "WHERE id_evento_academico IN (?, ?, ?)", year, twice, once, elsewhere);
         jdbc.update("UPDATE cambio_aula SET ocurrido_en = make_timestamptz(?, 1, 10, 12, 0, 0) "
                 + "WHERE id_evento_academico = ?", year, beforePeriod);
 
-        JsonNode dashboard = objectMapper.readTree(mockMvc.perform(get("/v1/dashboard/allocations")
-                        .param("type", "TERM").param("year", "" + year).param("semester", "2")
-                        .param("buildingId", building.getId().toString()))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        JsonNode period = dashboard.get("period");
-        JsonNode content = objectMapper.readTree(mockMvc.perform(get(BOARD).param("onlyFuture", "false")
-                        .param("from", period.get("from").asText()).param("to", period.get("end").asText())
-                        .param("roomChangesFrom", period.get("from").asText())
-                        .param("roomChangesTo", period.get("to").asText())
-                        .param("minRoomChanges", "1").param("sort", "roomChangeCount,desc")
-                        .param("buildingId", building.getId().toString()))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("content");
+        RoomChangeCount campus = sameCount(mockMvc, year, null);
+        assertThat(campus.classes() - campusBefore.classes()).isEqualTo(3);
+        assertThat(campus.total() - campusBefore.total()).isEqualTo(4);
+        assertThat(sameCount(mockMvc, year, building)).isEqualTo(new RoomChangeCount(2, 3));
+        assertThat(sameCount(mockMvc, year, other)).isEqualTo(new RoomChangeCount(2, 2));
+        assertThat(sameCount(auxiliaryOf(building), year, null)).isEqualTo(new RoomChangeCount(2, 3));
+        assertThat(sameCount(auxiliaryOf(building), year, building)).isEqualTo(new RoomChangeCount(2, 3));
+        assertThat(sameCount(auxiliaryOf(other), year, null)).isEqualTo(new RoomChangeCount(2, 2));
+    }
 
-        assertThat(eventIds(content)).containsExactly(twice, once);
-        assertThat(dashboard.at("/roomChanges/classes").asInt()).isEqualTo(2);
-        assertThat(content.valueStream().mapToInt(node -> node.get("roomChangeCount").asInt()).sum())
-                .isEqualTo(dashboard.at("/roomChanges/total").asInt()).isEqualTo(3);
+    private record RoomChangeCount(int classes, int total) {
+    }
+
+    private RoomChangeCount sameCount(MockMvc mvc, int year, Building chosen) throws Exception {
+        MockHttpServletRequestBuilder dashboardRequest = get("/v1/dashboard/allocations").param("type", "TERM")
+                .param("year", "" + year).param("semester", "2");
+        if (chosen != null) {
+            dashboardRequest.param("buildingId", chosen.getId().toString());
+        }
+        JsonNode dashboard = json(mvc, dashboardRequest);
+        JsonNode content = json(mvc, dashboardLink(BOARD, dashboard.get("period"), chosen).param("size", "1000"));
+        JsonNode groups = json(mvc, dashboardLink(BOARD + "/groups", dashboard.get("period"), chosen));
+
+        int classes = dashboard.at("/roomChanges/classes").asInt();
+        int total = dashboard.at("/roomChanges/total").asInt();
+        assertThat(groups.get("total").asInt()).isEqualTo(classes);
+        assertThat(content.at("/page/totalElements").asInt()).isEqualTo(classes);
+        assertThat(content.get("content").valueStream().mapToInt(n -> n.get("roomChangeCount").asInt()).sum())
+                .isEqualTo(total);
+        return new RoomChangeCount(classes, total);
+    }
+
+    private static MockHttpServletRequestBuilder dashboardLink(String path, JsonNode period, Building chosen) {
+        MockHttpServletRequestBuilder request = get(path).param("onlyFuture", "false")
+                .param("from", period.get("from").asText()).param("to", period.get("end").asText())
+                .param("roomChangesFrom", period.get("from").asText()).param("roomChangesTo", period.get("to").asText())
+                .param("minRoomChanges", "1").param("sort", "roomChangeCount,desc");
+        return chosen == null ? request : request.param("buildingId", chosen.getId().toString());
+    }
+
+    private JsonNode json(MockMvc mvc, MockHttpServletRequestBuilder request) throws Exception {
+        return objectMapper.readTree(mvc.perform(request).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
     }
 
     @Test
