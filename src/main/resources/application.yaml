@@ -237,6 +237,18 @@ siga:
         default-value: "60"
         min: "5"
         max: "1440"
+      - key: occupancy.measurement.marginMinutes
+        default-value: "20"
+        min: "0"
+        max: "120"
+      - key: occupancy.measurement.twoSamplesMaxMinutes
+        default-value: "120"
+        min: "1"
+        max: "1440"
+      - key: occupancy.measurement.threeSamplesMaxMinutes
+        default-value: "180"
+        min: "1"
+        max: "1440"
   optimizer:
     parallel-solver-count: AUTO
     environment-mode: NO_ASSERT
@@ -309,6 +321,10 @@ siga:
     read-timeout: ${CONTEO_TIMEOUT_SEG:90}s
   occupancy:
     camera-url-key: ${CAMERA_URL_KEY}
+    planning:
+      enabled: ${OCCUPANCY_PLANNING_ENABLED:true}
+      interval: PT10M
+      horizon-days: 2
   notifications:
     max-attempts: 5
     retry-interval: PT1M

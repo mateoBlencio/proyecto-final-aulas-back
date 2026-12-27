@@ -39,7 +39,10 @@ public final class SettingsCatalogFixture {
                 enumDefinition("sysacad.write.mode", "OFF", "OFF", "SANDBOX", "ON"),
                 enumDefinition("sysacad.autogestion.mode", "OFF", "OFF", "ON"),
                 definition("sysacad.write.jobDelayMinutes", "5", "1", "1440"),
-                definition("sysacad.write.viewReadIntervalMinutes", "60", "5", "1440")));
+                definition("sysacad.write.viewReadIntervalMinutes", "60", "5", "1440"),
+                definition("occupancy.measurement.marginMinutes", "20", "0", "120"),
+                definition("occupancy.measurement.twoSamplesMaxMinutes", "120", "1", "1440"),
+                definition("occupancy.measurement.threeSamplesMaxMinutes", "180", "1", "1440")));
         return properties;
     }
 

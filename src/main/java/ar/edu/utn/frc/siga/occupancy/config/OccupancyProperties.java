@@ -22,6 +22,15 @@ public class OccupancyProperties {
 
     private boolean cameraUrlKeyRequired = true;
 
+    private Planning planning = new Planning();
+
+    @Getter
+    @Setter
+    public static class Planning {
+
+        private int horizonDays = 2;
+    }
+
     // Se valida acá y no con Bean Validation: el reporte de error de binding imprime el valor rechazado.
     @PostConstruct
     public void validate() {
