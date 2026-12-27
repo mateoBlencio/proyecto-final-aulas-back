@@ -33,6 +33,13 @@ public interface SubjectCommissionRepository
             """)
     List<Object[]> findSpecialtiesByCommissionIds(Collection<Long> commissionIds);
 
+    @Query("""
+            select distinct sc.subject.id, c.courseCode
+            from SubjectCommission sc join sc.commission c
+            where sc.subject.id in :subjectIds and sc.deletedAt is null and c.deletedAt is null
+            """)
+    List<Object[]> findCourseCodesBySubjectIds(Collection<Long> subjectIds);
+
     // Same criteria as GET /commissions?specialtyCode=: one row per specialty, counting each commission once
     // even when it offers several subjects of that specialty. courseCodePattern is a lowercase LIKE pattern.
     @Query("""

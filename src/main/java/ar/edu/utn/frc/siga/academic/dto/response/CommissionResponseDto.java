@@ -23,6 +23,10 @@ public record CommissionResponseDto(
     /** Year of study derived from the first digit of courseCode (1-9); null otherwise (e.g. TEST, EXAMEN, 0D0). */
     @JsonProperty("yearLevel")
     public Integer yearLevel() {
+        return yearLevelOf(courseCode);
+    }
+
+    public static Integer yearLevelOf(String courseCode) {
         if (courseCode == null || courseCode.isEmpty()) {
             return null;
         }
