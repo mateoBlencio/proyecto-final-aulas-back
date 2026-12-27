@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.space.service;
 
+import ar.edu.utn.frc.siga.space.dto.response.ActivationImpactDto;
 import ar.edu.utn.frc.siga.space.dto.BuildingFilter;
 import ar.edu.utn.frc.siga.space.dto.request.BuildingActiveBatchItemDto;
 import ar.edu.utn.frc.siga.space.dto.response.BuildingResponseDto;
@@ -30,6 +31,8 @@ public interface BuildingService {
     DeactivationImpactDto deactivate(Long id);
 
     DeactivationImpactDto deactivationImpact(Long id);
+
+    ActivationImpactDto activationImpact(Long id);
 
     BuildingResponseDto setActive(Long id, Boolean active);
 

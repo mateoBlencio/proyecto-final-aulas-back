@@ -17,12 +17,18 @@ class ClassroomDeactivationCoordinator {
 
     private final ObjectProvider<ClassroomDeactivationHandler> handlers;
 
-    DeactivationImpactDto preview(DeactivationTarget target, Set<Long> classroomIds) {
-        return run(target, classroomIds, ClassroomDeactivationHandler::preview);
+    /** {@code offered}: how many of the classrooms were available before the deactivation. */
+    DeactivationImpactDto preview(DeactivationTarget target, Set<Long> classroomIds, int offered) {
+        return run(target, classroomIds, ClassroomDeactivationHandler::preview).withClassrooms(offered);
     }
 
-    DeactivationImpactDto apply(DeactivationTarget target, Set<Long> classroomIds) {
-        return run(target, classroomIds, ClassroomDeactivationHandler::apply);
+    DeactivationImpactDto apply(DeactivationTarget target, Set<Long> classroomIds, int offered) {
+        return run(target, classroomIds, ClassroomDeactivationHandler::apply).withClassrooms(offered);
+    }
+
+    int countClassesWithoutRoom(Set<Long> classroomIds) {
+        return classroomIds.isEmpty() ? 0
+                : handlers.orderedStream().mapToInt(handler -> handler.countClassesWithoutRoom(classroomIds)).sum();
     }
 
     private DeactivationImpactDto run(DeactivationTarget target, Set<Long> classroomIds,

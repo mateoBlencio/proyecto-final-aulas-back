@@ -5,6 +5,8 @@ import ar.edu.utn.frc.siga.space.dto.request.ClassroomRequestDto;
 import ar.edu.utn.frc.siga.space.model.Building;
 import ar.edu.utn.frc.siga.space.model.Classroom;
 import ar.edu.utn.frc.siga.space.model.ClassroomType;
+import ar.edu.utn.frc.siga.space.model.PermissionMode;
+import ar.edu.utn.frc.siga.space.model.ResourceValueKind;
 import ar.edu.utn.frc.siga.space.repository.ClassroomRepository;
 import ar.edu.utn.frc.siga.space.repository.ClassroomTypeRepository;
 import ar.edu.utn.frc.siga.testsupport.IntegrationTestData;
@@ -82,7 +84,106 @@ class ClassroomApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Space domain error"))
-                .andExpect(jsonPath("$.detail").value("Ya existe un aula con el número " + roomNumber + " en el edificio."));
+                .andExpect(jsonPath("$.detail").value("Ya existe un aula con el número " + roomNumber + " en el edificio."))
+                .andExpect(jsonPath("$.errors.roomNumber[0]").value("Ya existe en " + building.getName()));
+    }
+
+    @Test
+    @DisplayName("PUT /v1/classrooms/{id} con el número de otra aula marca el campo roomNumber")
+    void update_duplicateRoomNumber_marksTheField() throws Exception {
+        Building building = testData.edificio();
+        Classroom taken = testData.aula(building);
+        Classroom edited = testData.aula(building);
+        ClassroomRequestDto dto = new ClassroomRequestDto(taken.getRoomNumber(), 40,
+                edited.getClassroomType().getId(), building.getId());
+
+        mockMvc.perform(put("/v1/classrooms/" + edited.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.roomNumber[0]").value("Ya existe en " + building.getName()));
+    }
+
+    private String fullClassroom(int roomNumber, Building building, long resourceTypeId, String mode, String targets) {
+        return """
+                {"roomNumber": %d, "capacity": 45, "classroomTypeId": %d, "buildingId": %d,
+                 "observations": "Las llaves se retiran en bedelía.",
+                 "resources": [{"resourceTypeId": %d, "quantity": 50}],
+                 "permissionMode": "%s", "permissionTargets": %s}
+                """.formatted(roomNumber, testData.tipoAulaPorDefecto().getId(), building.getId(), resourceTypeId, mode,
+                targets);
+    }
+
+    @Test
+    @DisplayName("ESP-RN-03, ESP-RN-04: POST /v1/classrooms guarda equipamiento, observaciones y materias en la misma alta")
+    void create_withResourcesAndPermissions() throws Exception {
+        Building building = testData.edificio();
+        long subjectId = testData.materiaYComision().subjectId();
+        long computers = testData.tipoRecurso("PC-" + IntegrationTestData.nextSeq(), ResourceValueKind.COUNT).getId();
+
+        mockMvc.perform(post("/v1/classrooms").contentType(MediaType.APPLICATION_JSON)
+                        .content(fullClassroom((int) IntegrationTestData.nextSeq(), building, computers, "SUBSET",
+                                "[{\"targetKind\": \"SUBJECT\", \"targetId\": " + subjectId + "}]")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/v1/classrooms").param("buildingId", building.getId().toString()))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].observations").value("Las llaves se retiran en bedelía."))
+                .andExpect(jsonPath("$.content[0].resources.length()").value(1))
+                .andExpect(jsonPath("$.content[0].resources[0].quantity").value(50))
+                .andExpect(jsonPath("$.content[0].permissionMode").value("SUBSET"))
+                .andExpect(jsonPath("$.content[0].permissionTargets[0].targetId").value(subjectId));
+    }
+
+    @Test
+    @DisplayName("ESP-RN-04: SUBSET sin materias queda en NONE; sin permissionMode, en ALL")
+    void create_permissionModeDefaults() throws Exception {
+        Building building = testData.edificio();
+        long computers = testData.tipoRecurso("PC-" + IntegrationTestData.nextSeq(), ResourceValueKind.COUNT).getId();
+        mockMvc.perform(post("/v1/classrooms").contentType(MediaType.APPLICATION_JSON)
+                        .content(fullClassroom((int) IntegrationTestData.nextSeq(), building, computers, "SUBSET", "[]")))
+                .andExpect(status().isCreated());
+        ClassroomRequestDto plain = new ClassroomRequestDto((int) IntegrationTestData.nextSeq(), 40,
+                testData.tipoAulaPorDefecto().getId(), building.getId());
+        mockMvc.perform(post("/v1/classrooms").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(plain)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/v1/classrooms").param("buildingId", building.getId().toString()).param("sort", "id"))
+                .andExpect(jsonPath("$.content[0].permissionMode").value("NONE"))
+                .andExpect(jsonPath("$.content[1].permissionMode").value("ALL"));
+    }
+
+    @Test
+    @DisplayName("ESP-RN-03: si un recurso no existe, el aula no se crea")
+    void create_unknownResource_createsNothing() throws Exception {
+        Building building = testData.edificio();
+
+        mockMvc.perform(post("/v1/classrooms").contentType(MediaType.APPLICATION_JSON)
+                        .content(fullClassroom((int) IntegrationTestData.nextSeq(), building, 999_999_999L, "ALL", "[]")))
+                .andExpect(status().is4xxClientError());
+
+        assertThat(classroomRepository.findIdsByBuildingId(building.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("PUT /v1/classrooms/{id} conserva observaciones y permisos")
+    void update_keepsDetails() throws Exception {
+        Classroom classroom = testData.aula(testData.edificio());
+        classroom.setObservations("Con rampa");
+        classroom.setPermissionMode(PermissionMode.NONE);
+        classroomRepository.save(classroom);
+        ClassroomRequestDto dto = new ClassroomRequestDto(classroom.getRoomNumber(), 77,
+                classroom.getClassroomType().getId(), classroom.getBuilding().getId());
+
+        mockMvc.perform(put("/v1/classrooms/" + classroom.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isOk());
+
+        assertThat(classroomRepository.findById(classroom.getId())).get().satisfies(reloaded -> {
+            assertThat(reloaded.getObservations()).isEqualTo("Con rampa");
+            assertThat(reloaded.getPermissionMode()).isEqualTo(PermissionMode.NONE);
+        });
     }
 
     @Test

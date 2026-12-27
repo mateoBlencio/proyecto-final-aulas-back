@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.space.service.impl;
 
+import ar.edu.utn.frc.siga.space.model.Classroom;
+import ar.edu.utn.frc.siga.space.dto.response.ActivationImpactDto;
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.audit.AuditOperations;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
@@ -98,7 +100,7 @@ public class BuildingServiceImpl implements BuildingService {
         }
         Building saved = buildingRepository.save(building);
         if (!Boolean.TRUE.equals(active)) {
-            deactivationCoordinator.apply(DeactivationTarget.BUILDING, classroomRepository.findIdsByBuildingId(id));
+            deactivationCoordinator.apply(DeactivationTarget.BUILDING, classroomRepository.findIdsByBuildingId(id), 0);
         }
         log.info("Edificio {} {}", id, active ? "activado" : "desactivado");
 
@@ -116,14 +118,36 @@ public class BuildingServiceImpl implements BuildingService {
     @Transactional
     @AuditOperation(value = "Baja de edificio", subject = "Building")
     public DeactivationImpactDto deactivate(Long id) {
-        buildingRepository.softDelete(Finder.orThrow(buildingRepository::findById, id, "Building"));
-        return deactivationCoordinator.apply(DeactivationTarget.BUILDING, classroomRepository.findIdsByBuildingId(id));
+        Building building = Finder.orThrow(buildingRepository::findById, id, "Building");
+        int offered = offeredClassrooms(building);
+        buildingRepository.softDelete(building);
+        return deactivationCoordinator.apply(DeactivationTarget.BUILDING, classroomRepository.findIdsByBuildingId(id),
+                offered);
     }
 
     @Override
     public DeactivationImpactDto deactivationImpact(Long id) {
-        Finder.orThrow(buildingRepository::findById, id, "Building");
-        return deactivationCoordinator.preview(DeactivationTarget.BUILDING, classroomRepository.findIdsByBuildingId(id));
+        Building building = Finder.orThrow(buildingRepository::findById, id, "Building");
+        return deactivationCoordinator.preview(DeactivationTarget.BUILDING,
+                classroomRepository.findIdsByBuildingId(id), offeredClassrooms(building));
+    }
+
+    private int offeredClassrooms(Building building) {
+        return building.isAvailable()
+                ? classroomRepository.findByBuildingAndDeletedAtIsNull(building).size() : 0;
+    }
+
+    @Override
+    public ActivationImpactDto activationImpact(Long id) {
+        Building building = Finder.orThrow(buildingRepository::findById, id, "Building");
+        if (building.isAvailable()) {
+            return ActivationImpactDto.NOTHING;
+        }
+        Set<Long> offered = classroomRepository.findByBuildingAndDeletedAtIsNull(building).stream()
+                .map(Classroom::getId).collect(Collectors.toSet());
+        return new ActivationImpactDto(offered.size(),
+                classroomRepository.findIdsByBuildingId(id).size() - offered.size(),
+                deactivationCoordinator.countClassesWithoutRoom(offered));
     }
 
     @Override

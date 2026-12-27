@@ -1,0 +1,27 @@
+meta {
+  name: Ver impacto de activar edificio
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/v1/buildings/:id/activation-impact
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 1
+}
+
+assert {
+  res.status: eq 200
+  res.body.classrooms: isNumber
+  res.body.stillDeactivated: isNumber
+  res.body.classesWithoutRoom: isNumber
+}
+
+docs {
+  GET /v1/buildings/{id}/activation-impact. Permiso: PERM_BUILDING_ACTIVATE.
+  No aplica nada. classesWithoutRoom: clases futuras que perdieron el aula con la baja y siguen sin una.
+}

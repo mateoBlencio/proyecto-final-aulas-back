@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.space.controller;
 
+import ar.edu.utn.frc.siga.space.dto.response.ActivationImpactDto;
 import ar.edu.utn.frc.siga.space.dto.ClassroomFilter;
 import ar.edu.utn.frc.siga.space.dto.request.ClassroomDetailsUpdateDto;
 import ar.edu.utn.frc.siga.space.dto.request.ClassroomRequestDto;
@@ -157,6 +158,17 @@ public class ClassroomController {
     public ResponseEntity<DeactivationImpactDto> deactivationImpact(@PathVariable Long id) {
         log.debug("GET /v1/classrooms/{}/deactivation-impact", id);
         return ResponseEntity.ok(classroomService.deactivationImpact(id));
+    }
+
+    @GetMapping("/{id}/activation-impact")
+    @PreAuthorize("hasAuthority('PERM_CLASSROOM_ACTIVATE')")
+    @Operation(summary = "Ver impacto de activar aula",
+               description = "Calcula qué pasaría al activar el aula: aulas que vuelven a ofrecerse, aulas que siguen "
+                       + "desactivadas y clases futuras que perdieron el aula y siguen sin una. 404 si el aula no existe "
+                       + "o está fuera del alcance del usuario.")
+    public ResponseEntity<ActivationImpactDto> activationImpact(@PathVariable Long id) {
+        log.debug("GET /v1/classrooms/{}/activation-impact", id);
+        return ResponseEntity.ok(classroomService.activationImpact(id));
     }
 
 }
