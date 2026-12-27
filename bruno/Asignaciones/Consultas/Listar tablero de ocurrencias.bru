@@ -19,6 +19,7 @@ params:query {
   ~dayOfWeek: MONDAY
   ~specialty: Ingeniería en Sistemas de Información
   ~sort: subject,asc
+  ~minRoomChanges: 1
   page: 0
   size: 20
 }
@@ -36,6 +37,11 @@ docs {
   - futureDates: [{ date, room }], todas las fechas futuras visibles del rango, por fecha.
     room: UNALLOCATED (falta al menos un aula), RELEASED (no usa aula) o ALLOCATED.
     Ninguno de los dos aplica "issues".
+
+  - nextDate: próxima clase que no empezó, o null.
+  - roomChangeCount: operaciones de personas que pasaron la clase de un aula a otra. No
+    cuentan la importación, la sincronización ni los cambios de SysAcad.
+    minRoomChanges (desde 1) deja las clases con esa cantidad o más.
 
   slots: una por aula de la fecha (principal roomSlot 1 y espejos), ordenadas por
   roomSlot. Cada slot trae occurrenceId, status, releaseReason, releaseNote,
@@ -70,7 +76,7 @@ docs {
 
   q, dayOfWeek y specialty filtran eventos igual que en /conflicts.
   sort=campo,asc|desc: subject, dayOfWeek, startTime, enrolled, commissionCode,
-  nextUnallocatedDate (los que no tienen van al final en ambos sentidos). Otra
+  nextDate, roomChangeCount, nextUnallocatedDate (los que no tienen van al final en ambos sentidos). Otra
   propiedad -> 400. Sin sort, orden por id del evento, que también desempata.
   Paginado estándar (page/size, default size=20).
 
