@@ -8,6 +8,7 @@ import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardAllocationsResponseDt
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardAllocationsResponseDto.NextDayDto;
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardAllocationsResponseDto.NextDaysDto;
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardAllocationsResponseDto.ReleasedHoursDto;
+import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardAllocationsResponseDto.ReleasedHoursReason;
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardAllocationsResponseDto.RoomChangeBucketDto;
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardAllocationsResponseDto.RoomChangeDistributionDto;
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardAllocationsResponseDto.RoomChangeTopDto;
@@ -28,6 +29,7 @@ import ar.edu.utn.frc.siga.dashboard.repository.DashboardReadRepository;
 import ar.edu.utn.frc.siga.dashboard.repository.DashboardTabRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -50,7 +52,6 @@ class AllocationsTab {
     private static final int NEXT_DAYS = 7;
     private static final int TOP_LIMIT = 5;
     private static final int MANY_CHANGES = 4;
-    private static final List<String> RELEASE_REASONS = List.of("VIRTUAL_CLASS", "CANCELLED", "OTHER");
     private static final Set<String> TO_DO = Set.of("NEW", "DERIVED_TO_BUILDING", "IN_EVALUATION");
 
     private final DashboardReadRepository readRepository;
@@ -250,8 +251,8 @@ class AllocationsTab {
                 }
             }
         }
-        return RELEASE_REASONS.stream().map(reason -> {
-            long[] sum = minutes.getOrDefault(reason, new long[2]);
+        return Arrays.stream(ReleasedHoursReason.values()).map(reason -> {
+            long[] sum = minutes.getOrDefault(reason.name(), new long[2]);
             return new ReleasedHoursDto(reason, DashboardRules.hours(sum[0]), DashboardRules.hours(sum[1]));
         }).toList();
     }

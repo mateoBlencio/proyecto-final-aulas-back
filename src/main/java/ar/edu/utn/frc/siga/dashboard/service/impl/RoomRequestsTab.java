@@ -7,7 +7,9 @@ import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardRoomRequestsResponseD
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardRoomRequestsResponseDto.ProposalAnswersDto;
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardRoomRequestsResponseDto.RequestBuildingCountDto;
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardRoomRequestsResponseDto.RequestRoutingDto;
+import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardRoomRequestsResponseDto.RequestStatus;
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardRoomRequestsResponseDto.RequestStatusCountDto;
+import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardRoomRequestsResponseDto.RequestType;
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardRoomRequestsResponseDto.RequestTypeCountDto;
 import ar.edu.utn.frc.siga.dashboard.dto.response.DashboardRoomRequestsResponseDto.ResolutionTimeDto;
 import ar.edu.utn.frc.siga.dashboard.model.BuildingRoomsRow;
@@ -22,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,11 +43,7 @@ class RoomRequestsTab {
     private static final String NEW = "NEW";
     private static final String RESOLVED = "RESOLVED";
     private static final String EXPIRED = "EXPIRED";
-    private static final List<String> STATUSES =
-            List.of(NEW, "DERIVED_TO_BUILDING", "IN_EVALUATION", "NOTIFIED", RESOLVED, "CANCELLED", EXPIRED);
     private static final Set<String> PENDING = Set.of(NEW, "DERIVED_TO_BUILDING", "IN_EVALUATION", "NOTIFIED");
-    private static final List<String> TYPES = List.of("ONE_TIME_ROOM_CHANGE", "REGULAR_ROOM_CHANGE",
-            "PARTIAL_EXAM_IN_CLASS", "PARTIAL_EXAM_OFF_SCHEDULE", "FINAL_EXAM", "CONFERENCE", "OTHER");
     private static final int YEARS = 3;
 
     private final DashboardReadRepository readRepository;
@@ -75,9 +74,9 @@ class RoomRequestsTab {
     private static List<RequestStatusCountDto> byStatus(List<RoomRequestRow> rows, BuildingScope scope) {
         Map<String, Long> counts = rows.stream()
                 .collect(Collectors.groupingBy(RoomRequestRow::status, Collectors.counting()));
-        return STATUSES.stream()
-                .filter(status -> scope.isUnrestricted() || !NEW.equals(status))
-                .map(status -> new RequestStatusCountDto(status, counts.getOrDefault(status, 0L).intValue()))
+        return Arrays.stream(RequestStatus.values())
+                .filter(status -> scope.isUnrestricted() || status != RequestStatus.NEW)
+                .map(status -> new RequestStatusCountDto(status, counts.getOrDefault(status.name(), 0L).intValue()))
                 .toList();
     }
 
@@ -94,8 +93,8 @@ class RoomRequestsTab {
 
     private static List<RequestTypeCountDto> byType(List<RoomRequestRow> rows) {
         Map<String, List<RoomRequestRow>> byType = rows.stream().collect(Collectors.groupingBy(RoomRequestRow::type));
-        return TYPES.stream().map(type -> {
-            List<RoomRequestRow> ofType = byType.getOrDefault(type, List.of());
+        return Arrays.stream(RequestType.values()).map(type -> {
+            List<RoomRequestRow> ofType = byType.getOrDefault(type.name(), List.of());
             return new RequestTypeCountDto(type, ofType.size(),
                     averageDays(ofType.stream().filter(RoomRequestsTab::isResolved).toList(),
                             row -> minutes(row.createdAt(), row.acceptedAt())));

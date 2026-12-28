@@ -15,8 +15,28 @@ public record DashboardRoomRequestsResponseDto(
         RequestRoutingDto routing,
         List<ClosedRequestsYearDto> byYear) {
 
+    public enum RequestStatus {
+        NEW,
+        DERIVED_TO_BUILDING,
+        IN_EVALUATION,
+        NOTIFIED,
+        RESOLVED,
+        CANCELLED,
+        EXPIRED
+    }
+
+    public enum RequestType {
+        ONE_TIME_ROOM_CHANGE,
+        REGULAR_ROOM_CHANGE,
+        PARTIAL_EXAM_IN_CLASS,
+        PARTIAL_EXAM_OFF_SCHEDULE,
+        FINAL_EXAM,
+        CONFERENCE,
+        OTHER
+    }
+
     @Schema(description = "status es un estado del pedido, o EXPIRED si lo canceló el sistema por vencido")
-    public record RequestStatusCountDto(String status, int count) {
+    public record RequestStatusCountDto(RequestStatus status, int count) {
     }
 
     @Schema(description = "Días corridos; averageDaysToNotify más averageDaysToAnswer da averageDays")
@@ -27,7 +47,7 @@ public record DashboardRoomRequestsResponseDto(
     public record ProposalAnswersDto(int total, int acceptedByDeadline, int confirmed, int reopened) {
     }
 
-    public record RequestTypeCountDto(String type, int received, Double averageDays) {
+    public record RequestTypeCountDto(RequestType type, int received, Double averageDays) {
     }
 
     public record RequestBuildingCountDto(

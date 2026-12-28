@@ -59,6 +59,12 @@ public record DashboardAllocationsResponseDto(
     public record RoomChangeTopDto(Long eventId, String subject, String course, int changes, int requests) {
     }
 
-    public record ReleasedHoursDto(String reason, double hours, double reusedHours) {
+    public enum ReleasedHoursReason {
+        VIRTUAL_CLASS,
+        CANCELLED,
+        OTHER
+    }
+
+    public record ReleasedHoursDto(ReleasedHoursReason reason, double hours, double reusedHours) {
     }
 }
