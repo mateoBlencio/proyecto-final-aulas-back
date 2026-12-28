@@ -22,6 +22,7 @@ import ar.edu.utn.frc.siga.occupancy.exception.ClassroomCameraAlreadyExistsExcep
 import ar.edu.utn.frc.siga.occupancy.exception.ClassroomUnavailableForCameraException;
 import ar.edu.utn.frc.siga.occupancy.model.ClassroomCamera;
 import ar.edu.utn.frc.siga.occupancy.repository.ClassroomCameraRepository;
+import ar.edu.utn.frc.siga.occupancy.service.MeasurementPlanningService;
 import ar.edu.utn.frc.siga.space.dto.response.ClassroomResponseDto;
 import ar.edu.utn.frc.siga.space.service.ClassroomService;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -51,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -73,6 +76,8 @@ class ClassroomCameraServiceImplTest {
     @Mock
     private BuildingScopeResolver scopeResolver;
     @Mock
+    private MeasurementPlanningService planningService;
+    @Mock
     private PlatformTransactionManager transactionManager;
 
     private CameraUrlCipher cipher;
@@ -89,7 +94,7 @@ class ClassroomCameraServiceImplTest {
 
     private ClassroomCameraServiceImpl serviceWith(CameraUrlCipher urlCipher) {
         return new ClassroomCameraServiceImpl(repository, classroomService, cameraCountService, scopeResolver,
-                urlCipher, Clock.fixed(NOW, ZoneOffset.UTC), transactionManager);
+                urlCipher, planningService, Clock.fixed(NOW, ZoneOffset.UTC), transactionManager);
     }
 
     private static ClassroomResponseDto classroom(long id, int number, long buildingId, String building,
@@ -146,6 +151,9 @@ class ClassroomCameraServiceImplTest {
         assertThat(response.maskedUrl()).isEqualTo(saved.getMaskedUrl());
         assertThat(response.connectionVerified()).isTrue();
         assertThat(response.roomNumber()).isEqualTo(101);
+        InOrder order = inOrder(repository, planningService);
+        order.verify(repository).saveAndFlush(any());
+        order.verify(planningService).planClassroom(7L);
     }
 
     @ParameterizedTest(name = "allowUnverified={0}")
@@ -161,6 +169,7 @@ class ClassroomCameraServiceImplTest {
                         .containsEntry("code", "CAMERA_NOT_CONNECTING")
                         .containsEntry("failure", CameraProbeFailure.TIMEOUT));
         verify(repository, never()).saveAndFlush(any());
+        verifyNoInteractions(planningService);
     }
 
     @ParameterizedTest(name = "allowUnverified={0}")
@@ -232,7 +241,7 @@ class ClassroomCameraServiceImplTest {
         assertThatThrownBy(() -> service.add(7L, request(true))).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.replace(7L, request(true))).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.delete(7L)).isInstanceOf(AccessDeniedException.class);
-        verifyNoInteractions(cameraCountService, repository);
+        verifyNoInteractions(cameraCountService, repository, planningService);
     }
 
     @Test
@@ -299,6 +308,7 @@ class ClassroomCameraServiceImplTest {
         assertThatThrownBy(() -> service.add(7L, request(false)))
                 .isInstanceOf(ClassroomCameraAlreadyExistsException.class);
         verify(repository, never()).saveAndFlush(any());
+        verifyNoInteractions(planningService);
     }
 
     @Test
@@ -310,6 +320,7 @@ class ClassroomCameraServiceImplTest {
 
         assertThatThrownBy(() -> service.add(7L, request(false)))
                 .isInstanceOf(ClassroomCameraAlreadyExistsException.class);
+        verifyNoInteractions(planningService);
     }
 
     @Test
@@ -335,6 +346,7 @@ class ClassroomCameraServiceImplTest {
         assertThat(camera.getMaskedUrl()).isEqualTo("rtsp://***@172.16.1.10:554/...");
         assertThat(camera.isConnectionVerified()).isFalse();
         assertThat(camera.getUrlUpdatedAt()).isEqualTo(NOW);
+        verifyNoInteractions(planningService);
     }
 
     @Test
@@ -367,7 +379,9 @@ class ClassroomCameraServiceImplTest {
 
         service.delete(7L);
 
-        verify(repository).delete(camera);
+        InOrder order = inOrder(repository, planningService);
+        order.verify(repository).delete(camera);
+        order.verify(planningService).discardClassroom(7L);
         verifyNoInteractions(cameraCountService);
     }
 
@@ -378,6 +392,7 @@ class ClassroomCameraServiceImplTest {
 
         assertThatThrownBy(() -> service.delete(7L)).isInstanceOf(ResourceNotFoundException.class);
         verify(repository, never()).delete(any(ClassroomCamera.class));
+        verifyNoInteractions(planningService);
     }
 
     @Test

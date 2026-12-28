@@ -22,6 +22,7 @@ import ar.edu.utn.frc.siga.occupancy.exception.ClassroomUnavailableForCameraExce
 import ar.edu.utn.frc.siga.occupancy.model.ClassroomCamera;
 import ar.edu.utn.frc.siga.occupancy.repository.ClassroomCameraRepository;
 import ar.edu.utn.frc.siga.occupancy.service.ClassroomCameraService;
+import ar.edu.utn.frc.siga.occupancy.service.MeasurementPlanningService;
 import ar.edu.utn.frc.siga.space.dto.response.ClassroomResponseDto;
 import ar.edu.utn.frc.siga.space.service.ClassroomService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -46,17 +47,20 @@ class ClassroomCameraServiceImpl implements ClassroomCameraService {
     private final CameraCountService cameraCountService;
     private final BuildingScopeResolver scopeResolver;
     private final CameraUrlCipher cipher;
+    private final MeasurementPlanningService planningService;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
     ClassroomCameraServiceImpl(ClassroomCameraRepository cameraRepository, ClassroomService classroomService,
                                CameraCountService cameraCountService, BuildingScopeResolver scopeResolver,
-                               CameraUrlCipher cipher, Clock clock, PlatformTransactionManager transactionManager) {
+                               CameraUrlCipher cipher, MeasurementPlanningService planningService, Clock clock,
+                               PlatformTransactionManager transactionManager) {
         this.cameraRepository = cameraRepository;
         this.classroomService = classroomService;
         this.cameraCountService = cameraCountService;
         this.scopeResolver = scopeResolver;
         this.cipher = cipher;
+        this.planningService = planningService;
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
@@ -95,23 +99,25 @@ class ClassroomCameraServiceImpl implements ClassroomCameraService {
         requireNoCamera(classroomId);
         boolean verified = probe(dto);
         String encryptedUrl = cipher.encrypt(classroomId, dto.rtspUrl());
-        try {
-            return transactionTemplate.execute(status -> {
-                ClassroomResponseDto classroom = requireAvailableClassroom(classroomId);
-                requireNoCamera(classroomId);
-                ClassroomCamera camera = cameraRepository.saveAndFlush(ClassroomCamera.builder()
+        return transactionTemplate.execute(status -> {
+            ClassroomResponseDto classroom = requireAvailableClassroom(classroomId);
+            requireNoCamera(classroomId);
+            ClassroomCamera camera;
+            try {
+                camera = cameraRepository.saveAndFlush(ClassroomCamera.builder()
                         .classroomId(classroomId)
                         .encryptedUrl(encryptedUrl)
                         .maskedUrl(RtspUrls.mask(dto.rtspUrl()))
                         .connectionVerified(verified)
                         .urlUpdatedAt(clock.instant())
                         .build());
-                return toResponse(camera, classroom);
-            });
-        } catch (DataIntegrityViolationException e) {
-            // Otra alta ganó entre el control y el insert.
-            throw new ClassroomCameraAlreadyExistsException(classroomId);
-        }
+            } catch (DataIntegrityViolationException e) {
+                // Otra alta ganó entre el control y el insert.
+                throw new ClassroomCameraAlreadyExistsException(classroomId);
+            }
+            planningService.planClassroom(classroomId);
+            return toResponse(camera, classroom);
+        });
     }
 
     @Override
@@ -135,6 +141,7 @@ class ClassroomCameraServiceImpl implements ClassroomCameraService {
     public void delete(Long classroomId) {
         requireClassroom(classroomId, Permission.CLASSROOM_CAMERA_MANAGE);
         cameraRepository.delete(requireCamera(classroomId));
+        planningService.discardClassroom(classroomId);
     }
 
     private ClassroomResponseDto requireClassroom(Long classroomId, Permission permission) {
