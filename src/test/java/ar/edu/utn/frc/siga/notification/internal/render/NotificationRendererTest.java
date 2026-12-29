@@ -37,6 +37,7 @@ class NotificationRendererTest {
             "El aula 204 (Edificio Central) que solicitó no está disponible por el momento.";
 
     private static final String RESET_LINK = "https://siga.frc.utn.edu.ar/restablecer-contrasena#token=abc_DEF-123";
+    private static final String INVITATION_LINK = "https://siga.example/crear-contrasena#token=abc";
 
     private NotificationRenderer renderer;
 
@@ -340,6 +341,7 @@ class NotificationRendererTest {
             case SYSACAD_ALERT -> sysacadModel();
             case PASSWORD_RESET -> passwordResetModel();
             case PASSWORD_CHANGED -> passwordChangedModel();
+            case ACCOUNT_INVITATION -> invitationModel();
         };
 
         RenderedNotification rendered = renderer.render(template, model);
@@ -369,6 +371,23 @@ class NotificationRendererTest {
         assertThat(rendered.body())
                 .contains("Estimado/a <span>Ana Gómez</span>:")
                 .contains("se modificó el <span>22/11/2026 10:30</span>");
+    }
+
+    @Test
+    void invitationBodyContainsTheLinkTheAccountAndTheExpiry() {
+        RenderedNotification rendered = renderer.render(NotificationTemplate.ACCOUNT_INVITATION, invitationModel());
+
+        assertThat(rendered.subject()).isEqualTo("Su cuenta de SIGA");
+        assertThat(rendered.body())
+                .contains("href=\"" + INVITATION_LINK + "\"")
+                .contains("ana@frc.utn.edu.ar")
+                .contains("vence en <span>72</span> horas")
+                .contains("href=\"https://siga.example/olvide-mi-contrasena\"");
+    }
+
+    private Map<String, Object> invitationModel() {
+        return Map.of("nombre", "Ana Gómez", "correo", "ana@frc.utn.edu.ar", "enlace", INVITATION_LINK,
+                "enlaceRecuperacion", "https://siga.example/olvide-mi-contrasena", "horasVencimiento", 72);
     }
 
     private Map<String, Object> passwordResetModel() {

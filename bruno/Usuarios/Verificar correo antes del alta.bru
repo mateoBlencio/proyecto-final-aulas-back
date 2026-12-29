@@ -1,0 +1,23 @@
+meta {
+  name: Verificar correo antes del alta
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/v1/users/email-verification
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "email": "nuevo@frc.utn.edu.ar"
+  }
+}
+
+docs {
+  POST /v1/users/email-verification. Permiso: PERM_USER_MANAGE.
+  204 si el correo se puede usar. 400 con errors.email si no es institucional o
+  ya tiene usuario. No manda nada ni reserva el correo.
+}

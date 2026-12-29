@@ -95,7 +95,7 @@ class SysacadAlertServiceTest {
     }
 
     private void subsecretaria(String... emails) {
-        when(userService.findByRole(SystemRole.ADMINISTRADOR))
+        when(userService.findGlobalAdministrators())
                 .thenReturn(java.util.Arrays.stream(emails).map(SysacadAlertServiceTest::user).toList());
     }
 
@@ -137,8 +137,8 @@ class SysacadAlertServiceTest {
                 .contains("1K1").contains("115").contains("el aula que figura en SysAcad está ocupada en SIGA");
         assertThat(request.model().get("resumen"))
                 .isEqualTo("1 horario necesita atención de Subsecretaría tras la última ejecución del envío a SysAcad.");
-        verify(userService, never()).findByRoleForBuilding(any(), any());
-        verify(userService, never()).findByRole(SystemRole.AUXILIAR_AULICO);
+        verify(userService, never()).findBuildingOperators(any());
+        verify(userService, never()).findBuildingOperators(any());
     }
 
     @Test

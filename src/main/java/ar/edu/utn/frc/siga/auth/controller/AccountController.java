@@ -79,6 +79,13 @@ public class AccountController {
         return ResponseEntity.ok(accountService.me(principal));
     }
 
+    @PutMapping("/tour")
+    @Operation(summary = "Dar por visto el recorrido inicial", description = "Idempotente: conserva la primera fecha.")
+    public ResponseEntity<Void> markTourSeen(@AuthenticationPrincipal SecurityUser principal) {
+        accountService.markTourSeen(principal);
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/photo")
     @Operation(summary = "Quitar mi foto de perfil o mi avatar", description = "Vuelve a las iniciales. 204 también si no había nada.")
     public ResponseEntity<Void> removePhoto(@AuthenticationPrincipal SecurityUser principal) {

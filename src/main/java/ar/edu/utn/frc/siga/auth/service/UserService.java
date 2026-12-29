@@ -25,15 +25,19 @@ public interface UserService {
 
     List<UserResponseDto> findByRoleForBuilding(SystemRole role, Long buildingId);
 
-    /** Usuarios habilitados con ese rol, con cualquier alcance. */
-    List<UserResponseDto> findByRole(SystemRole role);
+    List<UserResponseDto> findGlobalAdministrators();
 
-    /** Subconjunto de buildingIds cubierto por algún usuario habilitado con ese rol (alcance GLOBAL o al edificio puntual). */
-    Set<Long> findBuildingIdsCoveredByRole(SystemRole role, Collection<Long> buildingIds);
+    /** Auxiliares áulicos y Administradores acotados a ese edificio, sin los globales. */
+    List<UserResponseDto> findBuildingOperators(Long buildingId);
 
-    /** Si el usuario habilitado tiene ese rol asignado, con cualquier alcance. */
-    boolean hasRole(String email, SystemRole role);
+    Set<Long> findBuildingIdsWithOperators(Collection<Long> buildingIds);
 
-    /** Edificios a cargo del usuario para ese rol por alcance puntual (BUILDING); no incluye un eventual alcance GLOBAL. */
-    Set<Long> findBuildingIdsForRole(String email, SystemRole role);
+    boolean isGlobalAdministrator(String email);
+
+    /** Edificios que el usuario opera como Auxiliar áulico o Administrador de edificio. */
+    void verifyEmail(String email);
+
+    boolean isBuildingOperator(String email);
+
+    Set<Long> findOperatedBuildingIds(String email);
 }

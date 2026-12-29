@@ -49,9 +49,9 @@ public enum Permission {
     SYSACAD_READ(ScopeType.GLOBAL),
     SYSACAD_SYNC(ScopeType.GLOBAL),
     AUDIT_READ(ScopeType.GLOBAL),
-    USER_READ(ScopeType.GLOBAL),
-    USER_MANAGE(ScopeType.GLOBAL),
-    ROLE_ASSIGN(ScopeType.GLOBAL);
+    USER_READ(ScopeType.BUILDING),
+    USER_MANAGE(ScopeType.BUILDING),
+    ROLE_ASSIGN(ScopeType.BUILDING);
 
     private final ScopeType scopeType;
 

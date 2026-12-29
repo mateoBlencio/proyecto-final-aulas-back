@@ -336,7 +336,7 @@ public class RoomRequestController {
     @PreAuthorize("hasAuthority('PERM_ROOM_REQUEST_READ')")
     @Operation(summary = "Edificios candidatos para derivar un pedido",
                description = "Edificios con al menos un aula libre que cumple los requisitos del "
-                       + "pedido y que tienen algún auxiliar áulico asignado. Lista vacía es una "
+                       + "pedido y que tienen algún Auxiliar áulico o Administrador propio. Lista vacía es una "
                        + "respuesta válida.")
     public ResponseEntity<List<CandidateBuildingDto>> findCandidateBuildings(@PathVariable Long id, Principal principal) {
         log.debug("GET /v1/room-requests/items/{}/candidate-buildings", id);

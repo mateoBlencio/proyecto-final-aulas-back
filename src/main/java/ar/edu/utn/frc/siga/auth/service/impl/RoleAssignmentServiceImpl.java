@@ -1,5 +1,9 @@
 package ar.edu.utn.frc.siga.auth.service.impl;
 
+import org.springframework.security.access.AccessDeniedException;
+import ar.edu.utn.frc.siga.common.security.Permission;
+import ar.edu.utn.frc.siga.common.security.BuildingScopeResolver;
+import ar.edu.utn.frc.siga.common.security.BuildingScope;
 import ar.edu.utn.frc.siga.audit.AuditLabels;
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.auth.dto.request.AssignRoleRequestDto;
@@ -34,6 +38,7 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
     private final RoleAssignmentRepository roleAssignmentRepository;
     private final BuildingService buildingService;
     private final RoleAssignmentComposer roleAssignmentComposer;
+    private final BuildingScopeResolver scopeResolver;
 
     @Override
     @Transactional
@@ -43,11 +48,26 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
                 userId, dto.role(), dto.scopeType(), dto.scopeId());
 
         User user = findUserForUpdate(userId);
+        List<RoleAssignment> existing = roleAssignmentRepository.findAllByUserId(userId);
+        requireInScope(existing);
+        return save(user, existing, dto);
+    }
+
+    @Override
+    @Transactional
+    @AuditOperation(value = "Asignación de rol", subject = "RoleAssignment")
+    public RoleAssignmentDto assignToNewUser(Long userId, AssignRoleRequestDto dto, String currentUserEmail) {
+        User user = findUserForUpdate(userId);
+        return save(user, roleAssignmentRepository.findAllByUserId(userId), dto);
+    }
+
+    private RoleAssignmentDto save(User user, List<RoleAssignment> existing, AssignRoleRequestDto dto) {
+        Long userId = user.getId();
+        requireInScope(dto.scopeType(), dto.scopeId());
         validateRoleScope(dto.role(), dto.scopeType());
         validateScope(dto.scopeType(), dto.scopeId());
-        List<RoleAssignment> existing = roleAssignmentRepository.findAllByUserId(userId);
         validateNotDuplicate(existing, dto);
-        validateExclusivity(existing, dto.role());
+        validateExclusivity(existing, dto);
 
         RoleAssignment assignment = RoleAssignment.builder()
                 .user(user)
@@ -83,8 +103,40 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
             throw new RoleDomainException("Un usuario no puede revocar su propia asignación de rol");
         }
 
+        requireInScope(assignment.getScopeType(), assignment.getScopeId());
+        requireNotLastRole(userId);
+
         roleAssignmentRepository.delete(assignment);
         log.info("Asignación revocada: id={}, userId={}", assignmentId, userId);
+    }
+
+    private void requireInScope(List<RoleAssignment> existing) {
+        if (existing.stream().noneMatch(assignment -> inScope(assignment.getScopeType(), assignment.getScopeId()))
+                && !scopeResolver.scopeFor(Permission.ROLE_ASSIGN).isUnrestricted()) {
+            throw new AccessDeniedException("El usuario no tiene roles en sus edificios");
+        }
+    }
+
+    private void requireInScope(ScopeType scopeType, Long scopeId) {
+        if (!inScope(scopeType, scopeId)) {
+            throw new AccessDeniedException("Solo puede dar o quitar roles de sus edificios");
+        }
+    }
+
+    private boolean inScope(ScopeType scopeType, Long scopeId) {
+        BuildingScope scope = scopeResolver.scopeFor(Permission.ROLE_ASSIGN);
+        return scope.isUnrestricted()
+                || (scopeType == ScopeType.BUILDING && scopeId != null && scope.allows(scopeId));
+    }
+
+    private void requireNotLastRole(Long userId) {
+        if (scopeResolver.scopeFor(Permission.ROLE_ASSIGN).isUnrestricted()) {
+            return;
+        }
+        findUserForUpdate(userId);
+        if (roleAssignmentRepository.findAllByUserId(userId).size() == 1) {
+            throw new RoleConflictException("Es el único rol del usuario. Para quitarle el acceso, desactívelo.");
+        }
     }
 
     private void validateRoleScope(SystemRole role, ScopeType scopeType) {
@@ -105,15 +157,18 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
         }
     }
 
-    private void validateExclusivity(List<RoleAssignment> existing, SystemRole role) {
-        if (role == SystemRole.ADMINISTRADOR && !existing.isEmpty()) {
-            throw new RoleConflictException("El usuario ya tiene otros roles: un Administrador no puede tener "
-                    + "Auxiliar áulico ni Consulta. Revocá primero esas asignaciones.");
+    private void validateExclusivity(List<RoleAssignment> existing, AssignRoleRequestDto dto) {
+        if (dto.role() == SystemRole.ADMINISTRADOR && dto.scopeType() == ScopeType.GLOBAL && !existing.isEmpty()) {
+            throw new RoleConflictException("El usuario ya tiene otros roles: un Administrador global no puede tener "
+                    + "ningún otro. Quite primero esas asignaciones.");
         }
-        if (role != SystemRole.ADMINISTRADOR
-                && existing.stream().anyMatch(assignment -> assignment.getRole() == SystemRole.ADMINISTRADOR)) {
-            throw new RoleConflictException("El usuario es Administrador: no admite otros roles.");
+        if (existing.stream().anyMatch(RoleAssignmentServiceImpl::isGlobalAdministrator)) {
+            throw new RoleConflictException("El usuario es Administrador global: no admite otros roles.");
         }
+    }
+
+    private static boolean isGlobalAdministrator(RoleAssignment assignment) {
+        return assignment.getRole() == SystemRole.ADMINISTRADOR && assignment.getScopeType() == ScopeType.GLOBAL;
     }
 
     private void validateNotDuplicate(List<RoleAssignment> existing, AssignRoleRequestDto dto) {

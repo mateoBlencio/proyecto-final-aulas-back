@@ -48,9 +48,9 @@ class AuditListingDetailIntegrationTest extends AbstractIntegrationTest {
     }
 
     private long createUser(String email, boolean withRole) throws Exception {
-        String role = withRole ? ",\"initialRole\":{\"role\":\"CONSULTA\",\"scopeType\":\"GLOBAL\"}" : "";
+        String role = withRole ? ",\"initialRoles\":[{\"role\":\"CONSULTA\",\"scopeType\":\"GLOBAL\"}]" : "";
         String body = mockMvc.perform(post("/v1/users").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"clave-segura-2026\","
+                        .content("{\"email\":\"" + email + "\","
                                 + "\"firstName\":\"Lista\",\"lastName\":\"Do\"" + role + "}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();

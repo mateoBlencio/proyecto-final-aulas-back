@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.auth;
 
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
@@ -32,6 +34,10 @@ class CloseSessionsApiIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private WebApplicationContext context;
     @Autowired
+    private PasswordEncoder passwordEncoder;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+    @Autowired
     private ObjectMapper objectMapper;
     @Autowired
     private UserRepository userRepository;
@@ -42,10 +48,11 @@ class CloseSessionsApiIntegrationTest extends AbstractIntegrationTest {
     private Person person() throws Exception {
         String email = "sesiones" + System.nanoTime() + "@frc.utn.edu.ar";
         String body = mockMvc.perform(post("/v1/users").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"%s","password":"%s","firstName":"Ana","lastName":"Sesiones"}
-                        """.formatted(email, PASSWORD)))
+                        {"email":"%s","firstName":"Ana","lastName":"Sesiones"}
+                        """.formatted(email)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
+        jdbcTemplate.update("UPDATE usuario SET password_hash = ? WHERE correo = ?", passwordEncoder.encode(PASSWORD), email);
         return new Person(objectMapper.readTree(body).get("id").asLong(), email);
     }
 

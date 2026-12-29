@@ -41,14 +41,14 @@ class RoomRequestAccessControlTest {
     private RoomRequestAccessControl accessControl;
 
     private void asSubsecretaria() {
-        lenient().when(userService.hasRole(ADMINISTRADOR_EMAIL, SystemRole.ADMINISTRADOR)).thenReturn(true);
+        lenient().when(userService.isGlobalAdministrator(ADMINISTRADOR_EMAIL)).thenReturn(true);
         accessControl = new RoomRequestAccessControl(userService);
     }
 
     private void asAuxiliar(Long... buildingIds) {
-        lenient().when(userService.hasRole(AUXILIAR_EMAIL, SystemRole.ADMINISTRADOR)).thenReturn(false);
-        lenient().when(userService.hasRole(AUXILIAR_EMAIL, SystemRole.AUXILIAR_AULICO)).thenReturn(true);
-        lenient().when(userService.findBuildingIdsForRole(AUXILIAR_EMAIL, SystemRole.AUXILIAR_AULICO))
+        lenient().when(userService.isGlobalAdministrator(AUXILIAR_EMAIL)).thenReturn(false);
+        lenient().when(userService.isBuildingOperator(AUXILIAR_EMAIL)).thenReturn(true);
+        lenient().when(userService.findOperatedBuildingIds(AUXILIAR_EMAIL))
                 .thenReturn(Set.of(buildingIds));
         accessControl = new RoomRequestAccessControl(userService);
     }
@@ -60,17 +60,16 @@ class RoomRequestAccessControlTest {
 
     /** Usuario con ADMINISTRADOR y además auxiliar del edificio indicado. */
     private void asSubsecretariaYAuxiliar(Long... buildingIds) {
-        lenient().when(userService.hasRole(AUXILIAR_EMAIL, SystemRole.ADMINISTRADOR)).thenReturn(true);
-        lenient().when(userService.hasRole(AUXILIAR_EMAIL, SystemRole.AUXILIAR_AULICO)).thenReturn(true);
-        lenient().when(userService.findBuildingIdsForRole(AUXILIAR_EMAIL, SystemRole.AUXILIAR_AULICO))
+        lenient().when(userService.isGlobalAdministrator(AUXILIAR_EMAIL)).thenReturn(true);
+        lenient().when(userService.isBuildingOperator(AUXILIAR_EMAIL)).thenReturn(true);
+        lenient().when(userService.findOperatedBuildingIds(AUXILIAR_EMAIL))
                 .thenReturn(Set.of(buildingIds));
         accessControl = new RoomRequestAccessControl(userService);
     }
 
     /** Un rol sin AUXILIAR_AULICO ni ADMINISTRADOR (p. ej. CONSULTA): no debería recortarse como auxiliar. */
     private void asOtroRol(String email) {
-        lenient().when(userService.hasRole(email, SystemRole.ADMINISTRADOR)).thenReturn(false);
-        lenient().when(userService.hasRole(email, SystemRole.AUXILIAR_AULICO)).thenReturn(false);
+        lenient().when(userService.isGlobalAdministrator(email)).thenReturn(false);
         accessControl = new RoomRequestAccessControl(userService);
     }
 

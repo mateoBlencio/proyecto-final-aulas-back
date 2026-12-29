@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.auth.controller;
 
+import ar.edu.utn.frc.siga.auth.dto.request.VerifyEmailRequestDto;
 import ar.edu.utn.frc.siga.auth.dto.request.AssignRoleRequestDto;
 import ar.edu.utn.frc.siga.auth.dto.request.CreateUserRequestDto;
 import ar.edu.utn.frc.siga.auth.dto.request.UpdateUserEnabledRequestDto;
@@ -50,12 +51,24 @@ public class UserController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('PERM_USER_MANAGE')")
+    @Operation(summary = "Crear un usuario",
+            description = "Lo crea sin contraseña conocida y le manda un correo con un enlace de un solo uso para "
+                    + "elegirla. initialRoles da uno o varios roles en la misma transacción.")
     public ResponseEntity<UserResponseDto> create(@Valid @RequestBody CreateUserRequestDto dto,
                                                    @AuthenticationPrincipal SecurityUser principal) {
         log.debug("POST /v1/users: email={}", dto.email());
         UserResponseDto response = userService.create(dto, principal.getEmail());
         log.info("Usuario creado vía controller: id={}", response.id());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/email-verification")
+    @PreAuthorize("hasAuthority('PERM_USER_MANAGE')")
+    @Operation(summary = "Verificar un correo antes del alta",
+            description = "204 si se puede usar; 400 con errors.email si no es institucional o ya tiene usuario.")
+    public ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyEmailRequestDto dto) {
+        userService.verifyEmail(dto.email());
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{id}/enabled")

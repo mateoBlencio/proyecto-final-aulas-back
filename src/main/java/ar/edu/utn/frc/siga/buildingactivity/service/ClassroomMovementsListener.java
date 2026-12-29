@@ -5,7 +5,6 @@ import ar.edu.utn.frc.siga.allocation.model.AllocationSource;
 import ar.edu.utn.frc.siga.allocation.model.ClassroomMovements;
 import ar.edu.utn.frc.siga.allocation.model.ClassroomMovements.Change;
 import ar.edu.utn.frc.siga.auth.dto.response.UserResponseDto;
-import ar.edu.utn.frc.siga.auth.model.SystemRole;
 import ar.edu.utn.frc.siga.auth.service.UserService;
 import ar.edu.utn.frc.siga.buildingactivity.model.ActivityLine;
 import ar.edu.utn.frc.siga.buildingactivity.model.BuildingActivity;
@@ -67,7 +66,7 @@ class ClassroomMovementsListener {
     void on(ClassroomMovements event) {
         if (repository.existsByOperationId(event.operationId())) return;
         if (event.source() != AllocationSource.SYSACAD
-                && !userService.hasRole(event.actor(), SystemRole.ADMINISTRADOR)) return;
+                && !userService.isGlobalAdministrator(event.actor())) return;
 
         Map<Long, ClassroomRef> classrooms = classroomsOf(event.changes());
         Map<Long, String> labels = labelsOf(event.changes());
@@ -108,10 +107,10 @@ class ClassroomMovementsListener {
 
         boolean directInSysacad = event.source() == AllocationSource.SYSACAD;
         Map<String, NotificationRecipient> recipientsByEmail = new LinkedHashMap<>();
-        userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, buildingId)
+        userService.findBuildingOperators(buildingId)
                 .forEach(user -> recipientsByEmail.putIfAbsent(user.email(), toRecipient(user)));
         if (directInSysacad) {
-            userService.findByRoleForBuilding(SystemRole.ADMINISTRADOR, buildingId)
+            userService.findGlobalAdministrators()
                     .forEach(user -> recipientsByEmail.putIfAbsent(user.email(), toRecipient(user)));
         }
         List<NotificationRecipient> recipients = List.copyOf(recipientsByEmail.values());

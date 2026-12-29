@@ -98,20 +98,7 @@ public class AccountServiceImpl implements AccountService {
     @Override
     @AuditOperation(value = "Cambio de contraseña propia", subject = "User")
     public TokenResponse changePassword(SecurityUser principal, ChangePasswordRequest request, String ip) {
-        String email = principal.getEmail();
-        Instant now = Instant.now();
-        if (loginRateLimiter.isRateLimited(email, ip, now)) {
-            log.warn("Cambio de contraseña rechazado por rate limit: userId={}, ip={}", principal.getId(), ip);
-            throw new TooManyRequestsException(loginRateLimiter.retryAfter(email, ip, now));
-        }
-
-        User user = findEnabled(email);
-        if (!currentPasswordMatches(request.currentPassword(), user)) {
-            loginRateLimiter.recordFailure(email, ip, Instant.now());
-            log.warn("Cambio de contraseña con contraseña actual incorrecta: userId={}, ip={}", user.getId(), ip);
-            throw new FieldValidationException("currentPassword", "La contraseña actual no es correcta.");
-        }
-        loginRateLimiter.recordSuccess(email, ip);
+        User user = requireCurrentPassword(principal, request.currentPassword(), ip);
 
         if (request.newPassword().equals(request.currentPassword())) {
             throw new FieldValidationException("newPassword", "La contraseña nueva tiene que ser distinta de la actual.");
@@ -139,6 +126,35 @@ public class AccountServiceImpl implements AccountService {
         return authService.startSession(user);
     }
 
+    @Override
+    @Transactional
+    public void markTourSeen(SecurityUser principal) {
+        userRepository.markTourSeen(principal.getId(), Instant.now());
+    }
+
+    @Override
+    public void confirmPassword(SecurityUser principal, String currentPassword, String ip) {
+        requireCurrentPassword(principal, currentPassword, ip);
+    }
+
+    private User requireCurrentPassword(SecurityUser principal, String currentPassword, String ip) {
+        String email = principal.getEmail();
+        Instant now = Instant.now();
+        if (loginRateLimiter.isRateLimited(email, ip, now)) {
+            log.warn("Contraseña actual rechazada por rate limit: userId={}, ip={}", principal.getId(), ip);
+            throw new TooManyRequestsException(loginRateLimiter.retryAfter(email, ip, now));
+        }
+
+        User user = findEnabled(email);
+        if (!currentPasswordMatches(currentPassword, user)) {
+            loginRateLimiter.recordFailure(email, ip, Instant.now());
+            log.warn("Contraseña actual incorrecta: userId={}, ip={}", user.getId(), ip);
+            throw new FieldValidationException("currentPassword", "La contraseña actual no es correcta.");
+        }
+        loginRateLimiter.recordSuccess(email, ip);
+        return user;
+    }
+
     private boolean currentPasswordMatches(String currentPassword, User user) {
         return currentPassword.getBytes(StandardCharsets.UTF_8).length <= MAX_PASSWORD_BYTES
                 && passwordEncoder.matches(currentPassword, user.getPasswordHash());
@@ -160,7 +176,7 @@ public class AccountServiceImpl implements AccountService {
     private MeResponseDto toMe(SecurityUser principal, User user) {
         return new MeResponseDto(user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(),
                 roleAssignmentComposer.composeAll(user.getRoleAssignments()), permissionsOf(principal),
-                user.getPhotoVersion(), user.getAvatar());
+                user.getPhotoVersion(), user.getAvatar(), user.getTourSeenAt() == null);
     }
 
     private static List<PermissionGrantDto> permissionsOf(SecurityUser principal) {

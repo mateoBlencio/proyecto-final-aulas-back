@@ -1,7 +1,6 @@
 package ar.edu.utn.frc.siga.roomrequest.service.impl;
 
 import ar.edu.utn.frc.siga.auth.dto.response.UserResponseDto;
-import ar.edu.utn.frc.siga.auth.model.SystemRole;
 import ar.edu.utn.frc.siga.auth.service.UserService;
 import ar.edu.utn.frc.siga.notification.api.NotificationRecipient;
 import ar.edu.utn.frc.siga.notification.api.NotificationRequest;
@@ -81,7 +80,7 @@ class RoomRequestNotifiedMailListener {
 
     /** Todas las subsecretarias habilitadas menos el actor, que ya va en copia. */
     private List<String> subsecretariaBccExcluding(String actor) {
-        return userService.findByRole(SystemRole.ADMINISTRADOR).stream()
+        return userService.findGlobalAdministrators().stream()
                 .map(UserResponseDto::email)
                 .filter(email -> !email.equalsIgnoreCase(actor))
                 .toList();
@@ -91,7 +90,7 @@ class RoomRequestNotifiedMailListener {
         if (item.getDerivedBuildingId() == null) {
             return List.of();
         }
-        return userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, item.getDerivedBuildingId()).stream()
+        return userService.findBuildingOperators(item.getDerivedBuildingId()).stream()
                 .map(UserResponseDto::email)
                 .toList();
     }

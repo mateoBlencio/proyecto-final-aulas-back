@@ -13,7 +13,8 @@ public enum NotificationTemplate {
     SYSACAD_ALERT,
     MAILBOX_MESSAGE,
     PASSWORD_RESET(true, Duration.ofMinutes(30)),
-    PASSWORD_CHANGED;
+    PASSWORD_CHANGED,
+    ACCOUNT_INVITATION(true, Duration.ofHours(72));
 
     private final boolean sensitive;
     private final Duration expiresAfter;

@@ -54,38 +54,53 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("""
             select distinct u from User u
             join u.roleAssignments ra
-            where u.enabled = true and ra.role = :role
+            where u.enabled = true and ra.role = ar.edu.utn.frc.siga.auth.model.SystemRole.ADMINISTRADOR
+              and ra.scopeType = ar.edu.utn.frc.siga.common.security.ScopeType.GLOBAL
             """)
-    List<User> findEnabledByRole(@Param("role") SystemRole role);
+    List<User> findEnabledGlobalAdministrators();
 
     @Query("""
             select (count(ra) > 0) from RoleAssignment ra
-            where ra.user.enabled = true and ra.role = :role
+            where ra.user.email = :email and ra.user.enabled = true
+              and ra.role = ar.edu.utn.frc.siga.auth.model.SystemRole.ADMINISTRADOR
               and ra.scopeType = ar.edu.utn.frc.siga.common.security.ScopeType.GLOBAL
             """)
-    boolean existsEnabledGlobalRole(@Param("role") SystemRole role);
+    boolean existsEnabledGlobalAdministrator(@Param("email") String email);
+
+    @Query("""
+            select distinct u from User u
+            join u.roleAssignments ra
+            where u.enabled = true and ra.role in :roles
+              and ra.scopeType = ar.edu.utn.frc.siga.common.security.ScopeType.BUILDING
+              and ra.scopeId = :buildingId
+            """)
+    List<User> findEnabledOperatorsOf(@Param("buildingId") Long buildingId, @Param("roles") Collection<SystemRole> roles);
 
     @Query("""
             select distinct ra.scopeId from RoleAssignment ra
-            where ra.user.enabled = true and ra.role = :role
+            where ra.user.enabled = true and ra.role in :roles
               and ra.scopeType = ar.edu.utn.frc.siga.common.security.ScopeType.BUILDING
               and ra.scopeId in :buildingIds
             """)
-    Set<Long> findBuildingIdsWithScopedRole(@Param("role") SystemRole role,
-                                            @Param("buildingIds") Collection<Long> buildingIds);
+    Set<Long> findBuildingIdsWithOperators(@Param("buildingIds") Collection<Long> buildingIds,
+                                           @Param("roles") Collection<SystemRole> roles);
 
     @Query("""
-            select (count(ra) > 0) from RoleAssignment ra
-            where ra.user.email = :email and ra.user.enabled = true and ra.role = :role
-            """)
-    boolean existsEnabledRoleForUser(@Param("email") String email, @Param("role") SystemRole role);
-
-    @Query("""
-            select ra.scopeId from RoleAssignment ra
-            where ra.user.email = :email and ra.user.enabled = true and ra.role = :role
+            select distinct ra.scopeId from RoleAssignment ra
+            where ra.user.email = :email and ra.user.enabled = true and ra.role in :roles
               and ra.scopeType = ar.edu.utn.frc.siga.common.security.ScopeType.BUILDING
             """)
-    Set<Long> findBuildingIdsForUserAndRole(@Param("email") String email, @Param("role") SystemRole role);
+    Set<Long> findOperatedBuildingIds(@Param("email") String email, @Param("roles") Collection<SystemRole> roles);
+
+    @Query("""
+            select u from User u
+            where u.enabled = :enabled and exists (
+                select ra.id from RoleAssignment ra
+                where ra.user = u and ra.scopeId in :buildingIds
+                  and ra.scopeType = ar.edu.utn.frc.siga.common.security.ScopeType.BUILDING)
+            """)
+    Page<User> findAllByEnabledAndBuildingIds(@Param("enabled") boolean enabled,
+                                              @Param("buildingIds") Collection<Long> buildingIds, Pageable pageable);
 
     @Query("""
             select u.id as id, u.email as email, u.firstName as firstName, u.lastName as lastName,
@@ -122,4 +137,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
             return User.fullName(getFirstName(), getLastName());
         }
     }
+
+    @Query("""
+            select count(ra) > 0 from RoleAssignment ra
+            where ra.user.email = :email and ra.user.enabled = true and ra.role in :roles
+            """)
+    boolean existsEnabledWithAnyRole(@Param("email") String email, @Param("roles") Collection<SystemRole> roles);
+
+    @Modifying
+    @Query("update User u set u.tourSeenAt = :seenAt where u.id = :id and u.tourSeenAt is null")
+    int markTourSeen(@Param("id") Long id, @Param("seenAt") Instant seenAt);
 }

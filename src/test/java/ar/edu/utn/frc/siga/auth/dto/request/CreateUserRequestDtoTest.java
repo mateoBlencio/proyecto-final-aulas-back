@@ -54,26 +54,11 @@ class CreateUserRequestDtoTest {
         return sizeViolations(dto).stream().map(v -> v.getPropertyPath().toString()).sorted().toList();
     }
 
-    private static CreateUserRequestDto withPassword(String password) {
-        return new CreateUserRequestDto("ok@frc.utn.edu.ar", password, "Nombre", "Apellido", null);
-    }
-
     @Test
     @DisplayName("un alta con valores típicos no tiene violaciones")
     void validDtoHasNoViolations() {
-        assertThat(validator.validate(withPassword("clave-segura-2026"))).isEmpty();
-    }
-
-    @ParameterizedTest(name = "password de {0} caracteres -> violación de tamaño: {1}")
-    @CsvSource({
-            "72, false",
-            "73, true"
-    })
-    @DisplayName("password: máximo 72 caracteres, con el valor límite y su vecino inválido")
-    void passwordLengthBoundaries(int length, boolean violated) {
-        List<String> fields = sizeViolatedFields(withPassword("p".repeat(length)));
-
-        assertThat(fields).isEqualTo(violated ? List.of("password") : List.of());
+        assertThat(validator.validate(new CreateUserRequestDto("ok@frc.utn.edu.ar", "Nombre", "Apellido", List.of())))
+                .isEmpty();
     }
 
     @ParameterizedTest(name = "firstName y lastName de {0} caracteres -> violación de tamaño: {1}")
@@ -84,7 +69,7 @@ class CreateUserRequestDtoTest {
     @DisplayName("firstName y lastName: máximo 100 caracteres")
     void nameLengthBoundaries(int length, boolean violated) {
         String name = "n".repeat(length);
-        CreateUserRequestDto dto = new CreateUserRequestDto("ok@frc.utn.edu.ar", "clave-segura-2026", name, name, null);
+        CreateUserRequestDto dto = new CreateUserRequestDto("ok@frc.utn.edu.ar", name, name, null);
 
         assertThat(sizeViolatedFields(dto))
                 .isEqualTo(violated ? List.of("firstName", "lastName") : List.of());
@@ -98,7 +83,7 @@ class CreateUserRequestDtoTest {
     @DisplayName("email: máximo 150 caracteres")
     void emailLengthBoundaries(int length, boolean violated) {
         CreateUserRequestDto dto = new CreateUserRequestDto(
-                emailOfLength(length), "clave-segura-2026", "Nombre", "Apellido", null);
+                emailOfLength(length), "Nombre", "Apellido", null);
 
         assertThat(sizeViolatedFields(dto)).isEqualTo(violated ? List.of("email") : List.of());
     }

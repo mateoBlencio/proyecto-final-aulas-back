@@ -17,6 +17,7 @@ params:query {
 
 docs {
   GET /v1/users. Permiso: PERM_USER_READ. Páginas de 15.
+  Un ADMINISTRADOR de edificio ve solo a quienes tienen un rol en sus edificios.
   photoVersion es null sin foto; la imagen se pide a GET /v1/users/{id}/photo.
   lastLoginAt (ISO-8601 UTC) es el último ingreso con credenciales; null si nunca ingresó.
 }

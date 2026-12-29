@@ -2,7 +2,6 @@ package ar.edu.utn.frc.siga.roomrequest.service.impl;
 
 import ar.edu.utn.frc.siga.allocation.service.AllocationOccupancyService;
 import ar.edu.utn.frc.siga.allocation.validator.OccupiedSlot;
-import ar.edu.utn.frc.siga.auth.model.SystemRole;
 import ar.edu.utn.frc.siga.auth.service.UserService;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import ar.edu.utn.frc.siga.common.util.TimeRanges;
@@ -77,8 +76,8 @@ class RoomRequestCandidateResolver {
 
         List<BuildingResponseDto> buildings = buildingService
                 .findAll(new BuildingFilter(null), Pageable.unpaged(), false).getContent();
-        Set<Long> buildingIdsWithAuxiliar = userService.findBuildingIdsCoveredByRole(
-                SystemRole.AUXILIAR_AULICO, buildings.stream().map(BuildingResponseDto::id).toList());
+        Set<Long> buildingIdsWithOperators = userService.findBuildingIdsWithOperators(
+                buildings.stream().map(BuildingResponseDto::id).toList());
 
         boolean requiresComputers = item.getRequiresComputers();
         Map<Long, Integer> computersByClassroom = requiresComputers
@@ -88,7 +87,7 @@ class RoomRequestCandidateResolver {
 
         List<CandidateBuildingDto> result = new ArrayList<>();
         for (BuildingResponseDto building : buildings) {
-            if (!buildingIdsWithAuxiliar.contains(building.id())) {
+            if (!buildingIdsWithOperators.contains(building.id())) {
                 continue;
             }
             List<ClassroomResponseDto> free = freeByBuilding.getOrDefault(building.id(), List.of());
