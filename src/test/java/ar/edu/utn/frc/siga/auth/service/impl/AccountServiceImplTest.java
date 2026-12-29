@@ -10,6 +10,7 @@ import ar.edu.utn.frc.siga.auth.exception.TooManyRequestsException;
 import ar.edu.utn.frc.siga.auth.mapper.RoleAssignmentComposer;
 import ar.edu.utn.frc.siga.auth.model.User;
 import ar.edu.utn.frc.siga.auth.repository.PasswordResetTokenRepository;
+import ar.edu.utn.frc.siga.auth.repository.TourViewRepository;
 import ar.edu.utn.frc.siga.auth.repository.UserRepository;
 import ar.edu.utn.frc.siga.auth.security.LoginRateLimiter;
 import ar.edu.utn.frc.siga.auth.security.SecurityUser;
@@ -65,6 +66,8 @@ class AccountServiceImplTest {
     @Mock
     private PasswordResetTokenRepository passwordResetTokenRepository;
     @Mock
+    private TourViewRepository tourViewRepository;
+    @Mock
     private RoleAssignmentComposer roleAssignmentComposer;
     @Mock
     private LoginRateLimiter loginRateLimiter;
@@ -86,7 +89,7 @@ class AccountServiceImplTest {
     @BeforeEach
     void setUp() {
         lenient().when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
-        service = new AccountServiceImpl(userRepository, passwordResetTokenRepository, roleAssignmentComposer, loginRateLimiter, passwordEncoder,
+        service = new AccountServiceImpl(userRepository, passwordResetTokenRepository, tourViewRepository, roleAssignmentComposer, loginRateLimiter, passwordEncoder,
                 new PasswordPolicy(), refreshTokenService, authService, notificationSender, transactionManager);
     }
 

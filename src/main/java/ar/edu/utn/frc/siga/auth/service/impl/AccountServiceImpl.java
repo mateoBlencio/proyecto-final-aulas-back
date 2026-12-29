@@ -9,8 +9,10 @@ import ar.edu.utn.frc.siga.auth.dto.response.TokenResponse;
 import ar.edu.utn.frc.siga.auth.exception.FieldValidationException;
 import ar.edu.utn.frc.siga.auth.exception.TooManyRequestsException;
 import ar.edu.utn.frc.siga.auth.mapper.RoleAssignmentComposer;
+import ar.edu.utn.frc.siga.auth.model.TourSection;
 import ar.edu.utn.frc.siga.auth.model.User;
 import ar.edu.utn.frc.siga.auth.repository.PasswordResetTokenRepository;
+import ar.edu.utn.frc.siga.auth.repository.TourViewRepository;
 import ar.edu.utn.frc.siga.auth.repository.UserRepository;
 import ar.edu.utn.frc.siga.auth.security.LoginRateLimiter;
 import ar.edu.utn.frc.siga.auth.security.SecurityUser;
@@ -31,7 +33,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -48,6 +52,7 @@ public class AccountServiceImpl implements AccountService {
 
     private final UserRepository userRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final TourViewRepository tourViewRepository;
     private final RoleAssignmentComposer roleAssignmentComposer;
     private final LoginRateLimiter loginRateLimiter;
     private final PasswordEncoder passwordEncoder;
@@ -58,6 +63,7 @@ public class AccountServiceImpl implements AccountService {
     private final TransactionTemplate transactionTemplate;
 
     public AccountServiceImpl(UserRepository userRepository, PasswordResetTokenRepository passwordResetTokenRepository,
+                              TourViewRepository tourViewRepository,
                               RoleAssignmentComposer roleAssignmentComposer,
                               LoginRateLimiter loginRateLimiter, PasswordEncoder passwordEncoder,
                               PasswordPolicy passwordPolicy, RefreshTokenService refreshTokenService,
@@ -65,6 +71,7 @@ public class AccountServiceImpl implements AccountService {
                               PlatformTransactionManager transactionManager) {
         this.userRepository = userRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
+        this.tourViewRepository = tourViewRepository;
         this.roleAssignmentComposer = roleAssignmentComposer;
         this.loginRateLimiter = loginRateLimiter;
         this.passwordEncoder = passwordEncoder;
@@ -128,8 +135,14 @@ public class AccountServiceImpl implements AccountService {
 
     @Override
     @Transactional
-    public void markTourSeen(SecurityUser principal) {
-        userRepository.markTourSeen(principal.getId(), Instant.now());
+    public void markTourSeen(SecurityUser principal, TourSection section) {
+        tourViewRepository.markSeen(principal.getId(), section.name(), Instant.now());
+    }
+
+    @Override
+    @Transactional
+    public void restartTours(SecurityUser principal) {
+        tourViewRepository.deleteByUserId(principal.getId());
     }
 
     @Override
@@ -176,7 +189,12 @@ public class AccountServiceImpl implements AccountService {
     private MeResponseDto toMe(SecurityUser principal, User user) {
         return new MeResponseDto(user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(),
                 roleAssignmentComposer.composeAll(user.getRoleAssignments()), permissionsOf(principal),
-                user.getPhotoVersion(), user.getAvatar(), user.getTourSeenAt() == null);
+                user.getPhotoVersion(), user.getAvatar(), pendingToursOf(user));
+    }
+
+    private List<TourSection> pendingToursOf(User user) {
+        Set<TourSection> seen = tourViewRepository.findSeenSections(user.getId());
+        return Stream.of(TourSection.values()).filter(section -> !seen.contains(section)).toList();
     }
 
     private static List<PermissionGrantDto> permissionsOf(SecurityUser principal) {

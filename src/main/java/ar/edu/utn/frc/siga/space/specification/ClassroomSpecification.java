@@ -36,6 +36,16 @@ public class ClassroomSpecification {
                 predicates.add(cb.isFalse(root.get("sysacadCurrent")));
                 predicates.add(cb.isNotNull(root.get("sysacadHash")));
             }
+            for (Long resourceTypeId : filter.resourceTypeIds()) {
+                Subquery<Long> withResource = query.subquery(Long.class);
+                var resource = withResource.from(ClassroomResource.class);
+                withResource.select(resource.get("id")).where(
+                        cb.equal(resource.get("classroom"), root),
+                        cb.equal(resource.get("resourceType").get("id"), resourceTypeId),
+                        cb.greaterThan(resource.get("quantity"), 0),
+                        cb.isNull(resource.get("deletedAt")));
+                predicates.add(cb.exists(withResource));
+            }
             if (!FuzzySearch.tokens(filter.q()).isEmpty()) {
                 var building = root.join("building", JoinType.LEFT);
                 var type = root.join("classroomType", JoinType.LEFT);

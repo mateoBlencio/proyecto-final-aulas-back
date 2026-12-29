@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -25,7 +26,9 @@ import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -177,5 +180,75 @@ class HolidayApiIntegrationTest extends AbstractIntegrationTest {
 
         noRoles.perform(get("/v1/holidays").param("from", "2026-07-01").param("to", "2026-07-31"))
                 .andExpect(status().isForbidden());
+    }
+
+    private static String body(String date, String description) {
+        return "{\"date\":\"%s\",\"description\":\"%s\"}".formatted(date, description);
+    }
+
+    @Test
+    @DisplayName("ACAD-RN-04: se agrega un feriado a mano y la sincronización no lo da de baja")
+    void manualHolidaySurvivesTheSync() throws Exception {
+        mockMvc.perform(post("/v1/holidays").contentType(MediaType.APPLICATION_JSON).content(body("2095-04-10", " Asueto ")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.description").value("Asueto"))
+                .andExpect(jsonPath("$.origin").value("MANUAL"));
+
+        holidayService.syncHolidays(List.of(new HolidaySyncCommand(LocalDate.of(2095, 4, 11), "Feriado B")));
+
+        mockMvc.perform(get("/v1/holidays").param("from", "2095-04-01").param("to", "2095-04-30"))
+                .andExpect(jsonPath("$[0].date").value("2095-04-10"))
+                .andExpect(jsonPath("$[0].origin").value("MANUAL"))
+                .andExpect(jsonPath("$[1].origin").value("SYSACAD"));
+    }
+
+    @Test
+    @DisplayName("ACAD-RN-04: si SysAcad informa un feriado cargado a mano, pasa a ser de SysAcad")
+    void syncAdoptsManualHoliday() throws Exception {
+        mockMvc.perform(post("/v1/holidays").contentType(MediaType.APPLICATION_JSON).content(body("2095-04-10", "Asueto")))
+                .andExpect(status().isCreated());
+
+        holidayService.syncHolidays(List.of(new HolidaySyncCommand(LocalDate.of(2095, 4, 10), "Asueto")));
+
+        mockMvc.perform(delete("/v1/holidays/2095-04-10")).andExpect(status().isConflict());
+        mockMvc.perform(get("/v1/holidays").param("from", "2095-04-01").param("to", "2095-04-30"))
+                .andExpect(jsonPath("$[0].origin").value("SYSACAD"));
+    }
+
+    @Test
+    @DisplayName("ACAD-RN-04: no hay dos feriados en la misma fecha, y sin motivo no se agrega")
+    void rejectsRepeatedDateAndBlankDescription() throws Exception {
+        save(LocalDate.of(2026, 12, 25), "Navidad");
+
+        mockMvc.perform(post("/v1/holidays").contentType(MediaType.APPLICATION_JSON).content(body("2026-12-25", "Otro")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Ese día ya es feriado: Navidad."));
+        mockMvc.perform(post("/v1/holidays").contentType(MediaType.APPLICATION_JSON).content(body("2026-12-26", " ")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("ACAD-RN-04: solo se quitan los feriados cargados a mano, y la fecha se puede volver a cargar")
+    void removesOnlyManualHolidays() throws Exception {
+        save(LocalDate.of(2026, 12, 25), "Navidad");
+        mockMvc.perform(delete("/v1/holidays/2026-12-25")).andExpect(status().isConflict());
+        mockMvc.perform(delete("/v1/holidays/2026-12-26")).andExpect(status().isNotFound());
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/v1/holidays").contentType(MediaType.APPLICATION_JSON).content(body("2026-10-30", "Aniversario")))
+                    .andExpect(status().isCreated());
+            mockMvc.perform(delete("/v1/holidays/2026-10-30")).andExpect(status().isNoContent());
+        }
+        mockMvc.perform(get("/v1/holidays").param("from", "2026-10-01").param("to", "2026-10-31"))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("ACAD-RN-04: Consulta no agrega ni quita feriados")
+    void consultaCannotChangeHolidays() throws Exception {
+        MockMvc consulta = mockMvcAs("consulta-holidays@frc.utn.edu.ar", SystemRole.CONSULTA);
+        consulta.perform(post("/v1/holidays").contentType(MediaType.APPLICATION_JSON).content(body("2026-10-30", "Aniversario")))
+                .andExpect(status().isForbidden());
+        consulta.perform(delete("/v1/holidays/2026-10-30")).andExpect(status().isForbidden());
     }
 }

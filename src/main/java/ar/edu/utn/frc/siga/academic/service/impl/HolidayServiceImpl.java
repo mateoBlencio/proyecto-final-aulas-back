@@ -1,11 +1,16 @@
 package ar.edu.utn.frc.siga.academic.service.impl;
 
 import ar.edu.utn.frc.siga.audit.AuditOperation;
+import ar.edu.utn.frc.siga.academic.dto.request.CreateHolidayRequestDto;
 import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
+import ar.edu.utn.frc.siga.academic.exception.HolidayAlreadyExistsException;
+import ar.edu.utn.frc.siga.academic.exception.HolidayNotManualException;
 import ar.edu.utn.frc.siga.academic.model.Holiday;
+import ar.edu.utn.frc.siga.academic.model.HolidayOrigin;
 import ar.edu.utn.frc.siga.academic.repository.HolidayRepository;
 import ar.edu.utn.frc.siga.academic.service.HolidayService;
 import ar.edu.utn.frc.siga.academic.service.command.HolidaySyncCommand;
+import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -34,8 +39,37 @@ public class HolidayServiceImpl implements HolidayService {
     @Override
     public List<HolidayResponseDto> findBetween(LocalDate from, LocalDate to) {
         return holidayRepository.findByDateBetweenAndDeletedAtIsNullOrderByDateAsc(from, to).stream()
-                .map(h -> new HolidayResponseDto(h.getDate(), h.getDescription()))
+                .map(HolidayServiceImpl::toResponse)
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    @AuditOperation(value = "Alta de feriado", subject = "Holiday")
+    public HolidayResponseDto create(CreateHolidayRequestDto dto) {
+        Holiday holiday = holidayRepository.findById(dto.date())
+                .orElseGet(() -> Holiday.builder().date(dto.date()).deletedAt(Instant.now(clock)).build());
+        if (holiday.getDeletedAt() == null) {
+            throw new HolidayAlreadyExistsException(holiday.getDescription());
+        }
+        holiday.setDescription(dto.description().trim());
+        holiday.setOrigin(HolidayOrigin.MANUAL);
+        holiday.setDeletedAt(null);
+        return toResponse(holidayRepository.save(holiday));
+    }
+
+    @Override
+    @Transactional
+    @AuditOperation(value = "Baja de feriado", subject = "Holiday")
+    public void delete(LocalDate date) {
+        Holiday holiday = holidayRepository.findById(date)
+                .filter(h -> h.getDeletedAt() == null)
+                .orElseThrow(() -> new ResourceNotFoundException("Ese día no es feriado."));
+        if (holiday.getOrigin() != HolidayOrigin.MANUAL) {
+            throw new HolidayNotManualException();
+        }
+        holiday.setDeletedAt(Instant.now(clock));
+        holidayRepository.save(holiday);
     }
 
     @Override
@@ -76,6 +110,14 @@ public class HolidayServiceImpl implements HolidayService {
             } else if (current.getDeletedAt() != null) {
                 log.info("Feriado dado de baja que vuelve a figurar en SysAcad: {}", date);
                 current.setDeletedAt(null);
+                current.setOrigin(HolidayOrigin.SYSACAD);
+                current.setDescription(entry.getValue());
+                current.setSyncedAt(syncedAt);
+                holidayRepository.save(current);
+                affected++;
+            } else if (current.getOrigin() == HolidayOrigin.MANUAL) {
+                log.info("Feriado manual que ahora informa SysAcad: {}", date);
+                current.setOrigin(HolidayOrigin.SYSACAD);
                 current.setDescription(entry.getValue());
                 current.setSyncedAt(syncedAt);
                 holidayRepository.save(current);
@@ -89,8 +131,8 @@ public class HolidayServiceImpl implements HolidayService {
         }
 
         for (Holiday holiday : existing.values()) {
-            if (holiday.getDeletedAt() == null && !holiday.getDate().isBefore(today)
-                    && !incoming.containsKey(holiday.getDate())) {
+            if (holiday.getDeletedAt() == null && holiday.getOrigin() == HolidayOrigin.SYSACAD
+                    && !holiday.getDate().isBefore(today) && !incoming.containsKey(holiday.getDate())) {
                 log.info("Feriado futuro dado de baja por no figurar en SysAcad: {}", holiday.getDate());
                 holiday.setDeletedAt(syncedAt);
                 holidayRepository.save(holiday);
@@ -98,6 +140,10 @@ public class HolidayServiceImpl implements HolidayService {
             }
         }
         return affected;
+    }
+
+    private static HolidayResponseDto toResponse(Holiday holiday) {
+        return new HolidayResponseDto(holiday.getDate(), holiday.getDescription(), holiday.getOrigin());
     }
 
     private static String normalizeDescription(String raw) {

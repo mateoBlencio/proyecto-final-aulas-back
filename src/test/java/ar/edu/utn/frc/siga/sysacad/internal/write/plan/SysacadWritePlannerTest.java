@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
+import ar.edu.utn.frc.siga.academic.model.HolidayOrigin;
 import ar.edu.utn.frc.siga.academic.service.HolidayService;
 import ar.edu.utn.frc.siga.allocation.service.AllocationService;
 import ar.edu.utn.frc.siga.events.dto.response.OccurrenceSlotDto;
@@ -244,7 +245,7 @@ class SysacadWritePlannerTest {
         when(occurrenceService.findNextSlotsByEvents(any(), any(LocalDate.class), any(), eq(2))).thenReturn(List.of(
                 slot(1, 10, D1), slot(2, 10, D2)));
         stubDownstream(Map.of(1L, 229L));
-        when(holidayService.findBetween(D1, D1.plusYears(1))).thenReturn(List.of(new HolidayResponseDto(D4, "Feriado")));
+        when(holidayService.findBetween(D1, D1.plusYears(1))).thenReturn(List.of(new HolidayResponseDto(D4, "Feriado", HolidayOrigin.SYSACAD)));
 
         planner.plan(NOW);
 
@@ -260,7 +261,7 @@ class SysacadWritePlannerTest {
         when(occurrenceService.findNextSlotsByEvents(any(), any(LocalDate.class), any(), eq(2))).thenReturn(List.of(
                 slot(1, 10, D1), slot(2, 10, D2)));
         stubDownstream(Map.of(2L, 229L));
-        when(holidayService.findBetween(D1, D1.plusYears(1))).thenReturn(List.of(new HolidayResponseDto(D1, "Feriado")));
+        when(holidayService.findBetween(D1, D1.plusYears(1))).thenReturn(List.of(new HolidayResponseDto(D1, "Feriado", HolidayOrigin.SYSACAD)));
 
         List<PlannedSchedule> plan = planner.plan(NOW);
 

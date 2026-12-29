@@ -1,6 +1,7 @@
 package ar.edu.utn.frc.siga.roomrequest.service.impl;
 
 import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
+import ar.edu.utn.frc.siga.academic.model.HolidayOrigin;
 import ar.edu.utn.frc.siga.academic.service.HolidayService;
 import ar.edu.utn.frc.siga.settings.api.SettingsReader;
 import ar.edu.utn.frc.siga.settings.model.SettingKey;
@@ -77,7 +78,7 @@ class AcceptanceDeadlineCalculatorTest {
     @DisplayName("con feriado el lunes 09/11 las 48 h hábiles terminan el miércoles 11/11 10:00")
     void feriadoCorreElPlazo() {
         when(holidayService.findBetween(any(), any()))
-                .thenReturn(List.of(new HolidayResponseDto(LocalDate.of(2026, 11, 9), "Feriado")));
+                .thenReturn(List.of(new HolidayResponseDto(LocalDate.of(2026, 11, 9), "Feriado", HolidayOrigin.SYSACAD)));
 
         assertThat(calculator.calculate(at(6, 10), null)).isEqualTo(at(11, 10));
     }
@@ -86,7 +87,7 @@ class AcceptanceDeadlineCalculatorTest {
     @DisplayName("con feriado, el margen sigue ganando si la clase es antes: lunes 18:00")
     void feriadoYMargen() {
         when(holidayService.findBetween(any(), any()))
-                .thenReturn(List.of(new HolidayResponseDto(LocalDate.of(2026, 11, 9), "Feriado")));
+                .thenReturn(List.of(new HolidayResponseDto(LocalDate.of(2026, 11, 9), "Feriado", HolidayOrigin.SYSACAD)));
 
         assertThat(calculator.calculate(at(6, 10), local(10, 18))).isEqualTo(at(9, 18));
     }

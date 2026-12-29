@@ -1,6 +1,7 @@
 package ar.edu.utn.frc.siga.academic.service.impl;
 
 import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
+import ar.edu.utn.frc.siga.academic.model.HolidayOrigin;
 import ar.edu.utn.frc.siga.academic.model.Holiday;
 import ar.edu.utn.frc.siga.academic.repository.HolidayRepository;
 import ar.edu.utn.frc.siga.academic.service.command.HolidaySyncCommand;
@@ -250,6 +251,6 @@ class HolidayServiceImplTest {
                 .thenReturn(List.of(holiday(FUTURE, "Inmaculada Concepción")));
 
         assertThat(service.findBetween(from, to))
-                .containsExactly(new HolidayResponseDto(FUTURE, "Inmaculada Concepción"));
+                .containsExactly(new HolidayResponseDto(FUTURE, "Inmaculada Concepción", HolidayOrigin.SYSACAD));
     }
 }

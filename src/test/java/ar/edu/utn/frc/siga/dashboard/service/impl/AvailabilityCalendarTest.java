@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import ar.edu.utn.frc.siga.academic.dto.response.AcademicPeriodResponseDto;
 import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
+import ar.edu.utn.frc.siga.academic.model.HolidayOrigin;
 import ar.edu.utn.frc.siga.academic.service.AcademicCalendar;
 import ar.edu.utn.frc.siga.academic.service.AcademicPeriodService;
 import ar.edu.utn.frc.siga.academic.service.HolidayService;
@@ -35,7 +36,7 @@ class AvailabilityCalendarTest {
     @Test
     void holidayAndRecessLeaveOnlyMondayTuesdayAndSaturday() {
         when(holidayService.findBetween(any(), any()))
-                .thenReturn(List.of(new HolidayResponseDto(MONDAY.plusDays(2), "Independence Day")));
+                .thenReturn(List.of(new HolidayResponseDto(MONDAY.plusDays(2), "Independence Day", HolidayOrigin.SYSACAD)));
         when(academicPeriodService.findRecessesBetween(any(), any()))
                 .thenReturn(List.of(annualWithRecess(MONDAY.plusDays(3), MONDAY.plusDays(4))));
 
@@ -53,7 +54,7 @@ class AvailabilityCalendarTest {
     @Test
     void dayThatIsHolidayAndRecessIsReportedAsHoliday() {
         LocalDate day = MONDAY.plusDays(1);
-        when(holidayService.findBetween(any(), any())).thenReturn(List.of(new HolidayResponseDto(day, "Holiday")));
+        when(holidayService.findBetween(any(), any())).thenReturn(List.of(new HolidayResponseDto(day, "Holiday", HolidayOrigin.SYSACAD)));
         when(academicPeriodService.findRecessesBetween(any(), any())).thenReturn(List.of(annualWithRecess(day, day)));
 
         Availability availability = calendar.resolve(day, day);
@@ -66,7 +67,7 @@ class AvailabilityCalendarTest {
     @Test
     void sundayIsNeverListedAsExcludedEvenWhenItIsAHoliday() {
         LocalDate sunday = MONDAY.plusDays(6);
-        when(holidayService.findBetween(any(), any())).thenReturn(List.of(new HolidayResponseDto(sunday, "Holiday")));
+        when(holidayService.findBetween(any(), any())).thenReturn(List.of(new HolidayResponseDto(sunday, "Holiday", HolidayOrigin.SYSACAD)));
         when(academicPeriodService.findRecessesBetween(any(), any())).thenReturn(List.of());
 
         Availability availability = calendar.resolve(sunday, sunday);

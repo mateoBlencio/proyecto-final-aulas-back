@@ -1,6 +1,7 @@
 package ar.edu.utn.frc.siga.occupancy.service.impl;
 
 import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
+import ar.edu.utn.frc.siga.academic.model.HolidayOrigin;
 import ar.edu.utn.frc.siga.academic.service.HolidayService;
 import ar.edu.utn.frc.siga.allocation.service.AllocationService;
 import ar.edu.utn.frc.siga.events.dto.response.OccurrenceSlotDto;
@@ -218,7 +219,7 @@ class MeasurementPlanningServiceImplTest {
                 .scheduledAt(Instant.parse("2026-12-29T11:20:00Z")).status(MeasurementStatus.PENDING).build();
         when(cameraRepository.findAllClassroomIds()).thenReturn(Set.of(5L));
         when(holidayService.findBetween(TODAY, TODAY.plusDays(1)))
-                .thenReturn(List.of(new HolidayResponseDto(TODAY.plusDays(1), "Feriado")));
+                .thenReturn(List.of(new HolidayResponseDto(TODAY.plusDays(1), "Feriado", HolidayOrigin.SYSACAD)));
         when(occurrenceService.findSlotsBetween(any(), any())).thenReturn(List.of(
                 slot(10L, TODAY.plusDays(1), LocalTime.of(8, 0), 40, null),
                 slot(11L, TODAY, LocalTime.of(18, 0), 40, null)));

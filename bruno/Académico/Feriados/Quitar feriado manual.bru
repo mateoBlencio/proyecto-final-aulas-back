@@ -1,0 +1,16 @@
+meta {
+  name: Quitar feriado manual
+  type: http
+  seq: 3
+}
+
+delete {
+  url: {{baseUrl}}/v1/holidays/2026-10-30
+  body: none
+  auth: inherit
+}
+
+docs {
+  Permiso: PERM_ACADEMIC_PERIOD_UPDATE. 204 si se quitó.
+  404 si la fecha no es feriado; 409 si el feriado es de SysAcad.
+}
