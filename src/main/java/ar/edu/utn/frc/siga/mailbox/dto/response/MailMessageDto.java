@@ -6,5 +6,6 @@ import java.time.Instant;
 import java.util.List;
 
 public record MailMessageDto(String id, boolean outgoing, Instant sentAt, String body, String quoted,
-                             List<String> attachments, SentMailStatus delivery, String authorEmail) {
+                             String html, String quotedHtml, boolean remoteImages, List<String> attachments,
+                             SentMailStatus delivery, String authorEmail) {
 }

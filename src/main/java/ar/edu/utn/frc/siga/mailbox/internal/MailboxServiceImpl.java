@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -43,7 +44,7 @@ class MailboxServiceImpl implements MailboxService {
     private static final Set<NotificationTemplate> SHOWN_TEMPLATES =
             Set.of(NotificationTemplate.ROOM_REQUEST_RESOLVED, NotificationTemplate.MAILBOX_MESSAGE);
     private static final int PREVIEW_LENGTH = 140;
-    private static final int MAX_CACHED_CONTENTS = 500;
+    private static final long MAX_CACHED_CHARS = 50_000_000;
 
     private final InboxReader inbox;
     private final SentMailQuery sentMails;
@@ -51,12 +52,7 @@ class MailboxServiceImpl implements MailboxService {
     private final MailboxProperties properties;
     private final Clock clock;
 
-    private final Map<MailKey, MailContent> contents = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<MailKey, MailContent> eldest) {
-            return size() > MAX_CACHED_CONTENTS;
-        }
-    };
+    private final Map<MailKey, MailContent> contents = new LinkedHashMap<>(16, 0.75f, true);
     private Snapshot snapshot;
 
     private record Snapshot(Instant readAt, MailReception reception, List<StoredMail> mails) {
@@ -199,9 +195,19 @@ class MailboxServiceImpl implements MailboxService {
             found.putAll(read);
             synchronized (contents) {
                 contents.putAll(read);
+                forgetOldestContents();
             }
         }
         return found;
+    }
+
+    private void forgetOldestContents() {
+        long cached = contents.values().stream().mapToLong(MailContent::weight).sum();
+        Iterator<MailContent> oldest = contents.values().iterator();
+        while (cached > MAX_CACHED_CHARS) {
+            cached -= oldest.next().weight();
+            oldest.remove();
+        }
     }
 
     private static boolean matches(MailThread thread, String q) {
@@ -230,11 +236,12 @@ class MailboxServiceImpl implements MailboxService {
 
     private static MailMessageDto toMessage(MailThread.Entry entry, MailContent content) {
         if (entry.stored() == null) {
-            return new MailMessageDto(entry.id(), true, entry.at(), content.text(), null, List.of(),
+            return new MailMessageDto(entry.id(), true, entry.at(), content.text(), null, null, null, false, List.of(),
                     entry.sent().status(), entry.sent().requestedBy());
         }
         MailText.Split split = MailText.splitQuoted(content.text());
+        MailHtml.Rendered html = content.html() == null ? new MailHtml.Rendered(null, null, false) : content.html();
         return new MailMessageDto(entry.id(), entry.outgoing(), entry.at(), split.body(), split.quoted(),
-                content.attachments(), null, null);
+                html.html(), html.quoted(), html.remoteImages(), content.attachments(), null, null);
     }
 }
