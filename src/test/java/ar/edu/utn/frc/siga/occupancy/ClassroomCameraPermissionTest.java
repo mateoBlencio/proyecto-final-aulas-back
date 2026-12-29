@@ -9,6 +9,7 @@ import ar.edu.utn.frc.siga.common.security.Permission;
 import ar.edu.utn.frc.siga.common.security.ScopeType;
 import ar.edu.utn.frc.siga.occupancy.controller.ClassroomCameraController;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -77,7 +78,7 @@ class ClassroomCameraPermissionTest {
                 .isEqualTo("hasAuthority('" + Authorities.of(permission) + "')");
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     @DisplayName("el permiso CAMERA_COUNT_RUN no vuelve")
     void cameraCountRunPermissionIsGone() {
         assertThat(Arrays.stream(Permission.values()).map(Permission::name)).doesNotContain("CAMERA_COUNT_RUN");
