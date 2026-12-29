@@ -1,9 +1,12 @@
 package ar.edu.utn.frc.siga.occupancy.service.impl;
 
+import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountHealthResponseDto;
+import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountResponseDto;
 import ar.edu.utn.frc.siga.cameracount.dto.response.CameraProbeResponseDto;
 import ar.edu.utn.frc.siga.cameracount.exception.CameraCountFailedException;
 import ar.edu.utn.frc.siga.cameracount.exception.CameraCountUnavailableException;
 import ar.edu.utn.frc.siga.cameracount.exception.InvalidCameraUrlException;
+import ar.edu.utn.frc.siga.cameracount.model.CameraCountStatus;
 import ar.edu.utn.frc.siga.cameracount.model.CameraProbeFailure;
 import ar.edu.utn.frc.siga.cameracount.service.CameraCountService;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
@@ -14,15 +17,19 @@ import ar.edu.utn.frc.siga.common.security.BuildingScopeResolver;
 import ar.edu.utn.frc.siga.common.security.Permission;
 import ar.edu.utn.frc.siga.occupancy.config.OccupancyProperties;
 import ar.edu.utn.frc.siga.occupancy.dto.request.ClassroomCameraRequestDto;
+import ar.edu.utn.frc.siga.occupancy.dto.response.ClassroomCameraCountResponseDto;
 import ar.edu.utn.frc.siga.occupancy.dto.response.ClassroomCameraResponseDto;
 import ar.edu.utn.frc.siga.occupancy.exception.CameraEncryptionUnavailableException;
 import ar.edu.utn.frc.siga.occupancy.exception.CameraNotConnectingException;
 import ar.edu.utn.frc.siga.occupancy.exception.CameraProbeUnavailableException;
+import ar.edu.utn.frc.siga.occupancy.exception.CameraUrlUnreadableException;
 import ar.edu.utn.frc.siga.occupancy.exception.ClassroomCameraAlreadyExistsException;
 import ar.edu.utn.frc.siga.occupancy.exception.ClassroomUnavailableForCameraException;
 import ar.edu.utn.frc.siga.occupancy.model.ClassroomCamera;
 import ar.edu.utn.frc.siga.occupancy.repository.ClassroomCameraRepository;
 import ar.edu.utn.frc.siga.occupancy.service.MeasurementPlanningService;
+import ar.edu.utn.frc.siga.settings.api.SettingsReader;
+import ar.edu.utn.frc.siga.settings.model.SettingKey;
 import ar.edu.utn.frc.siga.space.dto.response.ClassroomResponseDto;
 import ar.edu.utn.frc.siga.space.service.ClassroomService;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,7 +58,10 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -79,6 +89,8 @@ class ClassroomCameraServiceImplTest {
     private MeasurementPlanningService planningService;
     @Mock
     private PlatformTransactionManager transactionManager;
+    @Mock
+    private SettingsReader settingsReader;
 
     private CameraUrlCipher cipher;
     private ClassroomCameraServiceImpl service;
@@ -94,7 +106,7 @@ class ClassroomCameraServiceImplTest {
 
     private ClassroomCameraServiceImpl serviceWith(CameraUrlCipher urlCipher) {
         return new ClassroomCameraServiceImpl(repository, classroomService, cameraCountService, scopeResolver,
-                urlCipher, planningService, Clock.fixed(NOW, ZoneOffset.UTC), transactionManager);
+                urlCipher, planningService, settingsReader, Clock.fixed(NOW, ZoneOffset.UTC), transactionManager);
     }
 
     private static ClassroomResponseDto classroom(long id, int number, long buildingId, String building,
@@ -415,5 +427,119 @@ class ClassroomCameraServiceImplTest {
     void findAllEmpty() {
         assertThat(service.findAll()).isEmpty();
         verify(cameraCountService, never()).probe(anyString());
+    }
+
+    private static CameraCountResponseDto countResult() {
+        return new CameraCountResponseDto(CameraCountStatus.OK, 12, 12.4, 7, 7, NOW, 900L, "modelo");
+    }
+
+    private ClassroomCamera cameraWithUrl(String url) {
+        ClassroomCamera camera = storedCamera(7L);
+        camera.replaceUrl(cipher.encrypt(7L, url), "rtsp://***@172.16.1.10:554/...", true, NOW);
+        return camera;
+    }
+
+    private void verifyNothingWasWritten() {
+        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
+        verify(repository, never()).delete(any(ClassroomCamera.class));
+        verifyNoInteractions(planningService);
+    }
+
+    @Test
+    @DisplayName("conteo manual: descifra, cuenta con el setting de muestras y 'manual-<id>', y no escribe")
+    void countDecryptsAndCountsWithSettingSamples() {
+        givenClassroom(available());
+        when(repository.findById(7L)).thenReturn(Optional.of(cameraWithUrl(URL)));
+        when(settingsReader.getInt(SettingKey.OCCUPANCY_MEASUREMENT_SAMPLES)).thenReturn(7);
+        CameraCountResponseDto result = countResult();
+        when(cameraCountService.count(URL, 7, "manual-7")).thenReturn(result);
+
+        ClassroomCameraCountResponseDto response = service.count(7L);
+
+        assertThat(response.classroomId()).isEqualTo(7L);
+        assertThat(response.maskedUrl()).isEqualTo("rtsp://***@172.16.1.10:554/...");
+        assertThat(response.count()).isSameAs(result);
+        verify(scopeResolver).requireAccess(Permission.CLASSROOM_CAMERA_MANAGE, 3L);
+        verify(scopeResolver, never()).requireAccess(eq(Permission.CLASSROOM_CAMERA_READ), anyLong());
+        verifyNothingWasWritten();
+    }
+
+    @Test
+    @DisplayName("conteo manual sin cámara: 404 sin descifrar ni contar")
+    void countWithoutCameraIs404() {
+        givenClassroom(available());
+
+        assertThatThrownBy(() -> service.count(7L)).isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(cameraCountService, settingsReader);
+        verifyNothingWasWritten();
+    }
+
+    @Test
+    @DisplayName("conteo manual fuera del alcance: no lee la cámara ni cuenta, y pide MANAGE")
+    void countOutOfScopeDoesNothing() {
+        givenClassroom(available());
+        doThrow(new AccessDeniedException("no")).when(scopeResolver)
+                .requireAccess(Permission.CLASSROOM_CAMERA_MANAGE, 3L);
+
+        assertThatThrownBy(() -> service.count(7L)).isInstanceOf(AccessDeniedException.class);
+        verify(scopeResolver).requireAccess(Permission.CLASSROOM_CAMERA_MANAGE, 3L);
+        verify(scopeResolver, never()).requireAccess(eq(Permission.CLASSROOM_CAMERA_READ), anyLong());
+        verifyNoInteractions(repository, cameraCountService);
+        verifyNothingWasWritten();
+    }
+
+    @Test
+    @DisplayName("conteo manual con URL ilegible: 409 CAMERA_URL_UNREADABLE sin llamar al servicio")
+    void countWithUnreadableUrlIs409() {
+        givenClassroom(available());
+        when(repository.findById(7L)).thenReturn(Optional.of(storedCamera(7L)));
+
+        assertThatThrownBy(() -> service.count(7L))
+                .isInstanceOfSatisfying(CameraUrlUnreadableException.class, e -> {
+                    assertThat(e.getStatus().value()).isEqualTo(409);
+                    assertThat(e.getProperties()).containsEntry("code", "CAMERA_URL_UNREADABLE");
+                });
+        verify(cameraCountService, never()).count(anyString(), anyInt(), anyString());
+        verifyNothingWasWritten();
+    }
+
+    @Test
+    @DisplayName("conteo manual sin clave de cifrado: se propaga el 503 de cifrado, no el 409")
+    void countWithoutKeyPropagatesEncryptionUnavailable() {
+        givenClassroom(available());
+        when(repository.findById(7L)).thenReturn(Optional.of(storedCamera(7L)));
+        var withoutKey = serviceWith(new CameraUrlCipher(new OccupancyProperties()));
+
+        assertThatThrownBy(() -> withoutKey.count(7L))
+                .isInstanceOf(CameraEncryptionUnavailableException.class)
+                .isNotInstanceOf(CameraUrlUnreadableException.class);
+        verify(cameraCountService, never()).count(anyString(), anyInt(), anyString());
+    }
+
+    @Test
+    @DisplayName("conteo manual: el 503 del servicio se propaga igual, con Retry-After")
+    void countPropagatesUnavailableWithRetryAfter() {
+        givenClassroom(available());
+        when(repository.findById(7L)).thenReturn(Optional.of(cameraWithUrl(URL)));
+        when(settingsReader.getInt(SettingKey.OCCUPANCY_MEASUREMENT_SAMPLES)).thenReturn(7);
+        CameraCountUnavailableException error = CameraCountUnavailableException.retryAfter("ocupado", "30");
+        when(cameraCountService.count(URL, 7, "manual-7")).thenThrow(error);
+
+        assertThatThrownBy(() -> service.count(7L))
+                .isSameAs(error)
+                .isInstanceOfSatisfying(CameraCountUnavailableException.class,
+                        e -> assertThat(e.getHeaders()).containsEntry("Retry-After", "30"));
+        verifyNothingWasWritten();
+    }
+
+    @Test
+    @DisplayName("estado del servicio: devuelve lo que informa cameracount")
+    void serviceHealthDelegates() {
+        CameraCountHealthResponseDto health = new CameraCountHealthResponseDto(true, "yolo", "1.0", "m");
+        when(cameraCountService.health()).thenReturn(health);
+
+        assertThat(service.serviceHealth()).isSameAs(health);
+        verifyNoInteractions(repository, planningService);
     }
 }

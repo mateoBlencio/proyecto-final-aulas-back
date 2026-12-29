@@ -1,0 +1,21 @@
+meta {
+  name: Contar personas en el aula
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/v1/classrooms/1/camera/count
+  body: none
+  auth: inherit
+}
+
+docs {
+  Cuenta personas con la cámara guardada del aula y no guarda el resultado.
+  Tarda unos 25 s y hasta 90 s. Devuelve classroomId, maskedUrl y count.
+  404 si el aula no existe o no tiene cámara, 403 fuera del alcance, 409 si la
+  URL guardada no se puede descifrar, 422 si el servicio rechaza la URL, 503 si
+  el servicio está ocupado, caído o deshabilitado (con Retry-After si lo
+  informa), 502 ante otro error del servicio. Requiere
+  PERM_CLASSROOM_CAMERA_MANAGE.
+}

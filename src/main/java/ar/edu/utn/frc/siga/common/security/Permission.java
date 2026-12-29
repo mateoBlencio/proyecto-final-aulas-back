@@ -39,8 +39,6 @@ public enum Permission {
     ROOM_REQUEST_READ(ScopeType.GLOBAL),
     ROOM_REQUEST_WRITE(ScopeType.GLOBAL),
 
-    CAMERA_COUNT_RUN(ScopeType.GLOBAL),
-
     CLASSROOM_CAMERA_READ(ScopeType.BUILDING),
     CLASSROOM_CAMERA_MANAGE(ScopeType.BUILDING),
 

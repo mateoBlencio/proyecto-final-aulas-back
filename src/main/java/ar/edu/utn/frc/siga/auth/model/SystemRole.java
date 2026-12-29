@@ -34,7 +34,6 @@ public enum SystemRole {
             Permission.ROOM_REQUEST_READ,
             Permission.ROOM_REQUEST_WRITE,
             Permission.DASHBOARD_READ,
-            Permission.CAMERA_COUNT_RUN,
             Permission.CLASSROOM_CAMERA_READ,
             Permission.CLASSROOM_CAMERA_MANAGE)),
 

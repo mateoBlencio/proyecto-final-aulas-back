@@ -2,10 +2,14 @@ package ar.edu.utn.frc.siga.occupancy;
 
 import ar.edu.utn.frc.siga.AbstractIntegrationTest;
 import ar.edu.utn.frc.siga.auth.model.SystemRole;
+import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountHealthResponseDto;
+import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountResponseDto;
 import ar.edu.utn.frc.siga.cameracount.dto.response.CameraProbeResponseDto;
+import ar.edu.utn.frc.siga.cameracount.exception.CameraCountUnauthorizedException;
 import ar.edu.utn.frc.siga.cameracount.exception.CameraCountFailedException;
 import ar.edu.utn.frc.siga.cameracount.exception.CameraCountUnavailableException;
 import ar.edu.utn.frc.siga.cameracount.exception.InvalidCameraUrlException;
+import ar.edu.utn.frc.siga.cameracount.model.CameraCountStatus;
 import ar.edu.utn.frc.siga.cameracount.model.CameraProbeFailure;
 import ar.edu.utn.frc.siga.cameracount.service.CameraCountService;
 import ar.edu.utn.frc.siga.common.security.ScopeType;
@@ -40,10 +44,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -149,6 +157,22 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
         objectMapper.readTree(perform(client, get(CAMERAS), 200))
                 .forEach(node -> ids.add(node.get("classroomId").asLong()));
         return ids;
+    }
+
+    private static final String COUNT = CAMERA + "/count";
+    private static final String HEALTH = CAMERAS + "/service-health";
+
+    private static MockHttpServletRequestBuilder postCount(long id) {
+        return post(COUNT, id);
+    }
+
+    private void cameraCounts() {
+        doReturn(new CameraCountResponseDto(CameraCountStatus.OK, 12, 12.4, 5, 5, Instant.now(), 900L, "modelo"))
+                .when(cameraCountService).count(anyString(), anyInt(), anyString());
+    }
+
+    private int measurements() {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM medicion_camara", Integer.class);
     }
 
     private MockMvc auxiliarOf(Building target) {
@@ -451,7 +475,100 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
         cameraConnects();
         perform(mockMvc, postCamera(id, body(URL)), 409);
         perform(mockMvc, putCamera(id, body(OTHER_URL)), 200);
+        cameraCounts();
+        perform(mockMvc, postCount(id), 200);
+        doThrow(new InvalidCameraUrlException("rechazada"))
+                .when(cameraCountService).count(anyString(), anyInt(), anyString());
+        perform(mockMvc, postCount(id), 422);
 
         assertThat(output.getAll()).contains("La cámara no conecta").doesNotContain(USER, PASSWORD);
+    }
+
+    @Test
+    @DisplayName("conteo manual: 200 con enmascarada y conteo, el servicio recibe la URL en claro y no se guarda nada")
+    void manualCount() throws Exception {
+        long id = classroom.getId();
+        perform(mockMvc, postCamera(id, body(URL)), 201);
+        cameraCounts();
+        int before = measurements();
+
+        JsonNode response = objectMapper.readTree(perform(mockMvc, postCount(id), 200));
+
+        assertThat(response.get("classroomId").asLong()).isEqualTo(id);
+        assertThat(response.get("maskedUrl").asText()).isEqualTo(MASKED);
+        assertThat(response.get("count").get("people").asInt()).isEqualTo(12);
+        verify(cameraCountService).count(eq(URL), anyInt(), eq("manual-" + id));
+        assertThat(measurements()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("conteo manual: 503 con Retry-After, 422 y 502 según el error del servicio")
+    void manualCountErrors() throws Exception {
+        long id = classroom.getId();
+        perform(mockMvc, postCamera(id, body(URL)), 201);
+
+        doThrow(CameraCountUnavailableException.retryAfter("ocupado", "10"))
+                .when(cameraCountService).count(anyString(), anyInt(), anyString());
+        mockMvc.perform(postCount(id)).andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "10"));
+
+        doThrow(new InvalidCameraUrlException("rechazada"))
+                .when(cameraCountService).count(anyString(), anyInt(), anyString());
+        perform(mockMvc, postCount(id), 422);
+
+        doThrow(new CameraCountUnauthorizedException("token"))
+                .when(cameraCountService).count(anyString(), anyInt(), anyString());
+        perform(mockMvc, postCount(id), 502);
+    }
+
+    @Test
+    @DisplayName("conteo manual sin cámara: 404 y el servicio no se llama")
+    void manualCountWithoutCamera() throws Exception {
+        perform(mockMvc, postCount(classroom.getId()), 404);
+
+        verify(cameraCountService, never()).count(anyString(), anyInt(), anyString());
+    }
+
+    @Test
+    @DisplayName("conteo manual con la URL guardada ilegible: 409 CAMERA_URL_UNREADABLE")
+    void manualCountWithUnreadableUrl() throws Exception {
+        long id = classroom.getId();
+        perform(mockMvc, postCamera(id, body(URL)), 201);
+        jdbcTemplate.update("UPDATE aula_camara SET url_cifrada = 'v1:AAAA' WHERE id_aula = ?", id);
+
+        JsonNode problem = objectMapper.readTree(perform(mockMvc, postCount(id), 409));
+
+        assertThat(problem.get("code").asText()).isEqualTo("CAMERA_URL_UNREADABLE");
+        verify(cameraCountService, never()).count(anyString(), anyInt(), anyString());
+    }
+
+    @Test
+    @DisplayName("conteo manual y estado del servicio: auxiliar de otro edificio y CONSULTA 403, sin token 401")
+    void countAndHealthAuthorization() throws Exception {
+        long id = classroom.getId();
+        perform(mockMvc, postCamera(id, body(URL)), 201);
+        clearInvocations(cameraCountService);
+        MockMvc otherAuxiliar = auxiliarOf(data.edificio());
+        MockMvc consulta = mockMvcAsScoped("consulta-conteo-" + building.getId() + "@frc.utn.edu.ar",
+                SystemRole.CONSULTA, ScopeType.BUILDING, building.getId());
+        MockMvc anonymous = MockMvcBuilders.webAppContextSetup(webContext).apply(springSecurity()).build();
+
+        perform(otherAuxiliar, postCount(id), 403);
+        perform(consulta, postCount(id), 403);
+        perform(anonymous, postCount(id), 401);
+        perform(consulta, get(HEALTH), 403);
+        perform(anonymous, get(HEALTH), 401);
+        verifyNoInteractions(cameraCountService);
+    }
+
+    @Test
+    @DisplayName("estado del servicio: 200 con ready, estimator y version")
+    void serviceHealth() throws Exception {
+        when(cameraCountService.health()).thenReturn(new CameraCountHealthResponseDto(true, "yolo", "1.2.3", "m"));
+
+        mockMvc.perform(get(HEALTH)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ready").value(true))
+                .andExpect(jsonPath("$.estimator").value("yolo"))
+                .andExpect(jsonPath("$.version").value("1.2.3"));
     }
 }

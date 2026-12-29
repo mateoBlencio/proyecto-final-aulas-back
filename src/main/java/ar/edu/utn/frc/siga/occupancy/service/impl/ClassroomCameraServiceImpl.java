@@ -2,6 +2,8 @@ package ar.edu.utn.frc.siga.occupancy.service.impl;
 
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.cameracount.client.RtspUrls;
+import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountHealthResponseDto;
+import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountResponseDto;
 import ar.edu.utn.frc.siga.cameracount.dto.response.CameraProbeResponseDto;
 import ar.edu.utn.frc.siga.cameracount.exception.CameraCountFailedException;
 import ar.edu.utn.frc.siga.cameracount.exception.CameraCountUnavailableException;
@@ -14,8 +16,10 @@ import ar.edu.utn.frc.siga.common.security.BuildingScopeResolver;
 import ar.edu.utn.frc.siga.common.security.Permission;
 import ar.edu.utn.frc.siga.common.util.Maps;
 import ar.edu.utn.frc.siga.occupancy.dto.request.ClassroomCameraRequestDto;
+import ar.edu.utn.frc.siga.occupancy.dto.response.ClassroomCameraCountResponseDto;
 import ar.edu.utn.frc.siga.occupancy.dto.response.ClassroomCameraResponseDto;
 import ar.edu.utn.frc.siga.occupancy.exception.CameraNotConnectingException;
+import ar.edu.utn.frc.siga.occupancy.exception.CameraUrlUnreadableException;
 import ar.edu.utn.frc.siga.occupancy.exception.CameraProbeUnavailableException;
 import ar.edu.utn.frc.siga.occupancy.exception.ClassroomCameraAlreadyExistsException;
 import ar.edu.utn.frc.siga.occupancy.exception.ClassroomUnavailableForCameraException;
@@ -23,6 +27,8 @@ import ar.edu.utn.frc.siga.occupancy.model.ClassroomCamera;
 import ar.edu.utn.frc.siga.occupancy.repository.ClassroomCameraRepository;
 import ar.edu.utn.frc.siga.occupancy.service.ClassroomCameraService;
 import ar.edu.utn.frc.siga.occupancy.service.MeasurementPlanningService;
+import ar.edu.utn.frc.siga.settings.api.SettingsReader;
+import ar.edu.utn.frc.siga.settings.model.SettingKey;
 import ar.edu.utn.frc.siga.space.dto.response.ClassroomResponseDto;
 import ar.edu.utn.frc.siga.space.service.ClassroomService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -48,19 +54,21 @@ class ClassroomCameraServiceImpl implements ClassroomCameraService {
     private final BuildingScopeResolver scopeResolver;
     private final CameraUrlCipher cipher;
     private final MeasurementPlanningService planningService;
+    private final SettingsReader settingsReader;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
     ClassroomCameraServiceImpl(ClassroomCameraRepository cameraRepository, ClassroomService classroomService,
                                CameraCountService cameraCountService, BuildingScopeResolver scopeResolver,
-                               CameraUrlCipher cipher, MeasurementPlanningService planningService, Clock clock,
-                               PlatformTransactionManager transactionManager) {
+                               CameraUrlCipher cipher, MeasurementPlanningService planningService,
+                               SettingsReader settingsReader, Clock clock, PlatformTransactionManager transactionManager) {
         this.cameraRepository = cameraRepository;
         this.classroomService = classroomService;
         this.cameraCountService = cameraCountService;
         this.scopeResolver = scopeResolver;
         this.cipher = cipher;
         this.planningService = planningService;
+        this.settingsReader = settingsReader;
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
@@ -142,6 +150,27 @@ class ClassroomCameraServiceImpl implements ClassroomCameraService {
         requireClassroom(classroomId, Permission.CLASSROOM_CAMERA_MANAGE);
         cameraRepository.delete(requireCamera(classroomId));
         planningService.discardClassroom(classroomId);
+    }
+
+    // Sin transacción: el conteo tarda hasta 90 s y no escribe nada.
+    @Override
+    public ClassroomCameraCountResponseDto count(Long classroomId) {
+        requireClassroom(classroomId, Permission.CLASSROOM_CAMERA_MANAGE);
+        ClassroomCamera camera = requireCamera(classroomId);
+        String url;
+        try {
+            url = cipher.decrypt(classroomId, camera.getEncryptedUrl());
+        } catch (IllegalStateException e) {
+            throw new CameraUrlUnreadableException(classroomId);
+        }
+        CameraCountResponseDto result = cameraCountService.count(url,
+                settingsReader.getInt(SettingKey.OCCUPANCY_MEASUREMENT_SAMPLES), "manual-" + classroomId);
+        return new ClassroomCameraCountResponseDto(classroomId, camera.getMaskedUrl(), result);
+    }
+
+    @Override
+    public CameraCountHealthResponseDto serviceHealth() {
+        return cameraCountService.health();
     }
 
     private ClassroomResponseDto requireClassroom(Long classroomId, Permission permission) {
