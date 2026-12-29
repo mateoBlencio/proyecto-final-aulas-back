@@ -42,6 +42,9 @@ public enum Permission {
 
     CAMERA_COUNT_RUN(ScopeType.GLOBAL),
 
+    CLASSROOM_CAMERA_READ(ScopeType.BUILDING),
+    CLASSROOM_CAMERA_MANAGE(ScopeType.BUILDING),
+
     SETTINGS_READ(ScopeType.GLOBAL),
     SETTINGS_WRITE(ScopeType.GLOBAL),
     INGEST_RUN(ScopeType.GLOBAL),

@@ -121,7 +121,7 @@ class CameraCountConfigurationTest {
 
         CameraCountHealthResponseDto health = clientFor(baseUrl, "clave-test", Duration.ofSeconds(5)).health();
 
-        assertThat(health).isEqualTo(new CameraCountHealthResponseDto(true, "yolo", "0.1.0"));
+        assertThat(health).isEqualTo(new CameraCountHealthResponseDto(true, "yolo", "0.1.0", null));
         assertThat(received).singleElement().satisfies(request -> {
             assertThat(request.method()).isEqualTo("GET");
             assertThat(request.path()).isEqualTo("/health");
@@ -205,7 +205,7 @@ class CameraCountConfigurationTest {
                 "siga.camera-count.url=" + baseUrl,
                 "siga.camera-count.api-key=clave-del-contexto").run(context -> {
             assertThat(context.getBean(CameraCountService.class).health())
-                    .isEqualTo(new CameraCountHealthResponseDto(true, "yolo", "0.1.0"));
+                    .isEqualTo(new CameraCountHealthResponseDto(true, "yolo", "0.1.0", null));
             assertThat(received).singleElement().satisfies(request -> {
                 assertThat(request.path()).isEqualTo("/health");
                 assertThat(request.apiKey()).isEqualTo("clave-del-contexto");

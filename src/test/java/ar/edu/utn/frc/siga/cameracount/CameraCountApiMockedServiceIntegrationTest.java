@@ -41,7 +41,7 @@ class CameraCountApiMockedServiceIntegrationTest extends AbstractIntegrationTest
     @DisplayName("POST con el service mockeado: el JSON real trae measuredAt en ISO-8601 y durationMs en milisegundos")
     void realJsonHasIsoInstantAndDurationInMillis() throws Exception {
         when(service.count(RTSP, 3)).thenReturn(new CameraCountResponseDto(CameraCountStatus.OK, 3, 3.4086, 3, 3,
-                Instant.parse("2026-10-24T03:43:43Z"), 24117L));
+                Instant.parse("2026-10-24T03:43:43Z"), 24117L, null));
 
         mockMvc.perform(postCount("{\"rtspUrl\":\"" + RTSP + "\",\"samples\":3}"))
                 .andExpect(status().isOk())
@@ -79,7 +79,7 @@ class CameraCountApiMockedServiceIntegrationTest extends AbstractIntegrationTest
     @Test
     @DisplayName("GET /health con el service mockeado: 200 con ready, estimator y version")
     void healthReturnsServiceState() throws Exception {
-        when(service.health()).thenReturn(new CameraCountHealthResponseDto(true, "yolo", "0.1.0"));
+        when(service.health()).thenReturn(new CameraCountHealthResponseDto(true, "yolo", "0.1.0", null));
 
         mockMvc.perform(get(HEALTH))
                 .andExpect(status().isOk())

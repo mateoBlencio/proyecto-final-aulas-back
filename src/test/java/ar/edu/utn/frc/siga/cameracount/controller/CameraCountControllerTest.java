@@ -78,7 +78,7 @@ class CameraCountControllerTest {
     @DisplayName("POST válido: 200 con todos los campos, durationMs en milisegundos, y el service recibe la URL y samples")
     void validPostReturnsMappedCount() throws Exception {
         when(service.count(RTSP, 5)).thenReturn(new CameraCountResponseDto(CameraCountStatus.OK, 3, 3.4086, 5, 4,
-                Instant.parse("2026-10-24T03:43:43Z"), 24117L));
+                Instant.parse("2026-10-24T03:43:43Z"), 24117L, null));
 
         ResultActions result = postCount(body(RTSP, 5))
                 .andExpect(status().isOk())
@@ -98,7 +98,7 @@ class CameraCountControllerTest {
     @DisplayName("POST sin samples: el service recibe null")
     void missingSamplesReachesServiceAsNull() throws Exception {
         when(service.count(RTSP, null)).thenReturn(new CameraCountResponseDto(CameraCountStatus.OK, 1, 1.0, 5, 5,
-                Instant.parse("2026-10-24T03:43:43Z"), 2000L));
+                Instant.parse("2026-10-24T03:43:43Z"), 2000L, null));
 
         postCount(body(RTSP, null))
                 .andExpect(status().isOk())
@@ -111,7 +111,7 @@ class CameraCountControllerTest {
     @DisplayName("POST con NO_SIGNAL: 200 con status NO_SIGNAL y sin people ni estimate")
     void noSignalIsAValidResponse() throws Exception {
         when(service.count(RTSP, 3)).thenReturn(new CameraCountResponseDto(CameraCountStatus.NO_SIGNAL, null, null, 3, 0,
-                Instant.parse("2026-10-24T03:43:43Z"), 1200L));
+                Instant.parse("2026-10-24T03:43:43Z"), 1200L, null));
 
         postCount(body(RTSP, 3))
                 .andExpect(status().isOk())
@@ -130,7 +130,7 @@ class CameraCountControllerTest {
     @DisplayName("rtsp:// y rtsps:// en cualquier combinación de mayúsculas pasan y se mandan al service sin cambios")
     void rtspSchemeIsCaseInsensitive(String url) throws Exception {
         when(service.count(url, null)).thenReturn(new CameraCountResponseDto(CameraCountStatus.OK, 1, 1.0, 5, 5,
-                Instant.parse("2026-10-24T03:43:43Z"), 10L));
+                Instant.parse("2026-10-24T03:43:43Z"), 10L, null));
 
         postCount(body(url, null)).andExpect(status().isOk());
 
@@ -142,7 +142,7 @@ class CameraCountControllerTest {
     void urlAtMaximumLengthIsAccepted() throws Exception {
         String url = "rtsp://" + "a".repeat(2041);
         when(service.count(url, null)).thenReturn(new CameraCountResponseDto(CameraCountStatus.OK, 1, 1.0, 5, 5,
-                Instant.parse("2026-10-24T03:43:43Z"), 10L));
+                Instant.parse("2026-10-24T03:43:43Z"), 10L, null));
 
         postCount(body(url, null)).andExpect(status().isOk());
 
@@ -154,7 +154,7 @@ class CameraCountControllerTest {
     @DisplayName("samples 1 y 10 (extremos del rango) pasan al service")
     void samplesAtRangeBoundariesAreAccepted(int samples) throws Exception {
         when(service.count(RTSP, samples)).thenReturn(new CameraCountResponseDto(CameraCountStatus.OK, 1, 1.0, samples, samples,
-                Instant.parse("2026-10-24T03:43:43Z"), 10L));
+                Instant.parse("2026-10-24T03:43:43Z"), 10L, null));
 
         postCount(body(RTSP, samples)).andExpect(status().isOk());
 
@@ -253,7 +253,7 @@ class CameraCountControllerTest {
     @Test
     @DisplayName("GET /health con el modelo listo: 200 con ready, estimator y version")
     void healthReturnsReadyService() throws Exception {
-        when(service.health()).thenReturn(new CameraCountHealthResponseDto(true, "yolo", "0.1.0"));
+        when(service.health()).thenReturn(new CameraCountHealthResponseDto(true, "yolo", "0.1.0", null));
 
         mockMvc.perform(get(HEALTH))
                 .andExpect(status().isOk())
@@ -265,7 +265,7 @@ class CameraCountControllerTest {
     @Test
     @DisplayName("GET /health con el modelo cargando: 200 con ready=false")
     void healthReturnsNotReadyWhileLoadingModel() throws Exception {
-        when(service.health()).thenReturn(new CameraCountHealthResponseDto(false, null, "0.1.0"));
+        when(service.health()).thenReturn(new CameraCountHealthResponseDto(false, null, "0.1.0", null));
 
         mockMvc.perform(get(HEALTH))
                 .andExpect(status().isOk())

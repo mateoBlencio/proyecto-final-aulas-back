@@ -13,5 +13,6 @@ public record RawCount(
         @JsonProperty("muestras_pedidas") int muestrasPedidas,
         @JsonProperty("muestras_ok") int muestrasOk,
         @JsonProperty("medido_en") Instant medidoEn,
-        @JsonProperty("duracion_ms") long duracionMs
+        @JsonProperty("duracion_ms") long duracionMs,
+        @JsonProperty("modelo") String modelo
 ) {}

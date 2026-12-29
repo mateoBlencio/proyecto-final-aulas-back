@@ -34,7 +34,9 @@ public enum SystemRole {
             Permission.ROOM_REQUEST_READ,
             Permission.ROOM_REQUEST_WRITE,
             Permission.DASHBOARD_READ,
-            Permission.CAMERA_COUNT_RUN)),
+            Permission.CAMERA_COUNT_RUN,
+            Permission.CLASSROOM_CAMERA_READ,
+            Permission.CLASSROOM_CAMERA_MANAGE)),
 
     CONSULTA(EnumSet.of(
             Permission.BUILDING_READ,
@@ -46,7 +48,8 @@ public enum SystemRole {
             Permission.ALLOCATION_READ,
             Permission.CONFLICT_READ,
             Permission.ROOM_REQUEST_READ,
-            Permission.DASHBOARD_READ));
+            Permission.DASHBOARD_READ,
+            Permission.CLASSROOM_CAMERA_READ));
 
     private final Set<Permission> permissions;
 

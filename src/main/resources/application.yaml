@@ -13,11 +13,11 @@ spring:
         max-page-size: 200
         default-page-size: 20
 
-  # Hay 8 @Scheduled: con el pool por defecto (1 hilo) una tarea lenta atrasa a las demás.
+  # Hay 11 @Scheduled: con el pool por defecto (1 hilo) una tarea lenta atrasa a las demás.
   task:
     scheduling:
       pool:
-        size: 4
+        size: 5
 
   datasource:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
@@ -233,6 +233,27 @@ siga:
         default-value: "60"
         min: "5"
         max: "1440"
+      - key: occupancy.measurement.marginMinutes
+        default-value: "20"
+        min: "0"
+        max: "120"
+      - key: occupancy.measurement.twoSamplesMaxMinutes
+        default-value: "120"
+        min: "1"
+        max: "1440"
+      - key: occupancy.measurement.threeSamplesMaxMinutes
+        default-value: "180"
+        min: "1"
+        max: "1440"
+      # Con menos de 3 el servicio de conteo siempre responde sin_senal (muestras_minimas).
+      - key: occupancy.measurement.samples
+        default-value: "5"
+        min: "3"
+        max: "10"
+      - key: occupancy.measurement.retryMinutes
+        default-value: "5"
+        min: "1"
+        max: "60"
   optimizer:
     parallel-solver-count: AUTO
     environment-mode: NO_ASSERT
@@ -303,6 +324,21 @@ siga:
     api-key: ${CONTEO_API_KEY:}
     connect-timeout: 5s
     read-timeout: ${CONTEO_TIMEOUT_SEG:90}s
+  occupancy:
+    camera-url-key: ${CAMERA_URL_KEY}
+    planning:
+      enabled: ${OCCUPANCY_PLANNING_ENABLED:true}
+      interval: PT10M
+      horizon-days: 2
+    worker:
+      enabled: ${OCCUPANCY_WORKER_ENABLED:false}
+      interval: PT15S
+      lease: PT5M
+      unavailable-pause: PT2M
+      unauthorized-pause: PT10M
+    closing:
+      enabled: ${OCCUPANCY_CLOSING_ENABLED:true}
+      interval: PT5M
   notifications:
     max-attempts: 5
     retry-interval: PT1M

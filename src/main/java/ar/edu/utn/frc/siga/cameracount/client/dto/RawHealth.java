@@ -7,5 +7,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 public record RawHealth(
         @JsonProperty("estado") String estado,
         @JsonProperty("estimador") String estimador,
-        @JsonProperty("version") String version
+        @JsonProperty("version") String version,
+        @JsonProperty("modelo") String modelo
 ) {}

@@ -7,6 +7,7 @@ import java.time.Instant;
 
 /**
  * {@code people} y {@code estimate} son null cuando {@code status} es {@link CameraCountStatus#NO_SIGNAL}.
+ * {@code model} es null si el servicio de conteo desplegado todavía no lo informa.
  */
 @NamedInterface("api")
 public record CameraCountResponseDto(
@@ -16,5 +17,6 @@ public record CameraCountResponseDto(
         int samplesRequested,
         int samplesOk,
         Instant measuredAt,
-        long durationMs
+        long durationMs,
+        String model
 ) {}

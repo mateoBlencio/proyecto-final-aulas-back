@@ -1,0 +1,16 @@
+meta {
+  name: Eliminar cámara del aula
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/v1/classrooms/1/camera
+  body: none
+  auth: inherit
+}
+
+docs {
+  Borrado definitivo (204). Funciona también con el aula dada de baja. 404 sin
+  cámara. Requiere PERM_CLASSROOM_CAMERA_MANAGE.
+}

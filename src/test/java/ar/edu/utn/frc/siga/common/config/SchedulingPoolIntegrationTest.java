@@ -20,16 +20,16 @@ class SchedulingPoolIntegrationTest extends AbstractIntegrationTest {
     private Environment environment;
 
     @Test
-    @DisplayName("el TaskScheduler de Boot tiene 4 hilos")
-    void taskSchedulerHasFourThreads() {
+    @DisplayName("el TaskScheduler de Boot tiene 5 hilos")
+    void taskSchedulerHasFiveThreads() {
         assertThat(taskScheduler).isInstanceOf(ThreadPoolTaskScheduler.class);
         assertThat(((ThreadPoolTaskScheduler) taskScheduler).getScheduledThreadPoolExecutor().getCorePoolSize())
-                .isEqualTo(4);
+                .isEqualTo(5);
     }
 
     @Test
-    @DisplayName("spring.task.scheduling.pool.size resuelve a 4")
-    void poolSizePropertyResolvesToFour() {
-        assertThat(environment.getProperty("spring.task.scheduling.pool.size", Integer.class)).isEqualTo(4);
+    @DisplayName("spring.task.scheduling.pool.size resuelve a 5")
+    void poolSizePropertyResolvesToFive() {
+        assertThat(environment.getProperty("spring.task.scheduling.pool.size", Integer.class)).isEqualTo(5);
     }
 }

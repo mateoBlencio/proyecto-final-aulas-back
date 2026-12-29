@@ -1,9 +1,12 @@
 package ar.edu.utn.frc.siga.cameracount.client;
 
+import org.springframework.modulith.NamedInterface;
+
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
 
+@NamedInterface("api")
 public final class RtspUrls {
 
     private static final String MASKED = "***";
@@ -24,6 +27,10 @@ public final class RtspUrls {
         String scheme = uri.getScheme();
         String host = uri.getHost();
         if (scheme == null || host == null || host.isEmpty()) {
+            return MASKED;
+        }
+        // Con #, ? o / sin codificar en la clave, URI toma usuario y parte de la clave como host y puerto.
+        if (uri.getRawUserInfo() == null && url.indexOf('@') >= 0) {
             return MASKED;
         }
         String port = uri.getPort() == -1 ? "" : ":" + uri.getPort();

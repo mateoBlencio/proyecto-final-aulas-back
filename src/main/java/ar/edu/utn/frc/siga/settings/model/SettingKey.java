@@ -95,7 +95,22 @@ public enum SettingKey {
             "SysAcad: cada cuánto envía"),
     SYSACAD_WRITE_VIEW_READ_INTERVAL_MINUTES(
             "sysacad.write.viewReadIntervalMinutes", SettingType.LONG, RiskLevel.SAFE, "sysacad", null,
-            "SysAcad: cada cuánto lee horarios");
+            "SysAcad: cada cuánto lee horarios"),
+    OCCUPANCY_MEASUREMENT_MARGIN_MINUTES(
+            "occupancy.measurement.marginMinutes", SettingType.INT, RiskLevel.SAFE, "occupancy", null,
+            "Asistencia: minutos sin medir al inicio y al final"),
+    OCCUPANCY_MEASUREMENT_TWO_SAMPLES_MAX_MINUTES(
+            "occupancy.measurement.twoSamplesMaxMinutes", SettingType.INT, RiskLevel.SAFE, "occupancy", null,
+            "Asistencia: duración máxima con 2 mediciones"),
+    OCCUPANCY_MEASUREMENT_THREE_SAMPLES_MAX_MINUTES(
+            "occupancy.measurement.threeSamplesMaxMinutes", SettingType.INT, RiskLevel.SAFE, "occupancy", null,
+            "Asistencia: duración máxima con 3 mediciones"),
+    OCCUPANCY_MEASUREMENT_SAMPLES(
+            "occupancy.measurement.samples", SettingType.INT, RiskLevel.SAFE, "occupancy", null,
+            "Asistencia: fotogramas por medición"),
+    OCCUPANCY_MEASUREMENT_RETRY_MINUTES(
+            "occupancy.measurement.retryMinutes", SettingType.INT, RiskLevel.SAFE, "occupancy", null,
+            "Asistencia: minutos entre reintentos de una medición");
 
     private final String key;
     private final SettingType type;

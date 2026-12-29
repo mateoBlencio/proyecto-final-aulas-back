@@ -1,0 +1,38 @@
+meta {
+  name: Agregar cámara del aula
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/classrooms/1/camera
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "rtspUrl": "{{cameraRtspUrl}}",
+    "allowUnverified": false
+  }
+}
+
+docs {
+  Carga la cámara de un aula sin cámara (201). 409 si ya tiene una o si el aula
+  no está disponible.
+
+  cameraRtspUrl es una variable secreta del entorno: cargarla en Bruno y no
+  escribirla en este archivo. Formato:
+  rtsp://usuario:clave@host:554/Streaming/Channels/101 (los caracteres
+  especiales de la clave van codificados, @ como %40).
+
+  El backend prueba la conexión antes de guardar (puede tardar 50 s). Si el
+  servicio de conteo no responde devuelve 503 (CAMERA_PROBE_UNAVAILABLE) y se
+  puede repetir con allowUnverified=true, que guarda la cámara como no
+  verificada. Con el conteo deshabilitado (dev-local, dev-snapshot) siempre
+  pasa eso.
+
+  Errores: 400 si rtspUrl no tiene el formato; 403 fuera de alcance; 422 si la
+  cámara no conecta (CAMERA_NOT_CONNECTING) o el servicio rechaza la URL; 503
+  si el entorno no tiene CAMERA_URL_KEY. Requiere PERM_CLASSROOM_CAMERA_MANAGE.
+}

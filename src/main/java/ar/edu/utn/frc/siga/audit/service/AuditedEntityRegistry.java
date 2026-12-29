@@ -42,6 +42,7 @@ public class AuditedEntityRegistry {
             Map.entry("DashboardSnapshotRegeneration", "Regeneración de informe del tablero"),
             Map.entry("Building", "Edificio"),
             Map.entry("Classroom", "Aula"),
+            Map.entry("ClassroomCamera", "Cámara de aula"),
             Map.entry("ClassroomType", "Tipo de aula"),
             Map.entry("ClassroomResource", "Recurso de aula"),
             Map.entry("ClassroomPermission", "Permiso de aula"),

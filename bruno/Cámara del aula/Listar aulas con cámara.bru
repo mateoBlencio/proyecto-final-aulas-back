@@ -1,0 +1,17 @@
+meta {
+  name: Listar aulas con cámara
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/classroom-cameras
+  body: none
+  auth: inherit
+}
+
+docs {
+  Aulas con cámara de los edificios al alcance del usuario, ordenadas por
+  edificio y número. La URL llega enmascarada en maskedUrl. Requiere
+  PERM_CLASSROOM_CAMERA_READ.
+}
