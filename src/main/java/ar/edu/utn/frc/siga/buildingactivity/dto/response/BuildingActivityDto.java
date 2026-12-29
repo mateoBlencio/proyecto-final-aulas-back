@@ -19,6 +19,12 @@ public record BuildingActivityDto(
         BuildingRef building,
         @Schema(description = "Null en los pedidos retomados antes de guardar este dato.")
         String eventLabel,
+        @Schema(description = "Materia de la clase, o el tipo de evento si no tiene materia. Null cuando eventLabel es null.")
+        String subjectName,
+        @Schema(description = "Código de curso de la comisión. Null si la clase no tiene comisión.")
+        String commissionCode,
+        @Schema(description = "Parcial, Trabajo práctico, Examen final, Conferencia o Evento. Null en una clase de cursada.")
+        String eventKind,
         @Schema(description = "En UPCOMING la próxima clase, en PAST la última, en TAKEN_OVER la del pedido (null en un cambio regular).")
         LocalDate date,
         LocalTime startTime,
@@ -49,7 +55,8 @@ public record BuildingActivityDto(
     }
 
     public BuildingActivityDto withActor(AuditUser user) {
-        return new BuildingActivityDto(id, activityId, type, building, eventLabel, date, startTime, endTime, lastDate,
+        return new BuildingActivityDto(id, activityId, type, building, eventLabel, subjectName,
+                commissionCode, eventKind, date, startTime, endTime, lastDate,
                 classCount, fromClassroom, toClassroom, source, reason, actor, user.fullName(), user.id(), user.photoVersion(),
                 user.avatar(), occurredAt, seen, roomRequestItem);
     }

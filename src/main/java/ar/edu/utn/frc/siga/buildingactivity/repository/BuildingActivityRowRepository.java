@@ -41,6 +41,26 @@ public class BuildingActivityRowRepository {
     public record Viewer(String user, BuildingScope scope, Instant now) {
     }
 
+    /**
+     * The saved label reads "subject · commission · kind" and any part can be missing. Older rows were saved without the
+     * commission, so it falls back to the one of the class.
+     */
+    private static final String LABEL_PARTS = """
+            CROSS JOIN LATERAL (
+                SELECT partes[1] AS materia,
+                       coalesce(CASE WHEN partes[2] <> ALL (tipos) THEN partes[2] END, (
+                           SELECT co.codigo_curso FROM actividad_edificio_clase k
+                           JOIN ocurrencia o ON o.id_ocurrencia = k.id_ocurrencia
+                           JOIN evento_academico e ON e.id_evento_academico = o.id_evento_academico
+                           JOIN comision co ON co.id_comision = e.id_comision
+                           WHERE k.id_renglon = r.id_renglon LIMIT 1)) AS comision,
+                       CASE WHEN cardinality(partes) > 1 AND partes[cardinality(partes)] <> 'Clase'
+                                 AND partes[cardinality(partes)] = ANY (tipos) THEN partes[cardinality(partes)] END AS tipo_evento
+                FROM (SELECT string_to_array(r.clase, ' · ') AS partes, ARRAY['Clase', 'Parcial', 'Trabajo práctico',
+                             'Examen final', 'Conferencia', 'Evento'] AS tipos) etiqueta
+            ) dato
+            """;
+
     private static final String ROWS = """
             WITH limite AS (
                 SELECT coalesce((SELECT id_ultima_actividad FROM actividad_edificio_visto WHERE usuario = :user), 0) AS id,
@@ -48,7 +68,7 @@ public class BuildingActivityRowRepository {
                         JOIN usuario_aud ua ON ua.id_usuario = u.id_usuario JOIN revinfo r ON r.rev = ua.rev
                         WHERE lower(u.correo) = lower(:user)) AT TIME ZONE 'America/Argentina/Buenos_Aires' AS alta
             ), movimiento AS (
-                SELECT r.*, a.tipo, a.id_edificio, a.nombre_edificio, a.usuario, a.origen, a.motivo, a.ocurrido_en, a.solicitud,
+                SELECT r.*, dato.*, a.tipo, a.id_edificio, a.nombre_edificio, a.usuario, a.origen, a.motivo, a.ocurrido_en, a.solicitud,
                        (a.id_actividad_edificio <= limite.id OR a.usuario = :user
                         OR coalesce(a.ocurrido_en <= limite.alta, false)
                         OR EXISTS (SELECT 1 FROM actividad_edificio_renglon_visto v
@@ -56,6 +76,7 @@ public class BuildingActivityRowRepository {
                 FROM actividad_edificio_renglon r
                 JOIN actividad_edificio a ON a.id_actividad_edificio = r.id_actividad_edificio
                 CROSS JOIN limite
+                %s
                 WHERE true%s
             ), renglon AS (
                 SELECT m.*, c.total, c.quedan, c.proxima, c.ultima,
@@ -71,9 +92,6 @@ public class BuildingActivityRowRepository {
                 WHERE (m.tipo = 'ROOM_REQUEST_TAKEN_OVER' OR c.total > 0)%s
             )
             """;
-
-    private static final String NEWEST_FIRST = " ORDER BY ocurrido_en DESC, id_renglon DESC";
-    private static final String NEXT_CLASS_FIRST = " ORDER BY proxima, hora_inicio, clase, id_renglon";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -134,6 +152,7 @@ public class BuildingActivityRowRepository {
     }
 
     public Page<BuildingActivityDto> find(BuildingActivityCriteria criteria, Viewer viewer, Pageable pageable) {
+        String order = BuildingActivitySort.toSql(pageable.getSort(), criteria.tab());
         MapSqlParameterSource params = params(viewer);
         String rows = rows(criteria, viewer, params);
         Long total = jdbc.queryForObject(rows + "SELECT count(*) FROM renglon", params, Long.class);
@@ -141,7 +160,6 @@ public class BuildingActivityRowRepository {
             return new PageImpl<>(List.of(), pageable, total == null ? 0 : total);
         }
         params.addValue("limit", pageable.getPageSize()).addValue("offset", pageable.getOffset());
-        String order = criteria.tab() == BuildingActivityTab.UPCOMING ? NEXT_CLASS_FIRST : NEWEST_FIRST;
         return new PageImpl<>(jdbc.query(rows + "SELECT * FROM renglon" + order + " LIMIT :limit OFFSET :offset",
                 params, this::toDto), pageable, total);
     }
@@ -185,7 +203,7 @@ public class BuildingActivityRowRepository {
         add(movement, params, " AND a.origen = :source", "source",
                 criteria.source() == null ? null : criteria.source().name());
         add(movement, params, " AND lower(a.usuario) LIKE lower(:actor) ESCAPE '\\'", "actor", pattern(criteria.actor()));
-        add(movement, params, " AND " + LikePatterns.everyWord("q", "r.clase", "'aula'", "r.aula_desde ->> 'roomNumber'",
+        add(movement, params, " AND " + LikePatterns.everyWord("q", "r.clase", "dato.comision", "'aula'", "r.aula_desde ->> 'roomNumber'",
                 "r.aula_hasta ->> 'roomNumber'", "a.solicitud ->> 'teacherName'", "a.usuario",
                 "(SELECT u.nombre || ' ' || u.apellido FROM usuario u WHERE u.correo = a.usuario)"),
                 "q", LikePatterns.words(criteria.q()));
@@ -198,7 +216,7 @@ public class BuildingActivityRowRepository {
                 case TAKEN_OVER -> " AND m.tipo = 'ROOM_REQUEST_TAKEN_OVER'";
             });
         }
-        return ROWS.formatted(movement, row);
+        return ROWS.formatted(LABEL_PARTS, movement, row);
     }
 
     private static String pattern(String text) {
@@ -223,7 +241,8 @@ public class BuildingActivityRowRepository {
         LocalDate date = tab == BuildingActivityTab.UPCOMING ? rs.getObject("proxima", LocalDate.class) : last;
         return new BuildingActivityDto(rs.getLong("id_renglon"), rs.getLong("id_actividad_edificio"),
                 BuildingActivityType.valueOf(rs.getString("tipo")),
-                new BuildingRef(rs.getLong("id_edificio"), rs.getString("nombre_edificio")), rs.getString("clase"), date,
+                new BuildingRef(rs.getLong("id_edificio"), rs.getString("nombre_edificio")), rs.getString("clase"),
+                rs.getString("materia"), rs.getString("comision"), rs.getString("tipo_evento"), date,
                 rs.getObject("hora_inicio", LocalTime.class), rs.getObject("hora_fin", LocalTime.class), last,
                 rs.getInt(tab == BuildingActivityTab.UPCOMING ? "quedan" : "total"),
                 read(rs.getString("aula_desde"), ClassroomRef.class), read(rs.getString("aula_hasta"), ClassroomRef.class),

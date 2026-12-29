@@ -40,7 +40,8 @@ public class BuildingActivityController {
     @Operation(summary = "Listar movimientos",
                description = "Un renglón por materia, día, horario y aulas de cada operación, dentro de los edificios del "
                        + "usuario. UPCOMING tiene alguna clase por terminar y ordena por la próxima; PAST y TAKEN_OVER, "
-                       + "de lo más nuevo a lo más viejo ('sort' se ignora). Si una clase se vuelve a mover, queda solo en el "
+                       + "de lo más nuevo a lo más viejo. 'sort' acepta date, time, subject, commission, from, to y author "
+                       + "(otro campo da 400). Si una clase se vuelve a mover, queda solo en el "
                        + "último renglón. from/to filtran por fecha del movimiento; 'q' busca en clase, número de aula, "
                        + "docente y autor.")
     public ResponseEntity<Page<BuildingActivityDto>> find(
