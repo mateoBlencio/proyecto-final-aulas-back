@@ -13,5 +13,6 @@ public class ClassroomCameraAlreadyExistsException extends SigaAppException {
     public ClassroomCameraAlreadyExistsException(Long classroomId) {
         super(HttpStatus.CONFLICT, "El aula ya tiene cámara",
                 "El aula " + classroomId + " ya tiene una cámara cargada.");
+        withProperty("code", "CAMERA_ALREADY_EXISTS");
     }
 }

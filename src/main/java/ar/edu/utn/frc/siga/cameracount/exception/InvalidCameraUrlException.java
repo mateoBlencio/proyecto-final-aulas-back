@@ -14,5 +14,6 @@ public class InvalidCameraUrlException extends SigaAppException {
 
     public InvalidCameraUrlException(String detail) {
         super(HttpStatus.UNPROCESSABLE_ENTITY, "URL de cámara inválida", detail);
+        withProperty("code", "CAMERA_URL_INVALID");
     }
 }

@@ -38,6 +38,14 @@ public class SettingValueValidator {
         }
     }
 
+    /** Una clase de hasta {@code twoSamplesMax} minutos lleva 2 mediciones; hasta {@code threeSamplesMax}, 3. */
+    public void validateMeasurementCuts(int twoSamplesMax, int threeSamplesMax) {
+        if (twoSamplesMax >= threeSamplesMax) {
+            throw new InvalidSettingValueException("El máximo de minutos para 2 mediciones (" + twoSamplesMax
+                    + ") debe ser menor que el máximo para 3 mediciones (" + threeSamplesMax + ")");
+        }
+    }
+
     private int validateInt(SettingKey key, String value) {
         int parsed = parse(key, value, "un entero", () -> Integer.parseInt(value));
         checkBounds(key, parsed, boundOf(catalog.min(key)), boundOf(catalog.max(key)));

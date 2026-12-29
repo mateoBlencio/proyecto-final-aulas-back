@@ -16,9 +16,11 @@ public class CameraCountFailedException extends SigaAppException {
 
     public CameraCountFailedException(String detail) {
         super(HttpStatus.BAD_GATEWAY, TITLE, detail);
+        withProperty("code", "CAMERA_COUNT_FAILED");
     }
 
     public CameraCountFailedException(String detail, Throwable cause) {
         super(HttpStatus.BAD_GATEWAY, TITLE, detail, cause);
+        withProperty("code", "CAMERA_COUNT_FAILED");
     }
 }

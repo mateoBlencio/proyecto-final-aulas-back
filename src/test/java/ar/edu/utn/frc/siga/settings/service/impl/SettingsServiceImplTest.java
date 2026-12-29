@@ -175,4 +175,52 @@ class SettingsServiceImplTest {
         verify(store).write(SettingKey.PREVIEW_TTL_MINUTES, "60");
         verify(store, never()).getTime(any());
     }
+
+    @Test
+    @DisplayName("cortes de mediciones: 2 mediciones con máximo igual o mayor al de 3 lanza y no escribe")
+    void measurementTwoSamplesNotBelowThreeThrows() {
+        when(store.getInt(SettingKey.OCCUPANCY_MEASUREMENT_THREE_SAMPLES_MAX_MINUTES)).thenReturn(180);
+
+        assertThatThrownBy(() -> service.update(
+                SettingKey.OCCUPANCY_MEASUREMENT_TWO_SAMPLES_MAX_MINUTES.getKey(), "180"))
+                .isInstanceOf(InvalidSettingValueException.class)
+                .hasMessage("El máximo de minutos para 2 mediciones (180) debe ser menor que el máximo para "
+                        + "3 mediciones (180)");
+
+        verify(store, never()).write(any(), any());
+    }
+
+    @Test
+    @DisplayName("cortes de mediciones: bajar el de 3 por debajo del de 2 vigente lanza y no escribe")
+    void measurementThreeSamplesBelowCurrentTwoThrows() {
+        when(store.getInt(SettingKey.OCCUPANCY_MEASUREMENT_TWO_SAMPLES_MAX_MINUTES)).thenReturn(120);
+
+        assertThatThrownBy(() -> service.update(
+                SettingKey.OCCUPANCY_MEASUREMENT_THREE_SAMPLES_MAX_MINUTES.getKey(), "100"))
+                .isInstanceOf(InvalidSettingValueException.class);
+
+        verify(store, never()).write(any(), any());
+    }
+
+    @Test
+    @DisplayName("cortes de mediciones: un lote que sube los dos usa los valores pendientes")
+    void measurementCutsBatchUsesPendingValues() {
+        service.updateBatch(List.of(
+                item(SettingKey.OCCUPANCY_MEASUREMENT_TWO_SAMPLES_MAX_MINUTES, "200"),
+                item(SettingKey.OCCUPANCY_MEASUREMENT_THREE_SAMPLES_MAX_MINUTES, "240")));
+
+        verify(store).write(SettingKey.OCCUPANCY_MEASUREMENT_TWO_SAMPLES_MAX_MINUTES, "200");
+        verify(store).write(SettingKey.OCCUPANCY_MEASUREMENT_THREE_SAMPLES_MAX_MINUTES, "240");
+        verify(store, never()).getInt(any());
+    }
+
+    @Test
+    @DisplayName("cortes de mediciones: 2 un minuto por debajo del de 3 vigente pasa")
+    void measurementTwoSamplesOneBelowThreeWrites() {
+        when(store.getInt(SettingKey.OCCUPANCY_MEASUREMENT_THREE_SAMPLES_MAX_MINUTES)).thenReturn(180);
+
+        service.update(SettingKey.OCCUPANCY_MEASUREMENT_TWO_SAMPLES_MAX_MINUTES.getKey(), "179");
+
+        verify(store).write(SettingKey.OCCUPANCY_MEASUREMENT_TWO_SAMPLES_MAX_MINUTES, "179");
+    }
 }
