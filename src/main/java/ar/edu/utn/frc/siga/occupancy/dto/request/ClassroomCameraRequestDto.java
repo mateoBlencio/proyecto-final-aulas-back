@@ -16,7 +16,11 @@ public record ClassroomCameraRequestDto(
         String rtspUrl,
         @Schema(description = "Guarda la cámara como no verificada si el servicio de conteo no puede probarla. "
                 + "Omitido equivale a false.")
-        Boolean allowUnverified
+        Boolean allowUnverified,
+        @Schema(description = "Contraseña de quien hace el cambio.")
+        @NotBlank
+        @Size(max = 72)
+        String currentPassword
 ) {
 
     public boolean unverifiedAllowed() {

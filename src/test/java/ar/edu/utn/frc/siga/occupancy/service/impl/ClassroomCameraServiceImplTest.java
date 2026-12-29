@@ -137,7 +137,7 @@ class ClassroomCameraServiceImplTest {
     }
 
     private static ClassroomCameraRequestDto request(boolean allowUnverified) {
-        return new ClassroomCameraRequestDto(URL, allowUnverified);
+        return new ClassroomCameraRequestDto(URL, allowUnverified, "clave");
     }
 
     private ClassroomCamera savedCamera() {
@@ -365,7 +365,7 @@ class ClassroomCameraServiceImplTest {
     @DisplayName("URL que no se puede leer como URI: 422 sin probar")
     void unreadableUrlIsNotProbed() {
         givenClassroom(available());
-        var dto = new ClassroomCameraRequestDto("rtsp://camuser:pa%zz@172.16.1.10/1", true);
+        var dto = new ClassroomCameraRequestDto("rtsp://camuser:pa%zz@172.16.1.10/1", true, "clave");
 
         assertThatThrownBy(() -> service.add(7L, dto)).isInstanceOf(InvalidCameraUrlException.class);
         verifyNoInteractions(cameraCountService);

@@ -35,7 +35,7 @@ class ClassroomCameraCountDisabledIntegrationTest extends AbstractIntegrationTes
         Classroom classroom = data.aula(data.edificio());
         long id = classroom.getId();
         mockMvc.perform(post("/v1/classrooms/{id}/camera", id).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rtspUrl\":\"" + URL + "\",\"allowUnverified\":true}"))
+                        .content("{\"rtspUrl\":\"" + URL + "\",\"allowUnverified\":true,\"currentPassword\":\"integration-test-fixture-password\"}"))
                 .andExpect(status().isCreated());
         int before = measurements();
 

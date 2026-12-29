@@ -391,7 +391,8 @@ class AttendanceClosingIntegrationTest extends AbstractIntegrationTest {
         measured(occurrence, a, 1, 2, 17);
         long pending = insert(occurrence.getId(), occurrence.getId(), a, 2, 2, "PENDING", null);
 
-        mockMvc.perform(delete(CAMERA, a.getId())).andExpect(status().isNoContent());
+        mockMvc.perform(delete(CAMERA, a.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"integration-test-fixture-password\"}")).andExpect(status().isNoContent());
         closer.closeFinished();
 
         assertThat(row(pending).get("estado")).isEqualTo("DISCARDED");
@@ -421,7 +422,7 @@ class AttendanceClosingIntegrationTest extends AbstractIntegrationTest {
     private Classroom classroomWithCamera() throws Exception {
         Classroom classroom = classroom();
         mockMvc.perform(post(CAMERA, classroom.getId()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rtspUrl\":\"rtsp://u:p@172.16.1.10:554/Streaming/Channels/101\"}"))
+                        .content("{\"rtspUrl\":\"rtsp://u:p@172.16.1.10:554/Streaming/Channels/101\",\"currentPassword\":\"integration-test-fixture-password\"}"))
                 .andExpect(status().isCreated());
         return classroom;
     }

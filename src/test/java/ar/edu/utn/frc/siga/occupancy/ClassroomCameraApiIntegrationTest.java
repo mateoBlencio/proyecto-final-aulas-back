@@ -21,6 +21,8 @@ import ar.edu.utn.frc.siga.testsupport.IntegrationTestData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -108,12 +110,27 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
                 .when(cameraCountService).probe(anyString());
     }
 
+    private static final String CONFIRMATION = "\"currentPassword\":\"integration-test-fixture-password\"";
+
+    private static MockHttpServletRequestBuilder deleteCamera(long id) {
+        return deleteCamera(id, "{" + CONFIRMATION + "}");
+    }
+
+    private static MockHttpServletRequestBuilder deleteCamera(long id, String json) {
+        return delete(CAMERA, id).contentType(MediaType.APPLICATION_JSON).content(json);
+    }
+
+    private MockMvc buildingAdminOf(Building target) {
+        return mockMvcAsScoped("admin-camara-" + target.getId() + "@frc.utn.edu.ar", SystemRole.ADMINISTRADOR,
+                ScopeType.BUILDING, target.getId());
+    }
+
     private static String body(String url) {
-        return "{\"rtspUrl\":\"" + url + "\"}";
+        return "{\"rtspUrl\":\"" + url + "\"," + CONFIRMATION + "}";
     }
 
     private static String unverifiedBody(String url) {
-        return "{\"rtspUrl\":\"" + url + "\",\"allowUnverified\":true}";
+        return "{\"rtspUrl\":\"" + url + "\",\"allowUnverified\":true," + CONFIRMATION + "}";
     }
 
     private static MockHttpServletRequestBuilder postCamera(long id, String json) {
@@ -204,7 +221,7 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
                 .isAfter(Instant.parse(created.get("urlUpdatedAt").asText()));
         assertThat(decrypted(id)).isEqualTo(OTHER_URL);
 
-        perform(mockMvc, delete(CAMERA, id), 204);
+        perform(mockMvc, deleteCamera(id), 204);
         assertThat(rows(id)).isZero();
         perform(mockMvc, get(CAMERA, id), 404);
         assertThat(listedIds(mockMvc)).doesNotContain(id);
@@ -232,7 +249,7 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
 
         perform(mockMvc, putCamera(id, body(URL)), 404);
         perform(mockMvc, get(CAMERA, id), 404);
-        perform(mockMvc, delete(CAMERA, id), 404);
+        perform(mockMvc, deleteCamera(id), 404);
         verify(cameraCountService, never()).probe(anyString());
 
         perform(mockMvc, postCamera(id, body(URL)), 201);
@@ -248,7 +265,7 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
         perform(mockMvc, get(CAMERA, id), 404);
         perform(mockMvc, postCamera(id, body(URL)), 404);
         perform(mockMvc, putCamera(id, body(URL)), 404);
-        perform(mockMvc, delete(CAMERA, id), 404);
+        perform(mockMvc, deleteCamera(id), 404);
     }
 
     @Test
@@ -334,8 +351,8 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("AUXILIAR_AULICO opera en su edificio, el listado trae solo las suyas ordenadas, y en otro recibe 403")
-    void auxiliarIsLimitedToItsBuilding() throws Exception {
+    @DisplayName("AUTH-RN-02: el Administrador de edificio opera en el suyo, el listado trae solo las suyas ordenadas, y en otro recibe 403")
+    void buildingAdministratorIsLimitedToItsBuilding() throws Exception {
         int number = (int) IntegrationTestData.nextSeq();
         Classroom second = data.aulaConNumero(number + 2, building, data.tipoAulaPorDefecto(), 40);
         Classroom first = data.aulaConNumero(number + 1, building, data.tipoAulaPorDefecto(), 40);
@@ -343,12 +360,12 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
         Classroom foreign = data.aula(otherBuilding);
         perform(mockMvc, postCamera(foreign.getId(), body(URL)), 201);
         clearInvocations(cameraCountService);
-        MockMvc auxiliar = auxiliarOf(building);
+        MockMvc auxiliar = buildingAdminOf(building);
 
         perform(auxiliar, get(CAMERA, foreign.getId()), 403);
         perform(auxiliar, postCamera(foreign.getId(), body(OTHER_URL)), 403);
         perform(auxiliar, putCamera(foreign.getId(), body(OTHER_URL)), 403);
-        perform(auxiliar, delete(CAMERA, foreign.getId()), 403);
+        perform(auxiliar, deleteCamera(foreign.getId()), 403);
         verify(cameraCountService, never()).probe(anyString());
         assertThat(decrypted(foreign.getId())).isEqualTo(URL);
 
@@ -357,28 +374,64 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
         perform(auxiliar, get(CAMERA, first.getId()), 200);
         perform(auxiliar, putCamera(first.getId(), body(OTHER_URL)), 200);
         assertThat(listedIds(auxiliar)).containsExactly(first.getId(), second.getId());
-        perform(auxiliar, delete(CAMERA, first.getId()), 204);
+        perform(auxiliar, deleteCamera(first.getId()), 204);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SystemRole.class, names = {"AUXILIAR_AULICO", "CONSULTA"})
+    @DisplayName("AUTH-RN-01: Auxiliar y Consulta no ven ni cambian cámaras, tampoco en su edificio")
+    void onlyAdministratorsReachCameras(SystemRole role) throws Exception {
+        long id = classroom.getId();
+        perform(mockMvc, postCamera(id, body(URL)), 201);
+        clearInvocations(cameraCountService);
+        MockMvc client = mockMvcAsScoped(role.name().toLowerCase(java.util.Locale.ROOT) + "-camara-" + building.getId() + "@frc.utn.edu.ar", role,
+                ScopeType.BUILDING, building.getId());
+
+        perform(client, get(CAMERA, id), 403);
+        perform(client, get(CAMERAS), 403);
+        perform(client, postCamera(id, body(OTHER_URL)), 403);
+        perform(client, putCamera(id, body(OTHER_URL)), 403);
+        perform(client, deleteCamera(id), 403);
+        verify(cameraCountService, never()).probe(anyString());
+        assertThat(decrypted(id)).isEqualTo(URL);
     }
 
     @Test
-    @DisplayName("CONSULTA ve las cámaras de su alcance y recibe 403 al modificar")
-    void consultaOnlyReads() throws Exception {
+    @DisplayName("AUTH-RN-06: sin la contraseña propia no se agrega, cambia ni quita una cámara")
+    void changesRequireOwnPassword() throws Exception {
         long id = classroom.getId();
-        perform(mockMvc, postCamera(id, body(URL)), 201);
-        Classroom foreign = data.aula(data.edificio());
-        perform(mockMvc, postCamera(foreign.getId(), body(URL)), 201);
-        clearInvocations(cameraCountService);
-        MockMvc consulta = mockMvcAsScoped("consulta-camara-" + building.getId() + "@frc.utn.edu.ar",
-                SystemRole.CONSULTA, ScopeType.BUILDING, building.getId());
+        MockMvc client = buildingAdminOf(building);
+        String wrong = "\"currentPassword\":\"otra-clave\"";
+        String wrongBody = "{\"rtspUrl\":\"" + URL + "\"," + wrong + "}";
 
-        perform(consulta, get(CAMERA, id), 200);
-        assertThat(listedIds(consulta)).containsExactly(id);
-        perform(consulta, get(CAMERA, foreign.getId()), 403);
-        perform(consulta, postCamera(id, body(OTHER_URL)), 403);
-        perform(consulta, putCamera(id, body(OTHER_URL)), 403);
-        perform(consulta, delete(CAMERA, id), 403);
+        perform(client, postCamera(id, "{\"rtspUrl\":\"" + URL + "\"}"), 400);
+        client.perform(postCamera(id, wrongBody)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.currentPassword").exists());
+        assertThat(rows(id)).isZero();
         verify(cameraCountService, never()).probe(anyString());
+
+        perform(client, postCamera(id, body(URL)), 201);
+        perform(client, putCamera(id, wrongBody), 400);
+        perform(client, deleteCamera(id, "{" + wrong + "}"), 400);
+        perform(client, deleteCamera(id, "{}"), 400);
         assertThat(decrypted(id)).isEqualTo(URL);
+    }
+
+    @Test
+    @DisplayName("AUTH-RN-06: las contraseñas incorrectas suman al bloqueo por intentos")
+    void wrongPasswordsAreRateLimited() throws Exception {
+        MockMvc client = buildingAdminOf(building);
+        int status = 0;
+        for (int attempt = 0; attempt < 30 && status != 429; attempt++) {
+            status = client.perform(deleteCamera(classroom.getId(), "{\"currentPassword\":\"otra-clave\"}")
+                    .with(request -> {
+                        request.setRemoteAddr("10.9.9.9");
+                        return request;
+                    }))
+                    .andReturn().getResponse().getStatus();
+        }
+
+        assertThat(status).isEqualTo(429);
     }
 
     @Test
@@ -398,7 +451,7 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
         perform(mockMvc, postCamera(id, body(URL)), 201);
         // Mismo resultado de la prueba: lo único que cambia es la URL.
         perform(mockMvc, putCamera(id, body(OTHER_URL)), 200);
-        perform(mockMvc, delete(CAMERA, id), 204);
+        perform(mockMvc, deleteCamera(id), 204);
 
         assertThat(auditTypes(id)).containsExactly(0, 1, 2);
         assertThat(jdbcTemplate.queryForList(
@@ -443,7 +496,7 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
         assertThat(decrypted(id)).isEqualTo(URL);
 
         mockMvc.perform(delete("/v1/classrooms/{id}/activation", id)).andExpect(status().isOk());
-        perform(mockMvc, delete(CAMERA, id), 204);
+        perform(mockMvc, deleteCamera(id), 204);
         assertThat(rows(id)).isZero();
     }
 
@@ -456,7 +509,7 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(rows(id)).isOne();
         perform(mockMvc, putCamera(id, body(OTHER_URL)), 409);
-        perform(mockMvc, delete(CAMERA, id), 204);
+        perform(mockMvc, deleteCamera(id), 204);
         assertThat(rows(id)).isZero();
     }
 
@@ -548,7 +601,7 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
         long id = classroom.getId();
         perform(mockMvc, postCamera(id, body(URL)), 201);
         clearInvocations(cameraCountService);
-        MockMvc otherAuxiliar = auxiliarOf(data.edificio());
+        MockMvc otherAuxiliar = buildingAdminOf(data.edificio());
         MockMvc consulta = mockMvcAsScoped("consulta-conteo-" + building.getId() + "@frc.utn.edu.ar",
                 SystemRole.CONSULTA, ScopeType.BUILDING, building.getId());
         MockMvc anonymous = MockMvcBuilders.webAppContextSetup(webContext).apply(springSecurity()).build();

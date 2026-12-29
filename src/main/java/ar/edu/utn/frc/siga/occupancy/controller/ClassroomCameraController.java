@@ -1,5 +1,10 @@
 package ar.edu.utn.frc.siga.occupancy.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
+import ar.edu.utn.frc.siga.occupancy.dto.request.ClassroomCameraRemovalRequestDto;
+import ar.edu.utn.frc.siga.auth.security.SecurityUser;
+import ar.edu.utn.frc.siga.auth.service.AccountService;
 import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountHealthResponseDto;
 import ar.edu.utn.frc.siga.occupancy.dto.request.ClassroomCameraRequestDto;
 import ar.edu.utn.frc.siga.occupancy.dto.response.ClassroomCameraCountResponseDto;
@@ -32,6 +37,7 @@ public class ClassroomCameraController {
     private static final String CAMERA_PATH = "/classrooms/{classroomId}/camera";
 
     private final ClassroomCameraService cameraService;
+    private final AccountService accountService;
 
     @GetMapping("/classroom-cameras")
     @PreAuthorize("hasAuthority('PERM_CLASSROOM_CAMERA_READ')")
@@ -53,28 +59,40 @@ public class ClassroomCameraController {
     @PostMapping(CAMERA_PATH)
     @PreAuthorize("hasAuthority('PERM_CLASSROOM_CAMERA_MANAGE')")
     @Operation(summary = "Agregar la cámara de un aula",
-               description = "Prueba la conexión antes de guardar (puede tardar 50 s). 409 si el aula ya tiene cámara "
+               description = "Exige la contraseña de quien la carga (400 si no es correcta, 429 tras varios "
+                       + "intentos). Prueba la conexión antes de guardar (puede tardar 50 s). 409 si el aula ya tiene cámara "
                        + "o no está disponible; 422 si la cámara no conecta o la URL es rechazada; 503 si el servicio "
                        + "de conteo no puede probarla (se puede repetir con allowUnverified=true).")
     public ResponseEntity<ClassroomCameraResponseDto> add(@PathVariable Long classroomId,
-                                                          @Valid @RequestBody ClassroomCameraRequestDto dto) {
+                                                          @Valid @RequestBody ClassroomCameraRequestDto dto,
+                                                          @AuthenticationPrincipal SecurityUser principal,
+                                                          HttpServletRequest request) {
+        accountService.confirmPassword(principal, dto.currentPassword(), request.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.CREATED).body(cameraService.add(classroomId, dto));
     }
 
     @PutMapping(CAMERA_PATH)
     @PreAuthorize("hasAuthority('PERM_CLASSROOM_CAMERA_MANAGE')")
     @Operation(summary = "Editar la cámara de un aula",
-               description = "Reemplaza la URL, con la misma prueba de conexión que el alta. 404 sin cámara.")
+               description = "Reemplaza la URL, con la misma contraseña y prueba de conexión que el alta. 404 "
+                       + "sin cámara.")
     public ResponseEntity<ClassroomCameraResponseDto> replace(@PathVariable Long classroomId,
-                                                              @Valid @RequestBody ClassroomCameraRequestDto dto) {
+                                                              @Valid @RequestBody ClassroomCameraRequestDto dto,
+                                                              @AuthenticationPrincipal SecurityUser principal,
+                                                              HttpServletRequest request) {
+        accountService.confirmPassword(principal, dto.currentPassword(), request.getRemoteAddr());
         return ResponseEntity.ok(cameraService.replace(classroomId, dto));
     }
 
     @DeleteMapping(CAMERA_PATH)
     @PreAuthorize("hasAuthority('PERM_CLASSROOM_CAMERA_MANAGE')")
     @Operation(summary = "Eliminar la cámara de un aula",
-               description = "Borrado definitivo. Funciona también con el aula dada de baja. 404 sin cámara.")
-    public ResponseEntity<Void> delete(@PathVariable Long classroomId) {
+               description = "Borrado definitivo, con la contraseña de quien lo pide. Funciona también con el aula dada de baja. 404 sin cámara.")
+    public ResponseEntity<Void> delete(@PathVariable Long classroomId,
+                                       @Valid @RequestBody ClassroomCameraRemovalRequestDto dto,
+                                       @AuthenticationPrincipal SecurityUser principal,
+                                       HttpServletRequest request) {
+        accountService.confirmPassword(principal, dto.currentPassword(), request.getRemoteAddr());
         cameraService.delete(classroomId);
         return ResponseEntity.noContent().build();
     }

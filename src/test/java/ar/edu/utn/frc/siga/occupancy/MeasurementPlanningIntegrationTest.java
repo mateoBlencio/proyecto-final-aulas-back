@@ -270,7 +270,8 @@ class MeasurementPlanningIntegrationTest extends AbstractIntegrationTest {
         planningService.planHorizon();
         assertThat(pendingInClassroom(a.getId())).isEqualTo(2);
 
-        mockMvc.perform(delete(CAMERA, a.getId())).andExpect(status().isNoContent());
+        mockMvc.perform(delete(CAMERA, a.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"integration-test-fixture-password\"}")).andExpect(status().isNoContent());
 
         assertThat(pendingInClassroom(a.getId())).isZero();
         assertThat(discarded(occurrence.getId())).hasSize(2);
@@ -285,7 +286,7 @@ class MeasurementPlanningIntegrationTest extends AbstractIntegrationTest {
         assertThat(rowsOfOccurrence(occurrence.getId())).isEmpty();
 
         mockMvc.perform(post(CAMERA, a.getId()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"rtspUrl\":\"rtsp://u:p@172.16.1.10:554/Streaming/Channels/101\"}"))
+                .content("{\"rtspUrl\":\"rtsp://u:p@172.16.1.10:554/Streaming/Channels/101\",\"currentPassword\":\"integration-test-fixture-password\"}"))
                 .andExpect(status().isCreated());
 
         assertThat(pending(occurrence.getId())).hasSize(2).extracting(Row::classroomId).containsOnly(a.getId());
@@ -358,7 +359,7 @@ class MeasurementPlanningIntegrationTest extends AbstractIntegrationTest {
         assertThat(pending(uniqueJob.getId())).isNotEmpty().extracting(Row::classroomId).containsOnly(viaJob.getId());
         assertThat(rowsOfOccurrence(uniqueAdd.getId())).isEmpty();
         mockMvc.perform(post(CAMERA, viaAdd.getId()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"rtspUrl\":\"rtsp://u:p@172.16.1.10:554/Streaming/Channels/101\"}"))
+                .content("{\"rtspUrl\":\"rtsp://u:p@172.16.1.10:554/Streaming/Channels/101\",\"currentPassword\":\"integration-test-fixture-password\"}"))
                 .andExpect(status().isCreated());
 
         assertThat(pending(uniqueAdd.getId())).isNotEmpty().extracting(Row::classroomId).containsOnly(viaAdd.getId());
