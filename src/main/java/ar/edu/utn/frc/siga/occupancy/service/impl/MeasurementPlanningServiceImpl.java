@@ -67,7 +67,7 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
                 .forEach(row -> existing.put(row.getId(), row));
         Set<Long> desiredOccurrences = desiredOccurrenceIds(desired);
         if (!desiredOccurrences.isEmpty()) {
-            measurementRepository.findByStatusAndOccurrenceIdIn(MeasurementStatus.PENDING, desiredOccurrences)
+            measurementRepository.findByStatusNotAndOccurrenceIdIn(MeasurementStatus.DISCARDED, desiredOccurrences)
                     .forEach(row -> existing.put(row.getId(), row));
         }
         apply(desired, existing.values(), now);
@@ -79,9 +79,18 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
         measurementRepository.lockPlanning();
         Instant now = clock.instant();
         List<DesiredMeasurement> desired = desired(classroomId::equals, now);
-        List<CameraMeasurement> existing = measurementRepository
-                .findByStatusAndClassroomId(MeasurementStatus.PENDING, classroomId);
-        apply(desired, existing, now);
+        Map<Long, CameraMeasurement> existing = new LinkedHashMap<>();
+        measurementRepository.findByStatusAndClassroomId(MeasurementStatus.PENDING, classroomId)
+                .forEach(row -> existing.put(row.getId(), row));
+        Set<Long> desiredOccurrences = desiredOccurrenceIds(desired);
+        if (!desiredOccurrences.isEmpty()) {
+            // Solo las del aula: las de otra aula entrarían al diff como "par no deseado" y se descartarían.
+            measurementRepository.findByStatusNotAndOccurrenceIdIn(MeasurementStatus.DISCARDED, desiredOccurrences)
+                    .stream()
+                    .filter(row -> classroomId.equals(row.getClassroomId()))
+                    .forEach(row -> existing.put(row.getId(), row));
+        }
+        apply(desired, existing.values(), now);
     }
 
     @Override
@@ -130,7 +139,7 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
     private void apply(Collection<DesiredMeasurement> desired, Collection<CameraMeasurement> existing, Instant now) {
         MeasurementPlanDiff.Result result = MeasurementPlanDiff.diff(desired, existing, now);
         result.toDiscard().forEach(CameraMeasurement::discard);
-        // Flush antes de insertar: el índice único de pendientes no admite el tramo viejo y el nuevo a la vez.
+        // Flush antes de insertar: el índice único de tramos no admite el tramo viejo y el nuevo a la vez.
         measurementRepository.saveAllAndFlush(result.toDiscard());
         measurementRepository.saveAll(result.toCreate());
         if (!result.toCreate().isEmpty() || !result.toDiscard().isEmpty()) {

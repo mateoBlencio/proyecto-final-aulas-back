@@ -191,6 +191,11 @@ class MeasurementPlanningIntegrationTest extends AbstractIntegrationTest {
                 start.plus(59, ChronoUnit.MINUTES));
         assertThat(second.scheduledAt()).isBetween(start.plus(60, ChronoUnit.MINUTES),
                 start.plus(99, ChronoUnit.MINUTES));
+        List<Instant> segmentEnds = jdbcTemplate.query(
+                "SELECT fin_tramo FROM medicion_camara WHERE id_ocurrencia = ? AND estado = 'PENDING' ORDER BY tramo",
+                (rs, i) -> rs.getObject("fin_tramo", OffsetDateTime.class).toInstant(), occurrence.getId());
+        assertThat(segmentEnds).containsExactly(start.plus(60, ChronoUnit.MINUTES),
+                start.plus(100, ChronoUnit.MINUTES));
     }
 
     @Test

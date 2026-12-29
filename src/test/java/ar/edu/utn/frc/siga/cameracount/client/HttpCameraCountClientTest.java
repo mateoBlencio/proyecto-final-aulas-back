@@ -5,6 +5,7 @@ import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountHealthResponseDto
 import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountResponseDto;
 import ar.edu.utn.frc.siga.cameracount.dto.response.CameraProbeResponseDto;
 import ar.edu.utn.frc.siga.cameracount.exception.CameraCountFailedException;
+import ar.edu.utn.frc.siga.cameracount.exception.CameraCountUnauthorizedException;
 import ar.edu.utn.frc.siga.cameracount.exception.CameraCountUnavailableException;
 import ar.edu.utn.frc.siga.cameracount.exception.InvalidCameraUrlException;
 import ar.edu.utn.frc.siga.cameracount.model.CameraCountStatus;
@@ -266,8 +267,8 @@ class HttpCameraCountClientTest {
     }
 
     @ParameterizedTest(name = "HTTP {0}")
-    @ValueSource(ints = {401, 404, 500, 502, 504})
-    @DisplayName("401 y otros 4xx/5xx: CameraCountFailedException (502) sin causa")
+    @ValueSource(ints = {404, 500, 502, 504})
+    @DisplayName("otros 4xx/5xx: CameraCountFailedException (502) sin causa")
     void otherHttpErrorsBecomeFailed(int status) {
         expectCount(json(status, "{\"detalle\":\"error\"}"));
 
@@ -275,6 +276,19 @@ class HttpCameraCountClientTest {
                 .isExactlyInstanceOf(CameraCountFailedException.class)
                 .hasNoCause()
                 .isInstanceOfSatisfying(CameraCountFailedException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY));
+    }
+
+    @Test
+    @DisplayName("401: CameraCountUnauthorizedException, que sigue siendo CameraCountFailedException (502)")
+    void unauthorizedBecomesUnauthorizedException() {
+        expectCount(json(401, "{\"detalle\":\"error\"}"));
+
+        assertThatThrownBy(() -> client.count(RTSP, 5))
+                .isExactlyInstanceOf(CameraCountUnauthorizedException.class)
+                .isInstanceOf(CameraCountFailedException.class)
+                .hasNoCause()
+                .isInstanceOfSatisfying(CameraCountUnauthorizedException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY));
     }
 
@@ -483,7 +497,7 @@ class HttpCameraCountClientTest {
     void healthOtherStatusBecomesFailed(int status) {
         expectHealth(json(status, "{\"detalle\":\"error\"}"));
 
-        assertThatThrownBy(() -> client.health()).isExactlyInstanceOf(CameraCountFailedException.class);
+        assertThatThrownBy(() -> client.health()).isInstanceOf(CameraCountFailedException.class);
     }
 
     @Test

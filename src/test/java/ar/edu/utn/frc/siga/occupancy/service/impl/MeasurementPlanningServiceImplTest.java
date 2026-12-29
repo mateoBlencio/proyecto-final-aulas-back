@@ -31,6 +31,7 @@ import java.util.random.RandomGenerator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -221,6 +222,31 @@ class MeasurementPlanningServiceImplTest {
     }
 
     @Test
+    @DisplayName("planClassroom cuenta como ocupado el tramo medido del aula y no toca las filas de otra aula")
+    void planClassroomCountsTakenSegmentsOfThatClassroomOnly() {
+        Instant start = TODAY.plusDays(1).atTime(8, 0).atZone(ar.edu.utn.frc.siga.common.util.Zones.LOCAL).toInstant();
+        when(occurrenceService.findSlotsBetween(any(), any()))
+                .thenReturn(List.of(slot(10L, TODAY.plusDays(1), LocalTime.of(8, 0), 120, null)));
+        when(allocationService.findClassroomIdsByOccurrences(anyCollection())).thenReturn(Map.of(10L, 5L));
+        when(measurementRepository.findByStatusAndClassroomId(MeasurementStatus.PENDING, 5L)).thenReturn(List.of());
+        CameraMeasurement measured = CameraMeasurement.builder().occurrenceId(10L).classOccurrenceId(10L)
+                .classroomId(5L).segment(1).segmentCount(2).windowStart(start.plusSeconds(1200))
+                .windowEnd(start.plusSeconds(6000)).scheduledAt(start.plusSeconds(1800))
+                .segmentEnd(start.plusSeconds(3600)).status(MeasurementStatus.MEASURED).build();
+        CameraMeasurement otherClassroom = CameraMeasurement.builder().occurrenceId(10L).classOccurrenceId(10L)
+                .classroomId(6L).segment(1).segmentCount(2).windowStart(start).windowEnd(start)
+                .scheduledAt(start.plusSeconds(1800)).segmentEnd(start.plusSeconds(3600))
+                .status(MeasurementStatus.PENDING).build();
+        when(measurementRepository.findByStatusNotAndOccurrenceIdIn(eq(MeasurementStatus.DISCARDED), anyCollection()))
+                .thenReturn(List.of(measured, otherClassroom));
+
+        service.planClassroom(5L);
+
+        assertThat(otherClassroom.getStatus()).isEqualTo(MeasurementStatus.PENDING);
+        assertThat(created()).extracting(CameraMeasurement::getSegment).containsExactly(2);
+    }
+
+    @Test
     @DisplayName("discardClassroom toma el lock y pasa a DISCARDED las pendientes del aula")
     void discardClassroomDiscardsPendingRows() {
         CameraMeasurement row = CameraMeasurement.builder().occurrenceId(1L).classOccurrenceId(1L).classroomId(5L)
@@ -250,7 +276,7 @@ class MeasurementPlanningServiceImplTest {
         when(allocationService.findClassroomIdsByOccurrences(anyCollection())).thenReturn(Map.of(10L, 5L));
         when(measurementRepository.findByStatusAndScheduledAtAfter(MeasurementStatus.PENDING, NOW))
                 .thenReturn(List.of(stale));
-        when(measurementRepository.findByStatusAndOccurrenceIdIn(any(), anyCollection())).thenReturn(List.of(stale));
+        when(measurementRepository.findByStatusNotAndOccurrenceIdIn(any(), anyCollection())).thenReturn(List.of(stale));
 
         service.planHorizon();
 

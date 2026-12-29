@@ -29,14 +29,15 @@ final class MeasurementPlanDiff {
     private MeasurementPlanDiff() {}
 
     /**
-     * Las filas con {@code scheduledAt <= now} no se descartan ni se recrean: las resuelve la fase de toma.
-     * Ocupan su tramo, para no chocar con el índice único de pendientes.
+     * Las filas con {@code scheduledAt <= now} no se descartan ni se recrean: las resuelve el worker.
+     * Una fila que no está pendiente (en curso, medida, perdida) ocupa su tramo y nunca se descarta.
+     * Todas ocupan su tramo, para no chocar con el índice único de tramos no descartados.
      */
     static Result diff(Collection<DesiredMeasurement> desired, Collection<CameraMeasurement> existing, Instant now) {
         Map<PairKey, DesiredMeasurement> desiredByKey = desired.stream()
                 .collect(Collectors.toMap(DesiredMeasurement::key, Function.identity()));
         Map<PairKey, List<CameraMeasurement>> existingByKey = existing.stream()
-                .filter(row -> row.getStatus() == MeasurementStatus.PENDING)
+                .filter(row -> row.getStatus() != MeasurementStatus.DISCARDED)
                 .collect(Collectors.groupingBy(row -> new PairKey(row.getOccurrenceId(), row.getClassroomId())));
 
         List<CameraMeasurement> toDiscard = new ArrayList<>();
@@ -44,7 +45,9 @@ final class MeasurementPlanDiff {
 
         existingByKey.forEach((key, rows) -> {
             if (!desiredByKey.containsKey(key)) {
-                rows.stream().filter(row -> row.getScheduledAt().isAfter(now)).forEach(toDiscard::add);
+                rows.stream()
+                        .filter(row -> row.getStatus() == MeasurementStatus.PENDING && row.getScheduledAt().isAfter(now))
+                        .forEach(toDiscard::add);
             }
         });
 
@@ -53,9 +56,10 @@ final class MeasurementPlanDiff {
             PlannedSlot first = pair.slots().get(0);
             Set<Integer> occupied = new HashSet<>();
             for (CameraMeasurement row : rows) {
+                boolean taken = row.getStatus() != MeasurementStatus.PENDING;
                 boolean past = !row.getScheduledAt().isAfter(now);
                 boolean sameSignature = row.hasSignature(first.windowStart(), first.windowEnd(), first.segmentCount());
-                if (past || sameSignature) {
+                if (taken || past || sameSignature) {
                     occupied.add(row.getSegment());
                 } else {
                     toDiscard.add(row);
@@ -72,6 +76,7 @@ final class MeasurementPlanDiff {
                             .windowStart(slot.windowStart())
                             .windowEnd(slot.windowEnd())
                             .scheduledAt(slot.scheduledAt())
+                            .segmentEnd(slot.segmentEnd())
                             .status(MeasurementStatus.PENDING)
                             .build());
                 }

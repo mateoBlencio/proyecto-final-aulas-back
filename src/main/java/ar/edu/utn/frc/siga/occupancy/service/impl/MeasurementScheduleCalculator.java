@@ -10,7 +10,8 @@ final class MeasurementScheduleCalculator {
 
     record MeasurementRules(int marginMinutes, int twoSamplesMaxMinutes, int threeSamplesMaxMinutes) {}
 
-    record PlannedSlot(int segment, int segmentCount, Instant windowStart, Instant windowEnd, Instant scheduledAt) {}
+    record PlannedSlot(int segment, int segmentCount, Instant windowStart, Instant windowEnd, Instant scheduledAt,
+                       Instant segmentEnd) {}
 
     private MeasurementScheduleCalculator() {}
 
@@ -20,7 +21,9 @@ final class MeasurementScheduleCalculator {
         int usable = durationMinutes - 2 * margin;
         if (usable <= 0) {
             Instant middle = classStart.plus(durationMinutes / 2, ChronoUnit.MINUTES);
-            return List.of(new PlannedSlot(1, 1, middle, middle, middle));
+            // Ventana de un solo punto: el tramo dura lo que la clase, para que un atraso no la pierda.
+            return List.of(new PlannedSlot(1, 1, middle, middle, middle,
+                    classStart.plus(durationMinutes, ChronoUnit.MINUTES)));
         }
         int segments = Math.min(segmentsFor(durationMinutes, rules), usable);
         Instant windowStart = classStart.plus(margin, ChronoUnit.MINUTES);
@@ -31,7 +34,7 @@ final class MeasurementScheduleCalculator {
             int high = margin + (i + 1) * usable / segments;
             int minute = low + random.nextInt(high - low);
             slots.add(new PlannedSlot(i + 1, segments, windowStart, windowEnd,
-                    classStart.plus(minute, ChronoUnit.MINUTES)));
+                    classStart.plus(minute, ChronoUnit.MINUTES), classStart.plus(high, ChronoUnit.MINUTES)));
         }
         return slots;
     }

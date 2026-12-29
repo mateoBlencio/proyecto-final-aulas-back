@@ -69,8 +69,79 @@ public class CameraMeasurement extends TimestampedEntity {
     @Column(name = "cantidad")
     private Integer count;
 
+    @Column(name = "fin_tramo", nullable = false)
+    private Instant segmentEnd;
+
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    @Column(name = "intentos", nullable = false)
+    private int attempts;
+
+    @Column(name = "estimado")
+    private Double estimate;
+
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    @Column(name = "muestras_ok")
+    private Integer samplesOk;
+
+    @Column(name = "modelo", length = 100)
+    private String model;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "motivo_fallo", length = 30)
+    private MeasurementFailure failure;
+
     public void discard() {
         this.status = MeasurementStatus.DISCARDED;
+    }
+
+    public void start(Instant now) {
+        this.status = MeasurementStatus.IN_PROGRESS;
+        this.takenAt = now;
+    }
+
+    public void measure(int people, Double estimate, int samplesOk, String model, Instant measuredAt) {
+        this.status = MeasurementStatus.MEASURED;
+        this.count = people;
+        this.estimate = estimate;
+        this.samplesOk = samplesOk;
+        this.model = model;
+        this.measuredAt = measuredAt;
+        this.failure = null;
+    }
+
+    public void retry(Instant at, MeasurementFailure failure) {
+        this.status = MeasurementStatus.PENDING;
+        this.scheduledAt = at;
+        this.attempts++;
+        this.takenAt = null;
+        this.failure = failure;
+    }
+
+    public void lose(MeasurementFailure failure) {
+        this.status = MeasurementStatus.LOST;
+        if (failure.spendsAttempt()) {
+            this.attempts++;
+        }
+        this.failure = failure;
+    }
+
+    /** El tramo cerró sin medición: conserva el último fallo de reintento, si lo hubo. */
+    public void expire() {
+        this.status = MeasurementStatus.LOST;
+        if (this.failure == null) {
+            this.failure = MeasurementFailure.EXPIRED;
+        }
+    }
+
+    public void release() {
+        this.status = MeasurementStatus.PENDING;
+        this.takenAt = null;
+    }
+
+    public void releaseExpiredLease() {
+        this.status = MeasurementStatus.PENDING;
+        this.takenAt = null;
+        this.attempts++;
     }
 
     public boolean hasSignature(Instant windowStart, Instant windowEnd, int segmentCount) {

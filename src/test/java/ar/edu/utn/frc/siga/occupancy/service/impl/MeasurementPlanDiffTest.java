@@ -1,12 +1,15 @@
 package ar.edu.utn.frc.siga.occupancy.service.impl;
 
 import ar.edu.utn.frc.siga.occupancy.model.CameraMeasurement;
+import ar.edu.utn.frc.siga.occupancy.model.MeasurementFailure;
 import ar.edu.utn.frc.siga.occupancy.model.MeasurementStatus;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementPlanDiff.DesiredMeasurement;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementPlanDiff.Result;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementScheduleCalculator.PlannedSlot;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -26,8 +29,8 @@ class MeasurementPlanDiffTest {
 
     private static List<PlannedSlot> twoSlots(Instant start) {
         return List.of(
-                new PlannedSlot(1, 2, at(start, 20), at(start, 100), at(start, 30)),
-                new PlannedSlot(2, 2, at(start, 20), at(start, 100), at(start, 70)));
+                new PlannedSlot(1, 2, at(start, 20), at(start, 100), at(start, 30), at(start, 60)),
+                new PlannedSlot(2, 2, at(start, 20), at(start, 100), at(start, 70), at(start, 100)));
     }
 
     private static DesiredMeasurement desired(long occurrence, long classroom, List<PlannedSlot> slots) {
@@ -37,7 +40,7 @@ class MeasurementPlanDiffTest {
     private static CameraMeasurement row(long occurrence, long classroom, PlannedSlot slot, MeasurementStatus status) {
         return CameraMeasurement.builder().occurrenceId(occurrence).classOccurrenceId(occurrence)
                 .classroomId(classroom).segment(slot.segment()).segmentCount(slot.segmentCount())
-                .windowStart(slot.windowStart()).windowEnd(slot.windowEnd()).scheduledAt(slot.scheduledAt())
+                .windowStart(slot.windowStart()).windowEnd(slot.windowEnd()).scheduledAt(slot.scheduledAt()).segmentEnd(slot.segmentEnd())
                 .status(status).build();
     }
 
@@ -129,9 +132,9 @@ class MeasurementPlanDiffTest {
     @DisplayName("un tramo con scheduledAt <= now no se crea, con scheduledAt = now tampoco")
     void segmentsNotAfterNowAreNotCreated() {
         List<PlannedSlot> slots = List.of(
-                new PlannedSlot(1, 3, START, at(START, 90), at(START, 10)),
-                new PlannedSlot(2, 3, START, at(START, 90), at(START, 30)),
-                new PlannedSlot(3, 3, START, at(START, 90), at(START, 60)));
+                new PlannedSlot(1, 3, START, at(START, 90), at(START, 10), at(START, 30)),
+                new PlannedSlot(2, 3, START, at(START, 90), at(START, 30), at(START, 60)),
+                new PlannedSlot(3, 3, START, at(START, 90), at(START, 60), at(START, 90)));
 
         Result atFirst = MeasurementPlanDiff.diff(List.of(desired(1, 5, slots)), List.of(), at(START, 10));
 
@@ -204,5 +207,64 @@ class MeasurementPlanDiffTest {
         assertThat(result.toCreate()).extracting(CameraMeasurement::getClassOccurrenceId).containsOnly(1L);
         assertThat(result.toCreate()).extracting(CameraMeasurement::getClassroomId)
                 .containsExactlyInAnyOrder(5L, 5L, 6L, 6L);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = MeasurementStatus.class, names = {"MEASURED", "IN_PROGRESS", "LOST"})
+    @DisplayName("un tramo ya tomado (medido, en curso o perdido) ocupa su lugar: no se crea de nuevo")
+    void takenSegmentIsNotCreatedAgain(MeasurementStatus status) {
+        List<PlannedSlot> slots = twoSlots(START);
+
+        Result result = MeasurementPlanDiff.diff(List.of(desired(1, 5, slots)),
+                List.of(row(1, 5, slots.get(0), status)), NOW);
+
+        assertThat(result.toDiscard()).isEmpty();
+        assertThat(result.toCreate()).extracting(CameraMeasurement::getSegment).containsExactly(2);
+    }
+
+    @Test
+    @DisplayName("una fila medida de un par que ya no se desea no se descarta")
+    void measuredRowOfAnUndesiredPairIsKept() {
+        CameraMeasurement measured = row(1, 5, twoSlots(START).get(0), MeasurementStatus.MEASURED);
+
+        Result result = MeasurementPlanDiff.diff(List.of(), List.of(measured), NOW);
+
+        assertThat(result.toDiscard()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("una fila medida con otra firma no se descarta y su tramo queda ocupado")
+    void measuredRowWithOtherSignatureIsKeptAndOccupiesItsSegment() {
+        CameraMeasurement measured = row(1, 5, twoSlots(START).get(0), MeasurementStatus.MEASURED);
+        List<PlannedSlot> moved = twoSlots(at(START, 5));
+
+        Result result = MeasurementPlanDiff.diff(List.of(desired(1, 5, moved)), List.of(measured), NOW);
+
+        assertThat(result.toDiscard()).isEmpty();
+        assertThat(result.toCreate()).extracting(CameraMeasurement::getSegment).containsExactly(2);
+    }
+
+    @Test
+    @DisplayName("una pendiente reprogramada a futuro con la misma firma ocupa su tramo")
+    void rescheduledPendingRowKeepsItsSegment() {
+        List<PlannedSlot> slots = twoSlots(START);
+        CameraMeasurement rescheduled = pending(1, 5, slots.get(0));
+        rescheduled.retry(at(NOW, 5), MeasurementFailure.NO_SIGNAL);
+
+        Result result = MeasurementPlanDiff.diff(List.of(desired(1, 5, slots)), List.of(rescheduled), NOW);
+
+        assertThat(result.toDiscard()).isEmpty();
+        assertThat(result.toCreate()).extracting(CameraMeasurement::getSegment).containsExactly(2);
+    }
+
+    @Test
+    @DisplayName("las filas nuevas llevan el fin de tramo del tramo planificado")
+    void createdRowsCarryTheSegmentEnd() {
+        List<PlannedSlot> slots = twoSlots(START);
+
+        Result result = MeasurementPlanDiff.diff(List.of(desired(1, 5, slots)), List.of(), NOW);
+
+        assertThat(result.toCreate()).extracting(CameraMeasurement::getSegmentEnd)
+                .containsExactly(at(START, 60), at(START, 100));
     }
 }
