@@ -6,12 +6,14 @@ import ar.edu.utn.frc.siga.auth.dto.request.UpdateProfileRequest;
 import ar.edu.utn.frc.siga.auth.dto.response.MeResponseDto;
 import ar.edu.utn.frc.siga.auth.dto.response.TokenResponse;
 import ar.edu.utn.frc.siga.auth.exception.ProfilePhotoException;
+import ar.edu.utn.frc.siga.auth.model.TourSection;
 import ar.edu.utn.frc.siga.auth.security.SecurityUser;
 import ar.edu.utn.frc.siga.auth.service.AccountService;
 import ar.edu.utn.frc.siga.auth.service.UserPhotoService;
 import java.io.IOException;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
@@ -79,10 +81,19 @@ public class AccountController {
         return ResponseEntity.ok(accountService.me(principal));
     }
 
-    @PutMapping("/tour")
-    @Operation(summary = "Dar por visto el recorrido inicial", description = "Idempotente: conserva la primera fecha.")
-    public ResponseEntity<Void> markTourSeen(@AuthenticationPrincipal SecurityUser principal) {
-        accountService.markTourSeen(principal);
+    @PutMapping("/tours/{section}")
+    @Operation(summary = "Dar por visto el recorrido de una pantalla",
+            description = "MENU es el del menú lateral. Idempotente: conserva la primera fecha.")
+    public ResponseEntity<Void> markTourSeen(@PathVariable TourSection section,
+                                             @AuthenticationPrincipal SecurityUser principal) {
+        accountService.markTourSeen(principal, section);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/tours")
+    @Operation(summary = "Volver a empezar los recorridos", description = "Todos quedan pendientes otra vez.")
+    public ResponseEntity<Void> restartTours(@AuthenticationPrincipal SecurityUser principal) {
+        accountService.restartTours(principal);
         return ResponseEntity.noContent().build();
     }
 

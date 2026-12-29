@@ -1,7 +1,12 @@
 package ar.edu.utn.frc.siga.auth;
 
 import org.springframework.context.annotation.Import;
+import ar.edu.utn.frc.siga.auth.model.TourSection;
 import ar.edu.utn.frc.siga.testsupport.IntegrationTestData;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.hasItem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
@@ -167,7 +172,7 @@ class UserInvitationApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("AUTH-RN-11: el recorrido queda pendiente para el usuario nuevo hasta que lo termina, sin generar revisiones")
+    @DisplayName("AUTH-RN-11: cada recorrido queda pendiente hasta que el usuario lo ve, y puede volver a empezarlos, sin generar revisiones")
     void tourIsPendingUntilSeen() throws Exception {
         String email = uniqueEmail();
         create(email, "{\"role\":\"CONSULTA\",\"scopeType\":\"GLOBAL\"}").andExpect(status().isCreated());
@@ -177,10 +182,20 @@ class UserInvitationApiIntegrationTest extends AbstractIntegrationTest {
         long revisions = auditRows(email);
 
         anonymous().perform(get("/v1/users/me").header("Authorization", bearer))
-                .andExpect(jsonPath("$.tourPending").value(true));
-        anonymous().perform(put("/v1/users/me/tour").header("Authorization", bearer)).andExpect(status().isNoContent());
+                .andExpect(jsonPath("$.pendingTours", hasSize(TourSection.values().length)));
+        for (int i = 0; i < 2; i++) {
+            anonymous().perform(put("/v1/users/me/tours/MENU").header("Authorization", bearer))
+                    .andExpect(status().isNoContent());
+        }
         anonymous().perform(get("/v1/users/me").header("Authorization", bearer))
-                .andExpect(jsonPath("$.tourPending").value(false));
+                .andExpect(jsonPath("$.pendingTours", hasSize(TourSection.values().length - 1)))
+                .andExpect(jsonPath("$.pendingTours", not(hasItem("MENU"))));
+        anonymous().perform(put("/v1/users/me/tours/OTRA").header("Authorization", bearer))
+                .andExpect(status().isBadRequest());
+        anonymous().perform(delete("/v1/users/me/tours").header("Authorization", bearer))
+                .andExpect(status().isNoContent());
+        anonymous().perform(get("/v1/users/me").header("Authorization", bearer))
+                .andExpect(jsonPath("$.pendingTours", hasSize(TourSection.values().length)));
         assertThat(auditRows(email)).isEqualTo(revisions);
     }
 

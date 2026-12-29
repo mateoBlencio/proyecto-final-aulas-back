@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -65,7 +66,7 @@ public class ClassroomController {
     @Operation(summary = "Listar aulas", description = "Listado paginado con filtros opcionales por número, "
             + "edificio, tipo y capacidad. Por defecto solo devuelve las aulas activas; con "
             + "includeDeactivated=true incluye también las desactivadas. notInSysacad=true devuelve solo las "
-            + "aulas que SysAcad dejó de traer. q: búsqueda de texto libre (sin acentos, tolera errores de tipeo) sobre número, edificio, "
+            + "aulas que SysAcad dejó de traer. resourceTypeIds: solo las aulas que tienen todos esos recursos. q: búsqueda de texto libre (sin acentos, tolera errores de tipeo) sobre número, edificio, "
             + "tipo, observaciones y recursos.")
     public ResponseEntity<Page<ClassroomListItemDto>> findAll(
             @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.ASC) Pageable pageable,
@@ -76,12 +77,13 @@ public class ClassroomController {
             @RequestParam(required = false) Integer capacityMax,
             @RequestParam(required = false, defaultValue = "false") boolean includeDeactivated,
             @RequestParam(required = false, defaultValue = "false") boolean notInSysacad,
+            @RequestParam(required = false) Set<Long> resourceTypeIds,
             @RequestParam(required = false) String q) {
 
         log.debug("GET /v1/classrooms: buildingId={}, page={}, includeDeactivated={}, notInSysacad={}, q={}",
                 buildingId, pageable.getPageNumber(), includeDeactivated, notInSysacad, q);
         ClassroomFilter filter = new ClassroomFilter(roomNumber, buildingId, classroomTypeId,
-                capacityMin, capacityMax, notInSysacad, q);
+                capacityMin, capacityMax, notInSysacad, resourceTypeIds, q);
         Page<ClassroomListItemDto> page = classroomService.findAll(filter, pageable, includeDeactivated);
         log.info("Aulas listadas: total={}", page.getTotalElements());
         return ResponseEntity.ok(page);

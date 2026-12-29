@@ -143,8 +143,4 @@ public interface UserRepository extends JpaRepository<User, Long> {
             where ra.user.email = :email and ra.user.enabled = true and ra.role in :roles
             """)
     boolean existsEnabledWithAnyRole(@Param("email") String email, @Param("roles") Collection<SystemRole> roles);
-
-    @Modifying
-    @Query("update User u set u.tourSeenAt = :seenAt where u.id = :id and u.tourSeenAt is null")
-    int markTourSeen(@Param("id") Long id, @Param("seenAt") Instant seenAt);
 }

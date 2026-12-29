@@ -201,4 +201,30 @@ class ClassroomListApiIntegrationTest extends AbstractIntegrationTest {
                         .param("q", "  "))
                 .andExpect(jsonPath("$.page.totalElements").value(2));
     }
+
+    @Test
+    @DisplayName("ESP-RN-03: resourceTypeIds devuelve solo las aulas que tienen todo el equipamiento pedido")
+    void list_resourceTypeIds_requiresEveryResource() throws Exception {
+        Building building = testData.edificio();
+        ClassroomType tipo = testData.tipoAulaPorDefecto();
+        ResourceType proyector = testData.tipoRecurso("Proyector " + IntegrationTestData.nextSeq(), ResourceValueKind.BOOLEAN);
+        ResourceType pcs = testData.tipoRecurso("Cantidad de PC " + IntegrationTestData.nextSeq(), ResourceValueKind.COUNT);
+        Classroom completa = testData.aula(building, tipo, 50);
+        testData.recursoDeAula(completa, proyector, 1);
+        testData.recursoDeAula(completa, pcs, 20);
+        Classroom sinPcs = testData.aula(building, tipo, 40);
+        testData.recursoDeAula(sinPcs, proyector, 1);
+        testData.recursoDeAula(sinPcs, pcs, 0);
+        testData.aula(building, tipo, 30);
+
+        mockMvc.perform(get("/v1/classrooms").param("buildingId", String.valueOf(building.getId()))
+                        .param("resourceTypeIds", String.valueOf(proyector.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2));
+        mockMvc.perform(get("/v1/classrooms").param("buildingId", String.valueOf(building.getId()))
+                        .param("resourceTypeIds", proyector.getId() + "," + pcs.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(completa.getId().intValue()));
+    }
 }
