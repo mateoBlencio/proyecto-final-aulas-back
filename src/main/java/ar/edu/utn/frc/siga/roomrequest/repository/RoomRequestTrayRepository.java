@@ -56,7 +56,8 @@ public class RoomRequestTrayRepository {
             ) AS desde
             ), pedidos AS (
                 SELECT i.id_item, i.estado, i.fecha, i.hora_inicio, i.fecha_derivacion, i.fecha_decision, i.decidido_por,
-                       s.creado_en, v.visto_en,
+                       s.creado_en, v.visto_en, s.tipo_solicitud, s.docente_nombre, s.id_materia, m.nombre AS materia,
+                       co.codigo_curso AS curso,
                        coalesce(i.fecha, cursada.proxima, cursada.ultima) AS fecha_referencia,
                        coalesce(i.fecha, cursada.ultima) AS ultima_fecha,
                        coalesce(CASE WHEN i.fecha IS NOT NULL

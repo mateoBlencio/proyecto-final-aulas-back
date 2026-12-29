@@ -48,9 +48,9 @@ class AuditListingDetailIntegrationTest extends AbstractIntegrationTest {
     }
 
     private long createUser(String email, boolean withRole) throws Exception {
-        String role = withRole ? ",\"initialRole\":{\"role\":\"CONSULTA\",\"scopeType\":\"GLOBAL\"}" : "";
+        String role = withRole ? ",\"initialRoles\":[{\"role\":\"CONSULTA\",\"scopeType\":\"GLOBAL\"}]" : "";
         String body = mockMvc.perform(post("/v1/users").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"clave-segura-2026\","
+                        .content("{\"email\":\"" + email + "\","
                                 + "\"firstName\":\"Lista\",\"lastName\":\"Do\"" + role + "}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -96,6 +96,26 @@ class AuditListingDetailIntegrationTest extends AbstractIntegrationTest {
         assertThat(entry.get("type").asString()).isEqualTo("OPERATION");
         assertThat(entry.get("recordLabel").asString()).isEqualTo("Lista Do");
         assertThat(changedFields(entry)).contains("email", "firstName", "lastName");
+    }
+
+    @Test
+    @DisplayName("AUD-RN-02: una entrada cuya fila de auditoría falta sale sin detalle y no rompe el listado")
+    void entryWithoutItsAuditRowHasNoDetail() throws Exception {
+        long operationUser = createUser(uniqueEmail(), false);
+        int operation = lastRevisionOfUser(operationUser);
+        long looseUser = createUser(uniqueEmail(), false);
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
+                userRepository.findById(looseUser).orElseThrow().setFirstName("Cambiado"));
+        int loose = lastRevisionOfUser(looseUser);
+        jdbcTemplate.update("DELETE FROM usuario_aud WHERE rev IN (?, ?)", operation, loose);
+
+        for (int revision : new int[] {operation, loose}) {
+            JsonNode entry = entryOfRevision(revision);
+            assertThat(entry.get("recordCount").isNull() ? 1 : entry.get("recordCount").asInt()).isEqualTo(1);
+            assertThat(entry.get("recordLabel").isNull()).isTrue();
+            assertThat(entry.get("changes").isNull()).isTrue();
+        }
+        jdbcTemplate.update("DELETE FROM revinfo_resumen WHERE rev IN (?, ?)", operation, loose);
     }
 
     @Test

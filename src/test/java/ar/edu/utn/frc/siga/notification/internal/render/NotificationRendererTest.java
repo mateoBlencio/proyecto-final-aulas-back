@@ -6,12 +6,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.core.io.ClassPathResource;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -33,6 +37,7 @@ class NotificationRendererTest {
             "El aula 204 (Edificio Central) que solicitó no está disponible por el momento.";
 
     private static final String RESET_LINK = "https://siga.frc.utn.edu.ar/restablecer-contrasena#token=abc_DEF-123";
+    private static final String INVITATION_LINK = "https://siga.example/crear-contrasena#token=abc";
 
     private NotificationRenderer renderer;
 
@@ -57,6 +62,20 @@ class NotificationRendererTest {
         engine.addTemplateResolver(textResolver);
 
         renderer = new NotificationRenderer(engine);
+    }
+
+    /** Gmail drops flexbox from table rows, which leaves the header narrower than the card. */
+    @ParameterizedTest
+    @EnumSource(NotificationTemplate.class)
+    void headerSpansTheWholeCardWithoutFlexbox(NotificationTemplate template) throws IOException {
+        String name = template.name().toLowerCase(Locale.ROOT).replace('_', '-');
+        String html = new ClassPathResource("notifications/" + name + "-body.html")
+                .getContentAsString(StandardCharsets.UTF_8);
+        String header = html.substring(html.lastIndexOf("<table", html.indexOf("cid:logoSiga")),
+                html.indexOf("</table>", html.indexOf("cid:logoUtnFrc")));
+
+        assertThat(html).doesNotContain("display: flex", "display:flex");
+        assertThat(header).startsWith("<table role=\"presentation\" width=\"100%\"").contains("cid:logoUtnFrc");
     }
 
     @Test
@@ -322,6 +341,7 @@ class NotificationRendererTest {
             case SYSACAD_ALERT -> sysacadModel();
             case PASSWORD_RESET -> passwordResetModel();
             case PASSWORD_CHANGED -> passwordChangedModel();
+            case ACCOUNT_INVITATION -> invitationModel();
         };
 
         RenderedNotification rendered = renderer.render(template, model);
@@ -351,6 +371,23 @@ class NotificationRendererTest {
         assertThat(rendered.body())
                 .contains("Estimado/a <span>Ana Gómez</span>:")
                 .contains("se modificó el <span>22/11/2026 10:30</span>");
+    }
+
+    @Test
+    void invitationBodyContainsTheLinkTheAccountAndTheExpiry() {
+        RenderedNotification rendered = renderer.render(NotificationTemplate.ACCOUNT_INVITATION, invitationModel());
+
+        assertThat(rendered.subject()).isEqualTo("Su cuenta de SIGA");
+        assertThat(rendered.body())
+                .contains("href=\"" + INVITATION_LINK + "\"")
+                .contains("ana@frc.utn.edu.ar")
+                .contains("vence en <span>72</span> horas")
+                .contains("href=\"https://siga.example/olvide-mi-contrasena\"");
+    }
+
+    private Map<String, Object> invitationModel() {
+        return Map.of("nombre", "Ana Gómez", "correo", "ana@frc.utn.edu.ar", "enlace", INVITATION_LINK,
+                "enlaceRecuperacion", "https://siga.example/olvide-mi-contrasena", "horasVencimiento", 72);
     }
 
     private Map<String, Object> passwordResetModel() {

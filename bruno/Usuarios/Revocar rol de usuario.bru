@@ -20,4 +20,6 @@ docs {
   404 si la asignación no existe o no pertenece a ese usuario. 400 si el
   usuario autenticado intenta revocarse su propia asignación (no se puede
   auto-revocar, para evitar quedarse sin acceso por accidente).
+  Un ADMINISTRADOR de edificio solo quita roles de sus edificios (403) y no puede
+  quitar el único rol de un usuario (422): para sacarle el acceso lo inhabilita.
 }

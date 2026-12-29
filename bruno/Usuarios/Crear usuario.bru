@@ -13,28 +13,29 @@ post {
 body:json {
   {
     "email": "nuevo@frc.utn.edu.ar",
-    "password": "clave-segura-2026",
     "firstName": "Nombre",
     "lastName": "Apellido",
-    "initialRole": {
-      "role": "AUXILIAR_AULICO",
-      "scopeType": "BUILDING",
-      "scopeId": 1
-    }
+    "initialRoles": [
+      {
+        "role": "AUXILIAR_AULICO",
+        "scopeType": "BUILDING",
+        "scopeId": 1
+      }
+    ]
   }
 }
 
 docs {
   POST /v1/users. Permiso: PERM_USER_MANAGE.
-  Crea el usuario. "initialRole" es opcional: si se omite (o se manda null),
+  Crea el usuario sin contraseña conocida y le manda un correo con un enlace de un
+  solo uso, válido 72 horas, para que la elija. "initialRoles" da uno o varios roles
+  en la misma transacción y es opcional: si se omite (o se manda vacío),
   el usuario queda sin ninguna asignación de rol, para asignársela después vía
-  POST /v1/users/{id}/role-assignments. Si se incluye, "scopeType" es GLOBAL o
+  POST /v1/users/{id}/role-assignments. Un ADMINISTRADOR de edificio tiene que
+  mandarlo (403 si no). En cada rol, "scopeType" es GLOBAL o
   BUILDING; "scopeId" va null para GLOBAL y el id de edificio para BUILDING.
-  Regla de alcance por rol: ADMINISTRADOR solo admite GLOBAL; AUXILIAR_AULICO
-  solo BUILDING (una asignación por edificio); CONSULTA admite GLOBAL o
-  BUILDING. Un rol con alcance no permitido responde 400.
-  Si initialRole es inválido responde 400 y el usuario no se crea.
-  Contraseña: de 12 caracteres a 72 bytes en UTF-8, sin reglas de composición; se rechazan comunes,
-  datos del usuario y un solo carácter repetido (400 con errors.password). Además:
+  Regla de alcance por rol: ADMINISTRADOR y CONSULTA admiten GLOBAL o BUILDING;
+  AUXILIAR_AULICO solo BUILDING (una asignación por edificio). Un rol con alcance no permitido responde 400.
+  Si algún rol es inválido responde 4xx y el usuario no se crea.
   firstName y lastName hasta 100 caracteres; email hasta 150.
 }

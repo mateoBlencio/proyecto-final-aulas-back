@@ -89,7 +89,7 @@ class ClassroomMovementsListenerTest {
     @DisplayName("actor sin rol ADMINISTRADOR: no guarda, no manda mail y no consulta otros modulos")
     void ignoresActorWithoutSubsecretariaRole() {
         when(repository.existsByOperationId("op-1")).thenReturn(false);
-        when(userService.hasRole(ACTOR, SystemRole.ADMINISTRADOR)).thenReturn(false);
+        when(userService.isGlobalAdministrator(ACTOR)).thenReturn(false);
 
         listener.on(event("op-1", change(10L, 5L, 6L)));
 
@@ -113,7 +113,7 @@ class ClassroomMovementsListenerTest {
     void movementBetweenBuildingsSavesOneActivityPerBuilding() {
         subsecretariaActs();
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(7L, 201, ANNEX, "Anexo"));
-        when(userService.findByRoleForBuilding(any(), any())).thenReturn(List.of());
+        when(userService.findBuildingOperators(any())).thenReturn(List.of());
 
         listener.on(event("op-1", change(10L, 5L, 7L)));
 
@@ -140,7 +140,7 @@ class ClassroomMovementsListenerTest {
     void movementInsideOneBuildingSavesOneLine() {
         subsecretariaActs();
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(6L, 102, CENTRAL, "Central"));
-        when(userService.findByRoleForBuilding(any(), any())).thenReturn(List.of());
+        when(userService.findBuildingOperators(any())).thenReturn(List.of());
 
         listener.on(event("op-1", change(10L, 5L, 6L)));
 
@@ -153,7 +153,7 @@ class ClassroomMovementsListenerTest {
     void assignmentAndReleaseKeepNullEnd() {
         subsecretariaActs();
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(7L, 201, ANNEX, "Anexo"));
-        when(userService.findByRoleForBuilding(any(), any())).thenReturn(List.of());
+        when(userService.findBuildingOperators(any())).thenReturn(List.of());
 
         listener.on(event("op-1", change(10L, null, 5L), change(11L, 7L, null)));
 
@@ -176,7 +176,7 @@ class ClassroomMovementsListenerTest {
     void thirtyChangesSendOneMailWithTwentyLines() {
         subsecretariaActs();
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(6L, 102, CENTRAL, "Central"));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, CENTRAL))
+        when(userService.findBuildingOperators(CENTRAL))
                 .thenReturn(List.of(user("ana@utn.edu.ar", "Ana", "Perez"), user("luis@utn.edu.ar", "Luis", "Gomez")));
         Change[] changes = IntStream.rangeClosed(1, 30).mapToObj(i -> change((long) i, 5L, 6L)).toArray(Change[]::new);
 
@@ -204,7 +204,7 @@ class ClassroomMovementsListenerTest {
     void twentyChangesLeaveNoRemaining() {
         subsecretariaActs();
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(6L, 102, CENTRAL, "Central"));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, CENTRAL))
+        when(userService.findBuildingOperators(CENTRAL))
                 .thenReturn(List.of(user("ana@utn.edu.ar", "Ana", "Perez")));
         Change[] changes = IntStream.rangeClosed(1, 20).mapToObj(i -> change((long) i, 5L, 6L)).toArray(Change[]::new);
 
@@ -221,7 +221,7 @@ class ClassroomMovementsListenerTest {
     void buildingWithoutAuxiliariesSavesButDoesNotNotify() {
         subsecretariaActs();
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(6L, 102, CENTRAL, "Central"));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, CENTRAL)).thenReturn(List.of());
+        when(userService.findBuildingOperators(CENTRAL)).thenReturn(List.of());
 
         listener.on(event("op-1", change(10L, 5L, 6L)));
 
@@ -234,7 +234,7 @@ class ClassroomMovementsListenerTest {
     void labelsDependOnEventKindAndSubject() {
         subsecretariaActs();
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(6L, 102, CENTRAL, "Central"));
-        when(userService.findByRoleForBuilding(any(), any())).thenReturn(List.of());
+        when(userService.findBuildingOperators(any())).thenReturn(List.of());
         SubjectResponseDto subject = new SubjectResponseDto(1L, 5, "Fisica I", null, null, true, null);
         when(academicEventService.findByIds(anyCollection())).thenReturn(List.of(
                 new UniqueEventResponseDto(1L, EventType.UNIQUE_EVENT, UniqueEventKind.PARCIAL, 30, LocalTime.of(8, 0),
@@ -253,7 +253,7 @@ class ClassroomMovementsListenerTest {
     void labelsIncludeCommission() {
         subsecretariaActs();
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(6L, 102, CENTRAL, "Central"));
-        when(userService.findByRoleForBuilding(any(), any())).thenReturn(List.of());
+        when(userService.findBuildingOperators(any())).thenReturn(List.of());
         SubjectResponseDto subject = new SubjectResponseDto(1L, 5, "Fisica I", null, null, true, null);
         CommissionResponseDto commission = new CommissionResponseDto(1L, "1S4", null, null, List.of(), true);
         when(academicEventService.findByIds(anyCollection())).thenReturn(List.of(
@@ -273,11 +273,11 @@ class ClassroomMovementsListenerTest {
     void sysacadSourceSkipsRoleCheckAndRecordsActivity() {
         when(repository.existsByOperationId("op-9")).thenReturn(false);
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(7L, 201, ANNEX, "Anexo"));
-        when(userService.findByRoleForBuilding(any(), any())).thenReturn(List.of());
+        when(userService.findBuildingOperators(any())).thenReturn(List.of());
 
         listener.on(sysacadEvent("op-9", change(10L, 5L, 7L)));
 
-        verify(userService, never()).hasRole(any(), any());
+        verify(userService, never()).isGlobalAdministrator(any());
         List<BuildingActivity> saved = savedActivities(2);
         assertThat(saved).extracting(BuildingActivity::getBuildingId).containsExactlyInAnyOrder(CENTRAL, ANNEX);
         assertThat(saved).allSatisfy(activity -> {
@@ -292,9 +292,9 @@ class ClassroomMovementsListenerTest {
     void sysacadSourceMailsAuxiliariesAndSubsecretariaWithoutDuplicates() {
         when(repository.existsByOperationId("op-9")).thenReturn(false);
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(6L, 102, CENTRAL, "Central"));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, CENTRAL))
+        when(userService.findBuildingOperators(CENTRAL))
                 .thenReturn(List.of(user("ana@utn.edu.ar", "Ana", "Perez"), user("dos@utn.edu.ar", "Dos", "Veces")));
-        when(userService.findByRoleForBuilding(SystemRole.ADMINISTRADOR, CENTRAL))
+        when(userService.findGlobalAdministrators())
                 .thenReturn(List.of(user("dos@utn.edu.ar", "Dos", "Veces"), user("sub@utn.edu.ar", "Sub", "Secre")));
 
         listener.on(sysacadEvent("op-9", change(10L, 5L, 6L)));
@@ -316,8 +316,8 @@ class ClassroomMovementsListenerTest {
     void sysacadSourceMailsSubsecretariaWhenThereAreNoAuxiliaries() {
         when(repository.existsByOperationId("op-9")).thenReturn(false);
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(6L, 102, CENTRAL, "Central"));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, CENTRAL)).thenReturn(List.of());
-        when(userService.findByRoleForBuilding(SystemRole.ADMINISTRADOR, CENTRAL))
+        when(userService.findBuildingOperators(CENTRAL)).thenReturn(List.of());
+        when(userService.findGlobalAdministrators())
                 .thenReturn(List.of(user("sub@utn.edu.ar", "Sub", "Secre")));
 
         listener.on(sysacadEvent("op-9", change(10L, 5L, 6L)));
@@ -333,13 +333,13 @@ class ClassroomMovementsListenerTest {
     void nonSysacadSourceKeepsPreviousBehavior() {
         subsecretariaActs();
         stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(6L, 102, CENTRAL, "Central"));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, CENTRAL))
+        when(userService.findBuildingOperators(CENTRAL))
                 .thenReturn(List.of(user("ana@utn.edu.ar", "Ana", "Perez")));
 
         listener.on(event("op-1", change(10L, 5L, 6L)));
 
-        verify(userService).hasRole(ACTOR, SystemRole.ADMINISTRADOR);
-        verify(userService, never()).findByRoleForBuilding(eq(SystemRole.ADMINISTRADOR), any());
+        verify(userService).isGlobalAdministrator(ACTOR);
+        verify(userService, never()).findGlobalAdministrators();
         ArgumentCaptor<NotificationRequest> captor = ArgumentCaptor.forClass(NotificationRequest.class);
         verify(notificationSender).send(captor.capture());
         assertThat(captor.getValue().recipients()).extracting(NotificationRecipient::email)
@@ -354,7 +354,7 @@ class ClassroomMovementsListenerTest {
 
     private void subsecretariaActs() {
         when(repository.existsByOperationId(any())).thenReturn(false);
-        when(userService.hasRole(ACTOR, SystemRole.ADMINISTRADOR)).thenReturn(true);
+        when(userService.isGlobalAdministrator(ACTOR)).thenReturn(true);
     }
 
     private void stubClassrooms(ClassroomResponseDto... classrooms) {

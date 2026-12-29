@@ -43,16 +43,16 @@ class RoleAssignmentScopeCheckIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void insert_subsecretariaWithBuildingScope_isRejected() {
+    void insert_administradorWithBuildingScope_isAccepted() {
         Long userId = jdbc.queryForObject("select id_usuario from usuario limit 1", Long.class);
         Long buildingId = jdbc.queryForObject(
                 "insert into edificio (nombre) values (?) returning id_edificio", Long.class,
                 "Edificio-Check-" + System.nanoTime());
 
-        assertThatThrownBy(() -> jdbc.update(
+        assertThat(jdbc.update(
                 "insert into usuario_rol (id_usuario, rol, tipo_alcance, id_alcance) values (?, 'ADMINISTRADOR', 'BUILDING', ?)",
-                userId, buildingId))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                userId, buildingId)).isEqualTo(1);
+        jdbc.update("delete from usuario_rol where id_usuario = ? and id_alcance = ?", userId, buildingId);
     }
 
     @Test

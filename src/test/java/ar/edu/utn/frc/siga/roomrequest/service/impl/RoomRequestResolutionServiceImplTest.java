@@ -340,7 +340,7 @@ class RoomRequestResolutionServiceImplTest {
         RoomRequestItem item = RoomRequestItem.builder().id(1L).status(RoomRequestStatus.NEW).build();
         when(itemRepository.findWithRequestById(1L)).thenReturn(Optional.of(item));
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of(auxiliar()));
+        when(userService.findBuildingOperators(1L)).thenReturn(List.of(auxiliar()));
         when(composer.composeItem(item)).thenReturn(mockResponse());
 
         service.derive(1L, 1L, "subsecretaria@frc.utn.edu.ar");
@@ -357,7 +357,7 @@ class RoomRequestResolutionServiceImplTest {
                 .requiresComputers(false).build();
         when(itemRepository.findWithRequestById(1L)).thenReturn(Optional.of(item));
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of(auxiliar()));
+        when(userService.findBuildingOperators(1L)).thenReturn(List.of(auxiliar()));
         when(composer.composeItem(item)).thenReturn(mockResponse());
 
         service.derive(1L, 1L, "subsecretaria@frc.utn.edu.ar");
@@ -372,7 +372,7 @@ class RoomRequestResolutionServiceImplTest {
         RoomRequestItem item = RoomRequestItem.builder().id(1L).status(RoomRequestStatus.NEW).build();
         when(itemRepository.findWithRequestById(1L)).thenReturn(Optional.of(item));
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of());
+        when(userService.findBuildingOperators(1L)).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.derive(1L, 1L, "subsecretaria@frc.utn.edu.ar"))
                 .isInstanceOf(InvalidRoomRequestException.class);
@@ -551,7 +551,7 @@ class RoomRequestResolutionServiceImplTest {
         RoomRequestItem item = derivedItem(RoomRequestStatus.RESOLVED, LocalDate.now(java.time.ZoneId.of("America/Argentina/Buenos_Aires")));
         when(itemRepository.findWithRequestById(1L)).thenReturn(Optional.of(item));
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of());
+        when(userService.findBuildingOperators(1L)).thenReturn(List.of());
         when(composer.composeItem(item)).thenReturn(mockResponse());
         when(composer.composeDetail(item)).thenReturn(mockDetail());
 
@@ -568,7 +568,7 @@ class RoomRequestResolutionServiceImplTest {
         RoomRequestItem item = derivedItem(RoomRequestStatus.NOTIFIED, LocalDate.now().plusDays(5));
         when(itemRepository.findWithRequestById(1L)).thenReturn(Optional.of(item));
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of(
+        when(userService.findBuildingOperators(1L)).thenReturn(List.of(
                 new UserResponseDto(1L, "ana@utn.edu.ar", "Ana", "Perez", List.of(), null, null, null),
                 new UserResponseDto(2L, "luis@utn.edu.ar", "Luis", "Gomez", List.of(), null, null, null)));
         when(composer.composeDetail(item)).thenReturn(mockDetail());
@@ -599,7 +599,7 @@ class RoomRequestResolutionServiceImplTest {
         RoomRequestItem item = derivedItem(RoomRequestStatus.NOTIFIED, LocalDate.now().plusDays(5));
         when(itemRepository.findWithRequestById(1L)).thenReturn(Optional.of(item));
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of());
+        when(userService.findBuildingOperators(1L)).thenReturn(List.of());
         when(composer.composeItem(item)).thenReturn(mockResponse());
         when(composer.composeDetail(item)).thenReturn(mockDetail());
 
@@ -625,7 +625,7 @@ class RoomRequestResolutionServiceImplTest {
         RoomRequestItem item = derivedItem(RoomRequestStatus.IN_EVALUATION, LocalDate.now().plusDays(5));
         when(itemRepository.findWithRequestById(1L)).thenReturn(Optional.of(item));
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of());
+        when(userService.findBuildingOperators(1L)).thenReturn(List.of());
         when(composer.composeItem(item)).thenReturn(mockResponse());
         when(composer.composeDetail(item)).thenReturn(mockDetail());
 
@@ -641,7 +641,7 @@ class RoomRequestResolutionServiceImplTest {
         RoomRequestItem item = derivedItem(RoomRequestStatus.IN_EVALUATION, LocalDate.now().plusDays(5));
         when(itemRepository.findWithRequestById(1L)).thenReturn(Optional.of(item));
         when(buildingService.findById(1L)).thenReturn(new BuildingResponseDto(1L, "Edificio Central", true, null));
-        when(userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, 1L)).thenReturn(List.of(auxiliar()));
+        when(userService.findBuildingOperators(1L)).thenReturn(List.of(auxiliar()));
         when(composer.composeDetail(item)).thenReturn(mockDetail());
         doThrow(new IllegalStateException("smtp caído")).when(notificationSender).send(any());
 

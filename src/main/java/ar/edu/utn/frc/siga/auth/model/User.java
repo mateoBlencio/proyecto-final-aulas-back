@@ -81,6 +81,10 @@ public class User {
     @Column(name = "ultimo_ingreso", insertable = false, updatable = false)
     private Instant lastLoginAt;
 
+    @NotAudited
+    @Column(name = "recorrido_visto_en")
+    private Instant tourSeenAt;
+
     @Builder.Default
     @NotAudited
     @OneToMany(mappedBy = "user", fetch = FetchType.EAGER)

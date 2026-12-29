@@ -42,7 +42,8 @@ class BuildingActivityServiceImpl implements BuildingActivityService {
             buildingScopeResolver.requireAccess(Permission.BUILDING_ACTIVITY_READ, criteria.buildingId());
         }
         Page<BuildingActivityDto> page = repository.find(criteria, viewer(user),
-                PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), MAX_PAGE_SIZE)));
+                PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), MAX_PAGE_SIZE),
+                        pageable.getSort()));
         Set<String> actors = page.stream().map(BuildingActivityDto::actor).collect(Collectors.toSet());
         Map<String, AuditUser> users = actors.isEmpty() ? Map.of() : userNames.users(actors);
         return page.map(row -> users.containsKey(row.actor()) ? row.withActor(users.get(row.actor())) : row);

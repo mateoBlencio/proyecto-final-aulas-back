@@ -392,13 +392,13 @@ class RoomRequestCandidateResolverTest {
         when(classroomService.findAllAvailable()).thenReturn(
                 List.of(classroom(101L, 1L, "Edificio Central"), classroom(102L, 1L, "Edificio Central")));
         when(allocationOccupancyService.findOccupancy(date, date)).thenReturn(List.of());
-        when(userService.findBuildingIdsCoveredByRole(eq(SystemRole.AUXILIAR_AULICO), any()))
+        when(userService.findBuildingIdsWithOperators(any()))
                 .thenReturn(Set.of(1L));
 
         List<CandidateBuildingDto> result = resolver.findCandidateBuildings(1L);
 
         assertThat(result).containsExactly(new CandidateBuildingDto(1L, "Edificio Central", 2, null));
-        verify(userService).findBuildingIdsCoveredByRole(SystemRole.AUXILIAR_AULICO, List.of(1L));
+        verify(userService).findBuildingIdsWithOperators(List.of(1L));
     }
 
     @Test
@@ -414,13 +414,13 @@ class RoomRequestCandidateResolverTest {
                 List.of(classroom(101L, 1L, "Edificio Central"), classroom(102L, 1L, "Edificio Central")));
         when(allocationOccupancyService.findOccupancy(date, date)).thenReturn(List.of(
                 new OccupiedSlot(102L, date, LocalTime.of(10, 0), LocalTime.of(11, 0), 5L, 7L)));
-        when(userService.findBuildingIdsCoveredByRole(eq(SystemRole.AUXILIAR_AULICO), any()))
+        when(userService.findBuildingIdsWithOperators(any()))
                 .thenReturn(Set.of(1L));
 
         List<CandidateBuildingDto> result = resolver.findCandidateBuildings(1L);
 
         assertThat(result).containsExactly(new CandidateBuildingDto(1L, "Edificio Central", 1, null));
-        verify(userService).findBuildingIdsCoveredByRole(SystemRole.AUXILIAR_AULICO, List.of(1L));
+        verify(userService).findBuildingIdsWithOperators(List.of(1L));
     }
 
     @Test
@@ -507,7 +507,7 @@ class RoomRequestCandidateResolverTest {
         when(classroomService.findResourceAmounts(eq("Cantidad de PC"), any()))
                 .thenReturn(Map.of(101L, 35, 102L, 35, 301L, 20));
         when(allocationOccupancyService.findOccupancy(date, date)).thenReturn(List.of());
-        when(userService.findBuildingIdsCoveredByRole(eq(SystemRole.AUXILIAR_AULICO), any()))
+        when(userService.findBuildingIdsWithOperators(any()))
                 .thenReturn(Set.of(1L, 3L));
 
         assertThat(resolver.findCandidateBuildings(1L)).containsExactly(
@@ -528,7 +528,7 @@ class RoomRequestCandidateResolverTest {
         when(classroomService.findIdsWithResourceAtLeast("Cantidad de PC", 1)).thenReturn(Set.of(101L, 301L));
         when(classroomService.findResourceAmounts(eq("Cantidad de PC"), any())).thenReturn(Map.of(101L, 20, 301L, 50));
         when(allocationOccupancyService.findOccupancy(date, date)).thenReturn(List.of());
-        when(userService.findBuildingIdsCoveredByRole(eq(SystemRole.AUXILIAR_AULICO), any())).thenReturn(Set.of(1L, 3L));
+        when(userService.findBuildingIdsWithOperators(any())).thenReturn(Set.of(1L, 3L));
 
         assertThat(resolver.findCandidateBuildings(1L)).extracting(CandidateBuildingDto::id).containsExactly(3L, 1L);
     }
@@ -543,7 +543,7 @@ class RoomRequestCandidateResolverTest {
         when(classroomService.findAllAvailable()).thenReturn(List.of(classroom(101L, 1L, "Edificio Central")));
         when(allocationOccupancyService.findOccupancy(date, date)).thenReturn(List.of(
                 new OccupiedSlot(101L, date, LocalTime.of(10, 0), LocalTime.of(11, 0), 5L, 7L)));
-        when(userService.findBuildingIdsCoveredByRole(eq(SystemRole.AUXILIAR_AULICO), any()))
+        when(userService.findBuildingIdsWithOperators(any()))
                 .thenReturn(Set.of(1L, 2L));
 
         assertThat(resolver.findCandidateBuildings(1L)).containsExactly(
@@ -564,7 +564,7 @@ class RoomRequestCandidateResolverTest {
         when(classroomService.findIdsWithResourceAtLeast("Cantidad de PC", 1)).thenReturn(Set.of(101L));
         when(allocationOccupancyService.findOccupancy(date, date)).thenReturn(List.of(
                 new OccupiedSlot(101L, date, LocalTime.of(10, 0), LocalTime.of(11, 0), 5L, 7L)));
-        when(userService.findBuildingIdsCoveredByRole(eq(SystemRole.AUXILIAR_AULICO), any())).thenReturn(Set.of(1L));
+        when(userService.findBuildingIdsWithOperators(any())).thenReturn(Set.of(1L));
 
         assertThat(resolver.findCandidateBuildings(1L)).containsExactly(new CandidateBuildingDto(1L, "A", 0, 0));
     }
@@ -578,7 +578,7 @@ class RoomRequestCandidateResolverTest {
         when(itemRepository.findById(1L)).thenReturn(Optional.of(item));
         when(classroomService.findAllAvailable()).thenReturn(List.of(classroom(101L, 1L, "Edificio Central")));
         when(allocationOccupancyService.findOccupancy(date, date)).thenReturn(List.of());
-        when(userService.findBuildingIdsCoveredByRole(eq(SystemRole.AUXILIAR_AULICO), any())).thenReturn(Set.of());
+        when(userService.findBuildingIdsWithOperators(any())).thenReturn(Set.of());
 
         assertThat(resolver.findCandidateBuildings(1L)).isEmpty();
     }

@@ -20,9 +20,14 @@ public final class LikePatterns {
                 : Arrays.stream(text.strip().split("\\s+")).map(LikePatterns::containing).toArray(String[]::new);
     }
 
+    /** SQL expression: the text without case or accents, to compare or sort by it. */
+    public static String normalized(String expression) {
+        return "public.unaccent(lower(" + expression + "))";
+    }
+
     /** SQL condition: every word is in some of the columns, ignoring case and accents. {@code param} takes {@link #words}. */
     public static String everyWord(String param, String... columns) {
-        return "public.unaccent(lower(concat_ws(' ', " + String.join(", ", columns) + ")))"
+        return normalized("concat_ws(' ', " + String.join(", ", columns) + ")")
                 + " LIKE ALL (ARRAY(SELECT public.unaccent(lower(w)) FROM unnest(CAST(:" + param + " AS text[])) w))";
     }
 }

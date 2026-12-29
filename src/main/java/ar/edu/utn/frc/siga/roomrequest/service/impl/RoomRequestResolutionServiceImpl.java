@@ -12,7 +12,6 @@ import ar.edu.utn.frc.siga.allocation.service.command.AllocationCommand;
 import ar.edu.utn.frc.siga.allocation.service.command.AllocationItem;
 import ar.edu.utn.frc.siga.allocation.service.command.AllocationTarget;
 import ar.edu.utn.frc.siga.allocation.service.command.DeallocationCommand;
-import ar.edu.utn.frc.siga.auth.model.SystemRole;
 import ar.edu.utn.frc.siga.auth.service.UserService;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import ar.edu.utn.frc.siga.notification.api.NotificationRecipient;
@@ -286,8 +285,8 @@ public class RoomRequestResolutionServiceImpl implements RoomRequestResolutionSe
         if (!Boolean.TRUE.equals(building.active())) {
             throw new InvalidRoomRequestException("El edificio no está activo.");
         }
-        if (userService.findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, buildingId).isEmpty()) {
-            throw new InvalidRoomRequestException("El edificio no tiene un auxiliar áulico asignado.");
+        if (userService.findBuildingOperators(buildingId).isEmpty()) {
+            throw new InvalidRoomRequestException("El edificio no tiene un Auxiliar áulico ni un Administrador asignado.");
         }
 
         item.deriveTo(buildingId, actor, Instant.now());
@@ -339,7 +338,7 @@ public class RoomRequestResolutionServiceImpl implements RoomRequestResolutionSe
         long derivedAtMillis = item.getDerivedAt().toEpochMilli();
         String buildingName = buildingService.findById(buildingId).name();
         List<NotificationRecipient> recipients = userService
-                .findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, buildingId).stream()
+                .findBuildingOperators(buildingId).stream()
                 .map(user -> new NotificationRecipient(user.firstName() + " " + user.lastName(), user.email()))
                 .toList();
         RoomRequestItemDetailDto before = composer.composeDetail(item);

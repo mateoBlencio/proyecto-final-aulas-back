@@ -33,9 +33,7 @@ public enum SystemRole {
             Permission.PREVIEW_RUN,
             Permission.ROOM_REQUEST_READ,
             Permission.ROOM_REQUEST_WRITE,
-            Permission.DASHBOARD_READ,
-            Permission.CLASSROOM_CAMERA_READ,
-            Permission.CLASSROOM_CAMERA_MANAGE)),
+            Permission.DASHBOARD_READ)),
 
     CONSULTA(EnumSet.of(
             Permission.BUILDING_READ,
@@ -47,8 +45,14 @@ public enum SystemRole {
             Permission.ALLOCATION_READ,
             Permission.CONFLICT_READ,
             Permission.ROOM_REQUEST_READ,
-            Permission.DASHBOARD_READ,
-            Permission.CLASSROOM_CAMERA_READ));
+            Permission.DASHBOARD_READ));
+
+    private static final Set<Permission> BUILDING_ADMINISTRATOR_EXTRAS = EnumSet.of(
+            Permission.CLASSROOM_CAMERA_READ,
+            Permission.CLASSROOM_CAMERA_MANAGE,
+            Permission.USER_READ,
+            Permission.USER_MANAGE,
+            Permission.ROLE_ASSIGN);
 
     private final Set<Permission> permissions;
 
@@ -60,11 +64,19 @@ public enum SystemRole {
         return permissions;
     }
 
+    public Set<Permission> permissionsFor(ScopeType scopeType) {
+        if (this != ADMINISTRADOR || scopeType == ScopeType.GLOBAL) {
+            return permissions;
+        }
+        Set<Permission> buildingAdministrator = EnumSet.copyOf(AUXILIAR_AULICO.permissions);
+        buildingAdministrator.addAll(BUILDING_ADMINISTRATOR_EXTRAS);
+        return buildingAdministrator;
+    }
+
     public boolean allowsScope(ScopeType scopeType) {
         return switch (this) {
-            case ADMINISTRADOR -> scopeType == ScopeType.GLOBAL;
+            case ADMINISTRADOR, CONSULTA -> true;
             case AUXILIAR_AULICO -> scopeType == ScopeType.BUILDING;
-            case CONSULTA -> true;
         };
     }
 }

@@ -1,6 +1,5 @@
 package ar.edu.utn.frc.siga.roomrequest.validator;
 
-import ar.edu.utn.frc.siga.auth.model.SystemRole;
 import ar.edu.utn.frc.siga.auth.service.UserService;
 import ar.edu.utn.frc.siga.roomrequest.exception.RoomRequestForbiddenException;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestItem;
@@ -42,10 +41,10 @@ public class RoomRequestAccessControl {
     }
 
     public Actor resolveActor(String actorEmail) {
-        if (userService.hasRole(actorEmail, SystemRole.ADMINISTRADOR)) {
+        if (userService.isGlobalAdministrator(actorEmail)) {
             return new Actor(true, Set.of());
         }
-        return new Actor(false, userService.findBuildingIdsForRole(actorEmail, SystemRole.AUXILIAR_AULICO));
+        return new Actor(false, userService.findOperatedBuildingIds(actorEmail));
     }
 
     public boolean allows(RoomRequestItem item, Actor actor, Action action) {
@@ -79,11 +78,10 @@ public class RoomRequestAccessControl {
     }
 
     public Optional<Set<Long>> readScope(String actorEmail) {
-        if (userService.hasRole(actorEmail, SystemRole.ADMINISTRADOR)
-                || !userService.hasRole(actorEmail, SystemRole.AUXILIAR_AULICO)) {
+        if (userService.isGlobalAdministrator(actorEmail) || !userService.isBuildingOperator(actorEmail)) {
             return Optional.empty();
         }
-        return Optional.of(userService.findBuildingIdsForRole(actorEmail, SystemRole.AUXILIAR_AULICO));
+        return Optional.of(userService.findOperatedBuildingIds(actorEmail));
     }
 
     private boolean subsecretariaAllows(RoomRequestItem item, Action action) {

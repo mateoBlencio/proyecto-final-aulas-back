@@ -6,15 +6,21 @@ import jakarta.mail.Multipart;
 import jakarta.mail.Part;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 final class MailText {
 
     private static final int MAX_PART_BYTES = 1_000_000;
     private static final int MAX_CHARS = 100_000;
+    private static final int MAX_INLINE_IMAGES = 10;
     private static final int MAX_DEPTH = 10;
     private static final String TOO_LONG = "El mensaje es demasiado largo para mostrarlo acá. Ábralo en el correo.";
     private static final Pattern QUOTE_INTRO = Pattern.compile("(El|On) .*(escribió|wrote):");
@@ -27,12 +33,22 @@ final class MailText {
     }
 
     static MailContent contentOf(Part mail) throws MessagingException, IOException {
-        List<String> plain = new ArrayList<>();
-        List<String> html = new ArrayList<>();
-        List<String> attachments = new ArrayList<>();
-        collect(mail, plain, html, attachments, 0);
-        String text = plain.isEmpty() ? String.join("\n\n", html) : String.join("\n\n", plain);
-        return new MailContent(text.replace("\r\n", "\n").strip(), List.copyOf(attachments));
+        Parts parts = new Parts();
+        collect(mail, parts, false, 0);
+        List<String> texts = parts.plain.isEmpty() ? parts.html.stream().map(HtmlText::of).toList() : parts.plain;
+        String text = String.join("\n\n", texts).replace("\r\n", "\n").strip();
+        String shown = parts.html.isEmpty() ? "" : String.join("", parts.shown);
+        Map<String, String> images = new HashMap<>();
+        for (Part image : parts.images) {
+            String id = contentId(image);
+            if (shown.contains("cid:" + id) && fits(image, images)) {
+                images.put(id, dataUri(image));
+            } else if (image.getFileName() != null) {
+                parts.attachments.add(image.getFileName());
+            }
+        }
+        return new MailContent(text, List.copyOf(parts.attachments),
+                parts.html.isEmpty() ? null : MailHtml.of(shown, images));
     }
 
     static Split splitQuoted(String text) {
@@ -57,7 +73,15 @@ final class MailText {
         return String.join("\n", Arrays.asList(lines).subList(from, to)).strip();
     }
 
-    private static void collect(Part part, List<String> plain, List<String> html, List<String> attachments, int depth)
+    private static final class Parts {
+        private final List<String> plain = new ArrayList<>();
+        private final List<String> html = new ArrayList<>();
+        private final List<String> shown = new ArrayList<>();
+        private final List<String> attachments = new ArrayList<>();
+        private final List<Part> images = new ArrayList<>();
+    }
+
+    private static void collect(Part part, Parts parts, boolean alternative, int depth)
             throws MessagingException, IOException {
         if (depth > MAX_DEPTH) {
             return;
@@ -65,22 +89,51 @@ final class MailText {
         if (part.isMimeType("multipart/*")) {
             Multipart multipart = (Multipart) part.getContent();
             for (int i = 0; i < multipart.getCount(); i++) {
-                collect(multipart.getBodyPart(i), plain, html, attachments, depth + 1);
+                collect(multipart.getBodyPart(i), parts, part.isMimeType("multipart/alternative"), depth + 1);
             }
+        } else if (part.isMimeType("image/*") && contentId(part) != null) {
+            parts.images.add(part);
         } else if (part.getFileName() != null || Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())) {
-            attachments.add(part.getFileName() == null ? "Adjunto sin nombre" : part.getFileName());
+            parts.attachments.add(part.getFileName() == null ? "Adjunto sin nombre" : part.getFileName());
         } else if (part.isMimeType("text/plain")) {
-            plain.add(read(part));
+            String text = read(part, MAX_CHARS);
+            parts.plain.add(text);
+            if (!alternative) {
+                parts.shown.add(MailHtml.ofText(text));
+            }
         } else if (part.isMimeType("text/html")) {
-            html.add(HtmlText.of(read(part)));
+            String html = read(part, MAX_PART_BYTES);
+            parts.html.add(html);
+            parts.shown.add(html);
         }
     }
 
-    private static String read(Part part) throws MessagingException, IOException {
+    private static String contentId(Part part) throws MessagingException {
+        String[] header = part.getHeader("Content-ID");
+        return header == null ? null : header[0].strip().replaceAll("^<|>$", "");
+    }
+
+    private static boolean fits(Part image, Map<String, String> images) {
+        try {
+            return image.getSize() <= MAX_PART_BYTES && images.size() < MAX_INLINE_IMAGES;
+        } catch (MessagingException e) {
+            return false;
+        }
+    }
+
+    private static String dataUri(Part image) throws MessagingException, IOException {
+        String type = image.getContentType().split(";")[0].strip().toLowerCase(Locale.ROOT);
+        try (InputStream content = image.getInputStream()) {
+            return "data:" + type + ";base64,"
+                    + Base64.getEncoder().encodeToString(content.readNBytes(MAX_PART_BYTES));
+        }
+    }
+
+    private static String read(Part part, int maxChars) throws MessagingException, IOException {
         if (part.getSize() > MAX_PART_BYTES) {
             return TOO_LONG;
         }
         String text = String.valueOf(part.getContent());
-        return text.length() > MAX_CHARS ? text.substring(0, MAX_CHARS) : text;
+        return text.length() > maxChars ? text.substring(0, maxChars) : text;
     }
 }

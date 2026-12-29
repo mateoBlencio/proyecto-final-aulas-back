@@ -246,22 +246,15 @@ class RbacApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("POST role-assignments: ADMINISTRADOR con BUILDING o AUXILIAR_AULICO con GLOBAL: 400 y no se guarda nada")
+    @DisplayName("POST role-assignments: AUXILIAR_AULICO con GLOBAL: 400 y no se guarda nada")
     void assign_roleWithDisallowedScope_returnsBadRequestAndPersistsNothing() throws Exception {
-        Building building = testData.edificio();
-        Long subsecretariaUserId = createPlainUser(uniqueEmail("subsec-building"));
         Long auxiliarUserId = createPlainUser(uniqueEmail("aux-global"));
 
-        mockMvc.perform(post("/v1/users/{id}/role-assignments", subsecretariaUserId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(assignRoleBody("ADMINISTRADOR", ScopeType.BUILDING, building.getId())))
-                .andExpect(status().isBadRequest());
         mockMvc.perform(post("/v1/users/{id}/role-assignments", auxiliarUserId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(assignRoleBody("AUXILIAR_AULICO", ScopeType.GLOBAL, null)))
                 .andExpect(status().isBadRequest());
 
-        assertThat(roleAssignmentRepository.findAllByUserId(subsecretariaUserId)).isEmpty();
         assertThat(roleAssignmentRepository.findAllByUserId(auxiliarUserId)).isEmpty();
     }
 

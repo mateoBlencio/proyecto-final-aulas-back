@@ -112,7 +112,7 @@ class MeasurementWorkerIntegrationTest extends AbstractIntegrationTest {
         Classroom classroom = testData.aula(building);
         classroomIds.add(classroom.getId());
         mockMvc.perform(post(CAMERA, classroom.getId()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"rtspUrl\":\"" + RTSP + "\"}")).andExpect(status().isCreated());
+                .content("{\"rtspUrl\":\"" + RTSP + "\",\"currentPassword\":\"integration-test-fixture-password\"}")).andExpect(status().isCreated());
         return classroom;
     }
 
@@ -332,7 +332,8 @@ class MeasurementWorkerIntegrationTest extends AbstractIntegrationTest {
         Classroom a = classroomWithCamera();
         long id = dueRow(allocatedClass(a), a, 1);
         when(cameraCountService.count(anyString(), anyInt(), anyString())).thenAnswer(invocation -> {
-            mockMvc.perform(delete(CAMERA, a.getId())).andExpect(status().isNoContent());
+            mockMvc.perform(delete(CAMERA, a.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"integration-test-fixture-password\"}")).andExpect(status().isNoContent());
             return ok(9);
         });
 

@@ -112,9 +112,9 @@ class RoleRenameMigrationIntegrationTest {
     }
 
     @Test
-    @DisplayName("ADMINISTRADOR con alcance BUILDING viola chk_usuario_rol_alcance_por_rol")
-    void administradorWithBuildingScopeViolatesCheck() {
-        assertThatThrownBy(() -> insertAssignment(100, AUXILIARY_USER, "ADMINISTRADOR", "BUILDING", 1L))
+    @DisplayName("AUXILIAR_AULICO con alcance GLOBAL viola chk_usuario_rol_alcance_por_rol")
+    void auxiliarWithGlobalScopeViolatesCheck() {
+        assertThatThrownBy(() -> insertAssignment(100, AUXILIARY_USER, "AUXILIAR_AULICO", "GLOBAL", null))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("chk_usuario_rol_alcance_por_rol");
     }

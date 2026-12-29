@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.space;
 
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -8,10 +9,14 @@ import ar.edu.utn.frc.siga.AbstractIntegrationTest;
 import ar.edu.utn.frc.siga.auth.model.SystemRole;
 import ar.edu.utn.frc.siga.space.model.Building;
 import ar.edu.utn.frc.siga.space.model.Classroom;
+import ar.edu.utn.frc.siga.space.model.ClassroomResource;
 import ar.edu.utn.frc.siga.space.model.ClassroomType;
 import ar.edu.utn.frc.siga.space.model.PermissionMode;
+import ar.edu.utn.frc.siga.space.model.ResourceType;
 import ar.edu.utn.frc.siga.space.model.ResourceValueKind;
 import ar.edu.utn.frc.siga.space.repository.ClassroomRepository;
+import ar.edu.utn.frc.siga.space.repository.ClassroomResourceRepository;
+import ar.edu.utn.frc.siga.space.repository.ResourceTypeRepository;
 import ar.edu.utn.frc.siga.testsupport.IntegrationTestData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 @Import(IntegrationTestData.class)
 @DisplayName("Classroom listado con características (integración)")
@@ -29,6 +35,12 @@ class ClassroomListApiIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private ClassroomRepository classroomRepository;
+
+    @Autowired
+    private ClassroomResourceRepository classroomResourceRepository;
+
+    @Autowired
+    private ResourceTypeRepository resourceTypeRepository;
 
     private MockMvc auxiliarMockMvc;
 
@@ -104,6 +116,49 @@ class ClassroomListApiIntegrationTest extends AbstractIntegrationTest {
                         .value(org.hamcrest.Matchers.startsWith("Especialidad-")))
                 .andExpect(jsonPath("$.content[0].permissionTargets[0].specialtyCode").isNumber())
                 .andExpect(jsonPath("$.content[0].permissionTargets[0].studyPlanCode").isNumber());
+    }
+
+    @Test
+    @DisplayName("sort=resources ordena por cantidad total de recursos en todas las páginas, y sin equipamiento cuenta 0")
+    void list_sortByResources_ordersByTotalQuantity() throws Exception {
+        Building building = testData.edificio();
+        ClassroomType tipo = testData.tipoAulaPorDefecto();
+        ResourceType computers = testData.tipoRecurso("Cantidad de PC", ResourceValueKind.COUNT);
+        ResourceType projector = testData.tipoRecurso("Proyector", ResourceValueKind.BOOLEAN);
+        Classroom many = testData.aula(building, tipo, 50);
+        testData.recursoDeAula(many, computers, 25);
+        testData.recursoDeAula(many, projector, 1);
+        Classroom none = testData.aula(building, tipo, 50);
+        ResourceType retired = testData.tipoRecurso("Televisor " + IntegrationTestData.nextSeq(), ResourceValueKind.COUNT);
+        testData.recursoDeAula(none, retired, 500);
+        retired.deactivate();
+        resourceTypeRepository.save(retired);
+        Classroom one = testData.aula(building, tipo, 50);
+        testData.recursoDeAula(one, projector, 9);
+        ClassroomResource removed = testData.recursoDeAula(one, computers, 90);
+        removed.deactivate();
+        classroomResourceRepository.save(removed);
+        Classroom alsoNone = testData.aula(building, tipo, 50);
+        int[] ascending = {none.getId().intValue(), alsoNone.getId().intValue(), one.getId().intValue(), many.getId().intValue()};
+        int[] descending = {many.getId().intValue(), one.getId().intValue(), none.getId().intValue(), alsoNone.getId().intValue()};
+
+        for (int page = 0; page < 4; page++) {
+            byResources(building, "asc", page).andExpect(jsonPath("$.content[0].id").value(ascending[page]))
+                    .andExpect(jsonPath("$.page.totalElements").value(4));
+            byResources(building, "desc", page).andExpect(jsonPath("$.content[0].id").value(descending[page]));
+        }
+        mockMvc.perform(get("/v1/classrooms").param("buildingId", String.valueOf(building.getId()))
+                        .param("q", "aula").param("sort", "resources,desc"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/v1/classrooms").param("buildingId", String.valueOf(building.getId()))
+                        .param("q", "proyector").param("sort", "resources,asc"))
+                .andExpect(jsonPath("$.content[*].id").value(contains(one.getId().intValue(), many.getId().intValue())));
+    }
+
+    private ResultActions byResources(Building building, String direction, int page) throws Exception {
+        return mockMvc.perform(get("/v1/classrooms").param("buildingId", String.valueOf(building.getId()))
+                .param("sort", "resources," + direction).param("size", "1").param("page", String.valueOf(page)))
+                .andExpect(status().isOk());
     }
 
     @Test

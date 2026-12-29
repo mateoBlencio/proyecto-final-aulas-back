@@ -1,5 +1,15 @@
 package ar.edu.utn.frc.siga.auth.service.impl;
 
+import ar.edu.utn.frc.siga.auth.exception.FieldValidationException;
+import ar.edu.utn.frc.siga.auth.security.OpaqueTokens;
+import ar.edu.utn.frc.siga.auth.service.PasswordResetService;
+import org.springframework.security.access.AccessDeniedException;
+import java.util.EnumSet;
+import ar.edu.utn.frc.siga.auth.model.RoleAssignment;
+import ar.edu.utn.frc.siga.common.security.ScopeType;
+import ar.edu.utn.frc.siga.common.security.Permission;
+import ar.edu.utn.frc.siga.common.security.BuildingScopeResolver;
+import ar.edu.utn.frc.siga.common.security.BuildingScope;
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.audit.AuditOperations;
 import ar.edu.utn.frc.siga.auth.config.AuthDomainProperties;
@@ -38,16 +48,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserServiceImpl implements UserService {
 
     private static final int PAGE_SIZE = 15;
+    private static final Set<SystemRole> BUILDING_OPERATORS =
+            EnumSet.of(SystemRole.AUXILIAR_AULICO, SystemRole.ADMINISTRADOR);
     private static final Set<String> SORTABLE = Set.of("id", "email", "firstName", "lastName");
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final PasswordPolicy passwordPolicy;
     private final RefreshTokenService refreshTokenService;
     private final UserMapper userMapper;
     private final RoleAssignmentComposer roleAssignmentComposer;
     private final RoleAssignmentService roleAssignmentService;
     private final AuthDomainProperties authDomainProperties;
+    private final BuildingScopeResolver scopeResolver;
+    private final PasswordResetService passwordResetService;
 
     @Override
     @Transactional
@@ -65,11 +78,13 @@ public class UserServiceImpl implements UserService {
             throw new UserDomainException("User email already exists: " + email);
         }
 
-        passwordPolicy.validate("password", dto.password(), email, dto.firstName(), dto.lastName());
+        if (dto.initialRoles().isEmpty() && !scopeResolver.scopeFor(Permission.USER_MANAGE).isUnrestricted()) {
+            throw new AccessDeniedException("Un Administrador de edificio crea usuarios con un rol en sus edificios");
+        }
 
         User user = User.builder()
                 .email(email)
-                .passwordHash(passwordEncoder.encode(dto.password()))
+                .passwordHash(passwordEncoder.encode(OpaqueTokens.generate()))
                 .enabled(true)
                 .firstName(dto.firstName())
                 .lastName(dto.lastName())
@@ -80,11 +95,21 @@ public class UserServiceImpl implements UserService {
         User saved = userRepository.save(user);
         log.info("Usuario creado: id={}, email={}", saved.getId(), saved.getEmail());
 
-        if (dto.initialRole() != null) {
-            roleAssignmentService.assign(saved.getId(), dto.initialRole(), currentUserEmail);
-        }
+        dto.initialRoles().forEach(role -> roleAssignmentService.assignToNewUser(saved.getId(), role, currentUserEmail));
+        passwordResetService.invite(saved);
 
         return toDto(saved);
+    }
+
+    @Override
+    public void verifyEmail(String rawEmail) {
+        String email = AuthDomainProperties.normalizeEmail(rawEmail);
+        if (!authDomainProperties.isAllowedEmail(email)) {
+            throw new FieldValidationException("email", "El correo tiene que ser institucional.");
+        }
+        if (userRepository.existsByEmail(email)) {
+            throw new FieldValidationException("email", "Ya hay un usuario con ese correo.");
+        }
     }
 
     @Override
@@ -94,6 +119,7 @@ public class UserServiceImpl implements UserService {
         log.debug("{} usuario: id={}", enabled ? "Habilitando" : "Inhabilitando", id);
         AuditOperations.describe(enabled ? "Habilitación de usuario" : "Inhabilitación de usuario");
         User user = findExisting(id);
+        requireAdministers(user);
         if (!enabled) {
             requireDisableAllowed(user, currentUserEmail);
         }
@@ -116,6 +142,7 @@ public class UserServiceImpl implements UserService {
             log.warn("Cierre de sesiones rechazado: el usuario no puede cerrar las propias, id={}", id);
             throw new UserDomainException("No puede cerrar sus propias sesiones desde la gestión de usuarios.");
         }
+        requireAdministers(user);
         user.setSessionsClosedAt(Instant.now());
         userRepository.save(user);
         refreshTokenService.revokeAllByUserId(id);
@@ -125,17 +152,18 @@ public class UserServiceImpl implements UserService {
     @Override
     public Page<UserResponseDto> findEnabled(Pageable pageable) {
         log.debug("Listando usuarios habilitados: page={}", pageable.getPageNumber());
-        return userRepository.findAllByEnabled(true, fixedSize(pageable)).map(this::toDto);
+        return findInScope(true, Permission.USER_READ, pageable);
     }
 
     @Override
     public Page<UserResponseDto> findDisabled(Pageable pageable) {
         log.debug("Listando usuarios inhabilitados: page={}", pageable.getPageNumber());
-        return userRepository.findAllByEnabled(false, fixedSize(pageable)).map(this::toDto);
+        return findInScope(false, Permission.USER_MANAGE, pageable);
     }
 
     @Override
     public List<UserResponseDto> findByRoleForBuilding(SystemRole role, Long buildingId) {
+        scopeResolver.requireAccess(Permission.USER_READ, buildingId);
         log.debug("Listando usuarios habilitados con rol {} sobre el edificio {}", role, buildingId);
         List<UserResponseDto> users = userRepository.findEnabledByRoleCoveringBuilding(role, buildingId).stream()
                 .map(this::toDto)
@@ -145,31 +173,54 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public List<UserResponseDto> findByRole(SystemRole role) {
-        List<UserResponseDto> users = userRepository.findEnabledByRole(role).stream().map(this::toDto).toList();
-        log.info("Usuarios habilitados con rol {}: count={}", role, users.size());
-        return users;
+    public List<UserResponseDto> findGlobalAdministrators() {
+        return userRepository.findEnabledGlobalAdministrators().stream().map(this::toDto).toList();
     }
 
     @Override
-    public Set<Long> findBuildingIdsCoveredByRole(SystemRole role, Collection<Long> buildingIds) {
-        if (buildingIds.isEmpty()) {
-            return Set.of();
+    public List<UserResponseDto> findBuildingOperators(Long buildingId) {
+        return userRepository.findEnabledOperatorsOf(buildingId, BUILDING_OPERATORS).stream().map(this::toDto).toList();
+    }
+
+    @Override
+    public Set<Long> findBuildingIdsWithOperators(Collection<Long> buildingIds) {
+        return buildingIds.isEmpty()
+                ? Set.of() : userRepository.findBuildingIdsWithOperators(buildingIds, BUILDING_OPERATORS);
+    }
+
+    @Override
+    public boolean isGlobalAdministrator(String email) {
+        return userRepository.existsEnabledGlobalAdministrator(AuthDomainProperties.normalizeEmail(email));
+    }
+
+    @Override
+    public boolean isBuildingOperator(String email) {
+        return userRepository.existsEnabledWithAnyRole(AuthDomainProperties.normalizeEmail(email), BUILDING_OPERATORS);
+    }
+
+    @Override
+    public Set<Long> findOperatedBuildingIds(String email) {
+        return userRepository.findOperatedBuildingIds(AuthDomainProperties.normalizeEmail(email), BUILDING_OPERATORS);
+    }
+
+    private void requireAdministers(User target) {
+        BuildingScope scope = scopeResolver.scopeFor(Permission.USER_MANAGE);
+        List<RoleAssignment> assignments = target.getRoleAssignments();
+        boolean administers = scope.isUnrestricted() || (!assignments.isEmpty() && assignments.stream()
+                .allMatch(assignment -> assignment.getScopeType() == ScopeType.BUILDING
+                        && scope.allows(assignment.getScopeId())));
+        if (!administers) {
+            throw new AccessDeniedException("El usuario tiene roles fuera de sus edificios");
         }
-        if (userRepository.existsEnabledGlobalRole(role)) {
-            return Set.copyOf(buildingIds);
-        }
-        return userRepository.findBuildingIdsWithScopedRole(role, buildingIds);
     }
 
-    @Override
-    public boolean hasRole(String email, SystemRole role) {
-        return userRepository.existsEnabledRoleForUser(AuthDomainProperties.normalizeEmail(email), role);
-    }
-
-    @Override
-    public Set<Long> findBuildingIdsForRole(String email, SystemRole role) {
-        return userRepository.findBuildingIdsForUserAndRole(AuthDomainProperties.normalizeEmail(email), role);
+    private Page<UserResponseDto> findInScope(boolean enabled, Permission permission, Pageable pageable) {
+        BuildingScope scope = scopeResolver.scopeFor(permission);
+        Pageable page = fixedSize(pageable);
+        Page<User> users = scope.isUnrestricted()
+                ? userRepository.findAllByEnabled(enabled, page)
+                : userRepository.findAllByEnabledAndBuildingIds(enabled, scope.buildingIds(), page);
+        return users.map(this::toDto);
     }
 
     private static boolean isSelf(User target, String currentUserEmail) {
@@ -182,10 +233,10 @@ public class UserServiceImpl implements UserService {
             log.warn("Inhabilitación rechazada: el usuario no puede inhabilitarse a sí mismo, id={}", target.getId());
             throw new UserDomainException("Users cannot disable themselves");
         }
-        List<User> administrators = userRepository.findEnabledByRole(SystemRole.ADMINISTRADOR);
+        List<User> administrators = userRepository.findEnabledGlobalAdministrators();
         if (administrators.size() == 1 && administrators.getFirst().getId().equals(target.getId())) {
             log.warn("Inhabilitación rechazada: último administrador habilitado, id={}", target.getId());
-            throw new UserDomainException("No se puede inhabilitar al último Administrador habilitado.");
+            throw new UserDomainException("No se puede inhabilitar al último Administrador global habilitado.");
         }
     }
 

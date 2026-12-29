@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.auth.service.impl;
 
+import java.time.Duration;
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.auth.config.AuthDomainProperties;
 import ar.edu.utn.frc.siga.auth.config.PasswordResetProperties;
@@ -87,22 +88,47 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         }
 
         User target = user.get();
-        tokenRepository.deleteByUserId(target.getId());
-        String rawToken = OpaqueTokens.generate();
-        PasswordResetToken saved = tokenRepository.saveAndFlush(PasswordResetToken.builder()
-                .user(target)
-                .tokenHash(OpaqueTokens.hash(rawToken))
-                .expiresAt(Instant.now().plusSeconds(properties.getTokenTtlMinutes() * 60L))
-                .build());
+        IssuedToken token = issueToken(target, Duration.ofMinutes(properties.getTokenTtlMinutes()));
 
         notificationSender.send(new NotificationRequest(
                 NotificationTemplate.PASSWORD_RESET,
                 List.of(new NotificationRecipient(fullName(target), target.getEmail())),
                 Map.of("nombre", fullName(target),
-                        "enlace", properties.getFrontendBaseUrl() + "/restablecer-contrasena#token=" + rawToken,
+                        "enlace", properties.getFrontendBaseUrl() + "/restablecer-contrasena#token=" + token.raw(),
                         "minutosVencimiento", properties.getTokenTtlMinutes()),
-                "password-reset:" + saved.getId()));
+                "password-reset:" + token.id()));
         log.info("Enlace de recuperación de contraseña emitido: userId={}", target.getId());
+    }
+
+    @Override
+    @Transactional
+    public void invite(User user) {
+        IssuedToken token = issueToken(user, Duration.ofHours(properties.getInvitationTtlHours()));
+
+        notificationSender.send(new NotificationRequest(
+                NotificationTemplate.ACCOUNT_INVITATION,
+                List.of(new NotificationRecipient(fullName(user), user.getEmail())),
+                Map.of("nombre", fullName(user),
+                        "correo", user.getEmail(),
+                        "enlace", properties.getFrontendBaseUrl() + "/crear-contrasena#token=" + token.raw(),
+                        "enlaceRecuperacion", properties.getFrontendBaseUrl() + "/olvide-mi-contrasena",
+                        "horasVencimiento", properties.getInvitationTtlHours()),
+                "account-invitation:" + token.id()));
+        log.info("Invitación emitida: userId={}", user.getId());
+    }
+
+    private record IssuedToken(Long id, String raw) {
+    }
+
+    private IssuedToken issueToken(User user, Duration ttl) {
+        tokenRepository.deleteByUserId(user.getId());
+        String rawToken = OpaqueTokens.generate();
+        PasswordResetToken saved = tokenRepository.saveAndFlush(PasswordResetToken.builder()
+                .user(user)
+                .tokenHash(OpaqueTokens.hash(rawToken))
+                .expiresAt(Instant.now().plus(ttl))
+                .build());
+        return new IssuedToken(saved.getId(), rawToken);
     }
 
     @Override

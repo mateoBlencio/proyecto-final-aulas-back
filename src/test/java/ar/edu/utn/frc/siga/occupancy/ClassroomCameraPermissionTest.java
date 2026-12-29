@@ -30,11 +30,12 @@ class ClassroomCameraPermissionTest {
     @ParameterizedTest(name = "{0} con alcance {1} -> READ: {2}, MANAGE: {3}")
     @CsvSource({
             "ADMINISTRADOR, GLOBAL, true, true",
-            "AUXILIAR_AULICO, BUILDING, true, true",
-            "CONSULTA, GLOBAL, true, false",
-            "CONSULTA, BUILDING, true, false"
+            "ADMINISTRADOR, BUILDING, true, true",
+            "AUXILIAR_AULICO, BUILDING, false, false",
+            "CONSULTA, GLOBAL, false, false",
+            "CONSULTA, BUILDING, false, false"
     })
-    @DisplayName("CONSULTA mira y no modifica")
+    @DisplayName("AUTH-RN-01: la cámara es solo de Administradores")
     void roleReceivesAuthorities(SystemRole role, ScopeType scopeType, boolean read, boolean manage) {
         Long buildingId = scopeType == ScopeType.BUILDING ? 5L : null;
         User user = User.builder().id(1L).email("u@frc.utn.edu.ar").enabled(true)

@@ -12,4 +12,6 @@ get {
 
 docs {
   GET /v1/mailbox/threads/{id}. Permiso: PERM_MAILBOX_USE. No marca como leída.
+  "html" y "quotedHtml" traen el correo recibido ya saneado, o null si vino como texto.
+  Las imágenes remotas salen con data-remote-src en lugar de src, y remoteImages lo avisa.
 }

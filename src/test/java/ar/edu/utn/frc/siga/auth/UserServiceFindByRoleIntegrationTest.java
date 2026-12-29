@@ -43,51 +43,46 @@ class UserServiceFindByRoleIntegrationTest extends AbstractIntegrationTest {
                 .scopeId(scopeId).build());
     }
 
-    private List<String> emailsWithRole(SystemRole role) {
-        return userService.findByRole(role).stream().map(UserResponseDto::email).toList();
+    private static List<String> emails(List<UserResponseDto> users) {
+        return users.stream().map(UserResponseDto::email).toList();
     }
 
     @Test
-    @DisplayName("trae los habilitados con el rol, de cualquier alcance, y deja afuera a los deshabilitados y a otros roles")
-    void returnsEnabledUsersOfAnyScope() {
-        Building first = testData.edificio();
-        Building second = testData.edificio();
-        String inFirst = uniqueEmail("aux-uno");
-        String inSecond = uniqueEmail("aux-dos");
-        String disabled = uniqueEmail("aux-deshabilitado");
-        String subsecretaria = uniqueEmail("sub");
-        createUser(inFirst, true, SystemRole.AUXILIAR_AULICO, ScopeType.BUILDING, first.getId());
-        createUser(inSecond, true, SystemRole.AUXILIAR_AULICO, ScopeType.BUILDING, second.getId());
-        createUser(disabled, false, SystemRole.AUXILIAR_AULICO, ScopeType.BUILDING, first.getId());
-        createUser(subsecretaria, true, SystemRole.ADMINISTRADOR, ScopeType.GLOBAL, null);
+    @DisplayName("AUTH-RN-02: opera un edificio su Auxiliar o su Administrador habilitado, y ningún Administrador global")
+    void operatorsAreScopedToTheBuilding() {
+        Long building = testData.edificio().getId();
+        Long other = testData.edificio().getId();
+        Long unattended = testData.edificio().getId();
+        String auxiliar = uniqueEmail("aux");
+        String administrator = uniqueEmail("admin");
+        String global = uniqueEmail("global");
+        createUser(auxiliar, true, SystemRole.AUXILIAR_AULICO, ScopeType.BUILDING, building);
+        createUser(administrator, true, SystemRole.ADMINISTRADOR, ScopeType.BUILDING, building);
+        createUser(uniqueEmail("aux-off"), false, SystemRole.AUXILIAR_AULICO, ScopeType.BUILDING, unattended);
+        createUser(uniqueEmail("consulta"), true, SystemRole.CONSULTA, ScopeType.BUILDING, unattended);
+        createUser(uniqueEmail("aux-otro"), true, SystemRole.AUXILIAR_AULICO, ScopeType.BUILDING, other);
+        createUser(global, true, SystemRole.ADMINISTRADOR, ScopeType.GLOBAL, null);
 
-        assertThat(emailsWithRole(SystemRole.AUXILIAR_AULICO)).contains(inFirst, inSecond)
-                .doesNotContain(disabled, subsecretaria);
-        assertThat(emailsWithRole(SystemRole.ADMINISTRADOR)).contains(subsecretaria).doesNotContain(inFirst);
+        assertThat(emails(userService.findBuildingOperators(building))).containsExactlyInAnyOrder(auxiliar, administrator);
+        assertThat(userService.findBuildingIdsWithOperators(List.of(building, other, unattended)))
+                .containsExactlyInAnyOrder(building, other);
+        assertThat(userService.findOperatedBuildingIds(administrator)).containsExactly(building);
+        assertThat(userService.findOperatedBuildingIds(global)).isEmpty();
     }
 
     @Test
-    @DisplayName("un usuario deshabilitado con rol Administrador no aparece")
-    void disabledSubsecretariaIsExcluded() {
-        String disabled = uniqueEmail("sub-deshabilitada");
+    @DisplayName("AUTH-RN-04: solo el alcance global cuenta como Administrador global, y un deshabilitado no aparece")
+    void globalAdministratorsExcludeBuildingOnes() {
+        Long building = testData.edificio().getId();
+        String global = uniqueEmail("global");
+        String disabled = uniqueEmail("global-off");
+        String scoped = uniqueEmail("admin");
+        createUser(global, true, SystemRole.ADMINISTRADOR, ScopeType.GLOBAL, null);
         createUser(disabled, false, SystemRole.ADMINISTRADOR, ScopeType.GLOBAL, null);
+        createUser(scoped, true, SystemRole.ADMINISTRADOR, ScopeType.BUILDING, building);
 
-        assertThat(emailsWithRole(SystemRole.ADMINISTRADOR)).doesNotContain(disabled);
-    }
-
-    @Test
-    @DisplayName("un usuario con el rol en dos alcances aparece una sola vez")
-    void userWithTwoAssignmentsAppearsOnce() {
-        Building first = testData.edificio();
-        Building second = testData.edificio();
-        String email = uniqueEmail("aux-dos-edificios");
-        User user = userRepository.save(User.builder().email(email).passwordHash("x").enabled(true)
-                .firstName("Doble").lastName("Alcance").build());
-        for (Building building : List.of(first, second)) {
-            roleAssignmentRepository.save(RoleAssignment.builder().user(user).role(SystemRole.AUXILIAR_AULICO)
-                    .scopeType(ScopeType.BUILDING).scopeId(building.getId()).build());
-        }
-
-        assertThat(emailsWithRole(SystemRole.AUXILIAR_AULICO)).filteredOn(email::equals).hasSize(1);
+        assertThat(emails(userService.findGlobalAdministrators())).contains(global).doesNotContain(disabled, scoped);
+        assertThat(userService.isGlobalAdministrator(global)).isTrue();
+        assertThat(userService.isGlobalAdministrator(scoped)).isFalse();
     }
 }

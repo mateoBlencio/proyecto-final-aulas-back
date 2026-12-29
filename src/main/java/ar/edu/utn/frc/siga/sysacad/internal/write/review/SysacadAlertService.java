@@ -1,7 +1,6 @@
 package ar.edu.utn.frc.siga.sysacad.internal.write.review;
 
 import ar.edu.utn.frc.siga.auth.dto.response.UserResponseDto;
-import ar.edu.utn.frc.siga.auth.model.SystemRole;
 import ar.edu.utn.frc.siga.auth.service.UserService;
 import ar.edu.utn.frc.siga.common.util.Maps;
 import ar.edu.utn.frc.siga.events.dto.response.OccurrenceSlotDto;
@@ -163,7 +162,7 @@ public class SysacadAlertService {
 
     private List<NotificationRecipient> recipients() {
         Map<String, NotificationRecipient> byEmail = new LinkedHashMap<>();
-        for (UserResponseDto user : userService.findByRole(SystemRole.ADMINISTRADOR)) {
+        for (UserResponseDto user : userService.findGlobalAdministrators()) {
             byEmail.putIfAbsent(user.email(), new NotificationRecipient(user.firstName() + " " + user.lastName(),
                     user.email()));
         }

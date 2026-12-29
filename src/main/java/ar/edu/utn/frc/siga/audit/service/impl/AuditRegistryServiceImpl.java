@@ -266,7 +266,7 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
             case OPERATION -> entry.operationId().equals(reference.operationId());
             case TRANSACTION -> entry.revision() == reference.revision();
             case CHANGE -> entry.revision() == reference.revision()
-                    && entry.recordId().equals(reference.recordId())
+                    && Objects.equals(entry.recordId(), reference.recordId())
                     && registry.byLabel(entry.entityType())
                             .filter(entity -> entity.auditTable().equals(reference.auditTable())).isPresent();
         };
@@ -278,6 +278,10 @@ public class AuditRegistryServiceImpl implements AuditRegistryService {
     }
 
     private Optional<RecordRevision> singleRecordKey(AuditGroupRow row) {
+        if (row.singleRecordId() == null) {
+            log.warn("Audit row missing for {} rev={}; entry listed without detail", row.singleEntityType(), row.revision());
+            return Optional.empty();
+        }
         return registry.byLabel(row.singleEntityType())
                 .map(entity -> new RecordRevision(entity, row.singleRecordId(), row.revision()));
     }

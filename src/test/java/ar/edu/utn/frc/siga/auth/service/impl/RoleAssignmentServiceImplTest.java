@@ -1,8 +1,11 @@
 package ar.edu.utn.frc.siga.auth.service.impl;
 
+import ar.edu.utn.frc.siga.common.security.BuildingScopeResolver;
+import ar.edu.utn.frc.siga.common.security.BuildingScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -49,12 +52,16 @@ class RoleAssignmentServiceImplTest {
     @Mock
     private RoleAssignmentComposer roleAssignmentComposer;
 
+    @Mock
+    private BuildingScopeResolver scopeResolver;
+
     private RoleAssignmentServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new RoleAssignmentServiceImpl(userRepository, roleAssignmentRepository,
-                buildingService, roleAssignmentComposer);
+                buildingService, roleAssignmentComposer, scopeResolver);
+        lenient().when(scopeResolver.scopeFor(any())).thenReturn(BuildingScope.unrestricted());
     }
 
     private User user(Long id, String email) {
@@ -138,21 +145,6 @@ class RoleAssignmentServiceImplTest {
 
         assertThat(result).isEqualTo(expected);
         verify(roleAssignmentRepository).save(any(RoleAssignment.class));
-    }
-
-    @Test
-    @DisplayName("assign: ADMINISTRADOR con alcance BUILDING → RoleDomainException, sin consultar edificio ni guardar")
-    void assignSubsecretariaWithBuildingScopeThrows() {
-        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user(1L, "u@frc.utn.edu.ar")));
-
-        AssignRoleRequestDto dto = new AssignRoleRequestDto(SystemRole.ADMINISTRADOR, ScopeType.BUILDING, 5L);
-
-        assertThatThrownBy(() -> service.assign(1L, dto, OTHER_EMAIL))
-                .isInstanceOf(RoleDomainException.class)
-                .hasMessage("El rol Administrador no admite el alcance Edificio");
-
-        verify(roleAssignmentRepository, never()).save(any());
-        verifyNoInteractions(buildingService);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.auth;
 
+import org.springframework.security.crypto.password.PasswordEncoder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -30,6 +31,8 @@ class LastLoginApiIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private WebApplicationContext context;
     @Autowired
+    private PasswordEncoder passwordEncoder;
+    @Autowired
     private ObjectMapper objectMapper;
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -40,11 +43,12 @@ class LastLoginApiIntegrationTest extends AbstractIntegrationTest {
 
     private long createUser(String email) throws Exception {
         String body = mockMvc.perform(post("/v1/users").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"%s","password":"%s","firstName":"Ana","lastName":"Ingreso"}
-                        """.formatted(email, PASSWORD)))
+                        {"email":"%s","firstName":"Ana","lastName":"Ingreso"}
+                        """.formatted(email)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.lastLoginAt").value(nullValue()))
                 .andReturn().getResponse().getContentAsString();
+        jdbcTemplate.update("UPDATE usuario SET password_hash = ? WHERE correo = ?", passwordEncoder.encode(PASSWORD), email);
         return objectMapper.readTree(body).get("id").asLong();
     }
 

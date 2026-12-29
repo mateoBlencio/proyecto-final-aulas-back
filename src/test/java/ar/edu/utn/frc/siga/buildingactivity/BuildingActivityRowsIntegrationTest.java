@@ -197,6 +197,76 @@ class BuildingActivityRowsIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    @DisplayName("ordena toda la lista por lo que muestra cada columna, con los vacíos al final")
+    void sortsByVisibleColumns() throws Exception {
+        String known = "zz-" + IntegrationTestData.nextSeq() + "@frc.utn.edu.ar";
+        mockMvcAs(known, SystemRole.ADMINISTRADOR);
+        a.setRoomNumber(9);
+        b.setRoomNumber(10);
+        c.setRoomNumber(101);
+        move(known, Instant.now(), line(1, "química · 2K1 · Parcial", TODAY.plusDays(3), a, null, 8));
+        move("sistema", Instant.now(), line(2, "Álgebra · 1K9", TODAY.plusDays(2), b, a, 14));
+        move("aaa@frc.utn.edu.ar", Instant.now(), line(3, "Física", TODAY.plusDays(1), c, b, 10));
+        String quimica = "química · 2K1 · Parcial";
+        String algebra = "Álgebra · 1K9";
+
+        assertSorted("date", List.of("Física", algebra, quimica), List.of(quimica, algebra, "Física"));
+        assertSorted("time", List.of(quimica, "Física", algebra), List.of(algebra, "Física", quimica));
+        assertSorted("subject", List.of(algebra, "Física", quimica), List.of(quimica, "Física", algebra));
+        assertSorted("commission", List.of(algebra, quimica, "Física"), List.of(quimica, algebra, "Física"));
+        assertSorted("from", List.of(quimica, algebra, "Física"), List.of("Física", algebra, quimica));
+        assertSorted("to", List.of(algebra, "Física", quimica), List.of("Física", algebra, quimica));
+        assertSorted("author", List.of("Física", quimica, algebra), List.of(algebra, quimica, "Física"));
+        assertThat(labels(rows("UPCOMING", "sort", "subject,asc", "size", "1", "page", "1"))).containsExactly("Física");
+        auxiliary.perform(get(URL).param("tab", "UPCOMING").param("sort", "clase")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("en Pasados la fecha ordena por la última clase, y sin orden pedido va lo último registrado primero")
+    void sortsPastByLastClass() throws Exception {
+        move(OTHER, Instant.now().minusSeconds(60), line(1, "Reciente", TODAY.minusDays(1), a, b));
+        move(OTHER, Instant.now(), line(2, "Vieja", TODAY.minusDays(30), a, b));
+
+        assertThat(labels(rows("PAST"))).containsExactly("Vieja", "Reciente");
+        assertThat(labels(rows("PAST", "sort", "date,desc"))).containsExactly("Reciente", "Vieja");
+        assertThat(labels(rows("PAST", "sort", "date,asc"))).containsExactly("Vieja", "Reciente");
+    }
+
+    @Test
+    @DisplayName("ASIG-RN-08: la comisión es la de la clase aunque la etiqueta guardada no la tenga, y el tipo nunca ocupa su lugar")
+    void resolvesTheCommissionApartFromTheKind() throws Exception {
+        var sc = testData.materiaYComision();
+        Long event = testData.eventoRecurrente(sc.subjectId(), sc.commissionId(), TODAY.plusDays(1).getDayOfWeek(),
+                java.time.LocalTime.of(8, 0), 60, TODAY.plusDays(1), TODAY.plusDays(1), 20);
+        String course = jdbc.queryForObject("SELECT codigo_curso FROM comision WHERE id_comision = ?", String.class, sc.commissionId());
+        occurrence = jdbc.queryForObject("SELECT id_ocurrencia FROM ocurrencia WHERE id_evento_academico = ?", Long.class, event) - 1;
+        move(OTHER, Instant.now(), line(1, "Física · Clase", TODAY.plusDays(1), a, b));
+        move(OTHER, Instant.now(), line(900_002, "Química · Parcial", TODAY.plusDays(2), a, b),
+                line(900_003, "Álgebra · 1K9 · Trabajo práctico", TODAY.plusDays(3), a, b),
+                line(900_004, "Conferencia", TODAY.plusDays(4), a, b), line(900_005, "Biología · 1Z1", TODAY.plusDays(5), a, b));
+
+        assertThat(rows("UPCOMING").valueStream().map(row -> List.of(row.get("subjectName").asText(),
+                row.get("commissionCode").isNull() ? "-" : row.get("commissionCode").asText(),
+                row.get("eventKind").isNull() ? "-" : row.get("eventKind").asText()))).containsExactly(
+                List.of("Física", course, "-"), List.of("Química", "-", "Parcial"),
+                List.of("Álgebra", "1K9", "Trabajo práctico"), List.of("Conferencia", "-", "-"), List.of("Biología", "1Z1", "-"));
+        assertThat(labels(rows("UPCOMING", "sort", "commission,asc"))).last().isIn("Química · Parcial", "Conferencia");
+        assertThat(labels(rows("UPCOMING", "q", "fisica " + course))).containsExactly("Física · Clase");
+    }
+
+    private void assertSorted(String field, List<String> ascending, List<String> descending) throws Exception {
+        assertThat(labels(rows("UPCOMING", "sort", field + ",asc"))).as(field + " asc")
+                .containsExactlyElementsOf(ascending);
+        assertThat(labels(rows("UPCOMING", "sort", field + ",desc"))).as(field + " desc")
+                .containsExactlyElementsOf(descending);
+    }
+
+    private String line(int offset, String label, LocalDate date, Classroom from, Classroom to, int hour) {
+        return line(offset, label, date, from, to).replace("08:00:00", "%02d:00:00".formatted(hour))
+                .replace("09:30:00", "%02d:30:00".formatted(hour + 1));
+    }
+
     private String line(int offset, String label, LocalDate date, Classroom from, Classroom to) {
         return "{\"occurrenceId\":%d,\"eventLabel\":\"%s\",\"date\":\"%s\",\"startTime\":\"08:00:00\",\"endTime\":\"09:30:00\",\"fromClassroom\":%s,\"toClassroom\":%s}"
                 .formatted(occurrence + offset, label, date, room(from), room(to));

@@ -13,7 +13,8 @@ post {
 body:json {
   {
     "rtspUrl": "{{cameraRtspUrl}}",
-    "allowUnverified": false
+    "allowUnverified": false,
+    "currentPassword": "{{userPassword}}"
   }
 }
 
@@ -32,7 +33,12 @@ docs {
   verificada. Con el conteo deshabilitado (dev-local, dev-snapshot) siempre
   pasa eso.
 
+  currentPassword es la contraseña de quien hace el pedido: 400 con
+  errors.currentPassword si no es correcta y 429 tras varios intentos, en el
+  mismo contador que el login. Usar la variable secreta {{userPassword}}.
+
   Errores: 400 si rtspUrl no tiene el formato; 403 fuera de alcance; 422 si la
   cámara no conecta (CAMERA_NOT_CONNECTING) o el servicio rechaza la URL; 503
-  si el entorno no tiene CAMERA_URL_KEY. Requiere PERM_CLASSROOM_CAMERA_MANAGE.
+  si el entorno no tiene CAMERA_URL_KEY. Requiere PERM_CLASSROOM_CAMERA_MANAGE,
+  que tienen el Administrador global y el del edificio del aula.
 }

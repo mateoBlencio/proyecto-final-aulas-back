@@ -13,5 +13,7 @@ public record MeResponseDto(
         List<PermissionGrantDto> permissions,
         @Schema(description = "Versión de la foto de perfil. Nulo si no tiene foto.")
         Long photoVersion,
-        AvatarDto avatar) {
+        AvatarDto avatar,
+        @Schema(description = "Verdadero hasta que el usuario nuevo termina u omite el recorrido inicial.")
+        boolean tourPending) {
 }

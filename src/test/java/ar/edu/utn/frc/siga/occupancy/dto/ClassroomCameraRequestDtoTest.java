@@ -32,7 +32,7 @@ class ClassroomCameraRequestDtoTest {
     }
 
     private static boolean isValid(String url) {
-        return validator.validate(new ClassroomCameraRequestDto(url, null)).isEmpty();
+        return validator.validate(new ClassroomCameraRequestDto(url, null, "clave")).isEmpty();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -81,7 +81,7 @@ class ClassroomCameraRequestDtoTest {
     @DisplayName("toString no muestra usuario, clave ni ruta")
     void toStringIsMasked() {
         String text = new ClassroomCameraRequestDto(
-                "rtsp://camuser:s3cr3tpass@172.16.1.10:554/Streaming/Channels/101", true).toString();
+                "rtsp://camuser:s3cr3tpass@172.16.1.10:554/Streaming/Channels/101", true, "clave").toString();
 
         assertThat(text).contains("rtsp://***@172.16.1.10:554/...", "allowUnverified=true")
                 .doesNotContain("camuser", "s3cr3tpass", "Streaming");
@@ -90,8 +90,8 @@ class ClassroomCameraRequestDtoTest {
     @Test
     @DisplayName("allowUnverified omitido o false no habilita; true sí")
     void unverifiedAllowedOnlyWhenTrue() {
-        assertThat(new ClassroomCameraRequestDto("x", null).unverifiedAllowed()).isFalse();
-        assertThat(new ClassroomCameraRequestDto("x", false).unverifiedAllowed()).isFalse();
-        assertThat(new ClassroomCameraRequestDto("x", true).unverifiedAllowed()).isTrue();
+        assertThat(new ClassroomCameraRequestDto("x", null, "clave").unverifiedAllowed()).isFalse();
+        assertThat(new ClassroomCameraRequestDto("x", false, "clave").unverifiedAllowed()).isFalse();
+        assertThat(new ClassroomCameraRequestDto("x", true, "clave").unverifiedAllowed()).isTrue();
     }
 }

@@ -46,16 +46,16 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
         return "user" + SEQ.incrementAndGet() + "." + System.nanoTime() + "@frc.utn.edu.ar";
     }
 
-    private String createBody(String email, String password) {
+    private String createBody(String email) {
         return """
-                {"email":"%s","password":"%s","firstName":"Nombre","lastName":"Apellido"}
-                """.formatted(email, password);
+                {"email":"%s","firstName":"Nombre","lastName":"Apellido"}
+                """.formatted(email);
     }
 
     private long createUser(String email) throws Exception {
         MvcResult result = mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(email, "clave-segura-2026")))
+                        .content(createBody(email)))
                 .andExpect(status().isCreated())
                 .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
@@ -64,13 +64,13 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
     // ---- create ----
 
     @Test
-    @DisplayName("POST /v1/users crea el usuario (201), hashea la contraseña y no la expone")
+    @DisplayName("POST /v1/users crea el usuario (201) y no expone la contraseña")
     void create_persistsUser_withoutExposingPassword() throws Exception {
         String email = uniqueEmail();
 
         MvcResult result = mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(email, "clave-segura-2026")))
+                        .content(createBody(email)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value(email))
                 .andExpect(jsonPath("$.firstName").value("Nombre"))
@@ -83,7 +83,6 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
         long id = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
         User saved = userRepository.findById(id).orElseThrow();
         assertThat(saved.getEnabled()).isTrue();
-        assertThat(saved.getPasswordHash()).isNotEqualTo("clave-segura-2026");
     }
 
     @Test
@@ -94,7 +93,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(email, "clave-segura-2026")))
+                        .content(createBody(email)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("User domain error"));
     }
@@ -106,7 +105,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(email, "clave-segura-2026")))
+                        .content(createBody(email)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value(email));
     }
@@ -120,7 +119,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         MvcResult result = mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(mixed, "clave-segura-2026")))
+                        .content(createBody(mixed)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value(lower))
                 .andReturn();
@@ -137,7 +136,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(lower.toUpperCase(java.util.Locale.ROOT), "clave-segura-2026")))
+                        .content(createBody(lower.toUpperCase(java.util.Locale.ROOT))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("User domain error"));
 
@@ -155,7 +154,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody("  " + email + "  ", "clave-segura-2026")))
+                        .content(createBody("  " + email + "  ")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.email").exists());
 
@@ -173,7 +172,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
     void create_nonInstitutionalDomain_returns400() throws Exception {
         mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody("ajeno" + System.nanoTime() + "@gmail.com", "clave-segura-2026")))
+                        .content(createBody("ajeno" + System.nanoTime() + "@gmail.com")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("User domain error"));
     }
@@ -183,21 +182,21 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
     void create_invalidBody_returns400WithErrors() throws Exception {
         mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(uniqueEmail(), "")))
+                        .content("{\"email\":\"" + uniqueEmail() + "\",\"firstName\":\"\",\"lastName\":\"Apellido\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.password").exists());
+                .andExpect(jsonPath("$.errors.firstName").exists());
     }
 
     @Test
-    @DisplayName("POST /v1/users con initialRole AUXILIAR_AULICO/GLOBAL responde 400 y no crea el usuario")
+    @DisplayName("POST /v1/users con initialRoles AUXILIAR_AULICO/GLOBAL responde 400 y no crea el usuario")
     void create_initialRoleWithDisallowedScope_returns400AndRollsBack() throws Exception {
         String email = uniqueEmail();
 
         mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"%s","password":"clave-segura-2026","firstName":"Nombre","lastName":"Apellido",
-                                 "initialRole":{"role":"AUXILIAR_AULICO","scopeType":"GLOBAL","scopeId":null}}
+                                {"email":"%s","firstName":"Nombre","lastName":"Apellido",
+                                 "initialRoles":[{"role":"AUXILIAR_AULICO","scopeType":"GLOBAL","scopeId":null}]}
                                 """.formatted(email)))
                 .andExpect(status().isBadRequest());
 
@@ -313,62 +312,13 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
     // ---- límites del alta (SEC-03) ----
 
-    private static String passwordOfLength(int length) {
-        return "clave-segura-2026-".repeat(5).substring(0, length);
-    }
-
-    private static String twoByteChars(int count) {
-        return java.util.stream.IntStream.range(0, count)
-                .mapToObj(i -> new String(Character.toChars(0xC0 + i)))
-                .collect(java.util.stream.Collectors.joining());
-    }
-
-    @ParameterizedTest(name = "password de {0} caracteres -> {1}")
-    @CsvSource({"11, 400", "12, 201", "72, 201", "73, 400"})
-    @DisplayName("POST /v1/users valida el largo de la contraseña entre 12 y 72 caracteres")
-    void create_passwordLength(int length, int expectedStatus) throws Exception {
-        mockMvc.perform(post("/v1/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(uniqueEmail(), passwordOfLength(length))))
-                .andExpect(status().is(expectedStatus));
-    }
-
-    @Test
-    @DisplayName("POST /v1/users con 36 caracteres distintos de 2 bytes (72 bytes) responde 201 y con 40 (80 bytes) 400 con errors.password")
-    void create_passwordByteLimit() throws Exception {
-        mockMvc.perform(post("/v1/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(uniqueEmail(), twoByteChars(36))))
-                .andExpect(status().isCreated());
-
-        mockMvc.perform(post("/v1/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(uniqueEmail(), twoByteChars(40))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.password").isArray());
-    }
-
-    @Test
-    @DisplayName("POST /v1/users con contraseña común responde 400 con errors.password y no crea el usuario")
-    void create_commonPassword_returns400WithPasswordError() throws Exception {
-        String email = uniqueEmail();
-
-        mockMvc.perform(post("/v1/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(email, "iloveyousomuch")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.password[0]").value("La contraseña es demasiado común."));
-
-        assertThat(userRepository.existsByEmail(email)).isFalse();
-    }
-
     @Test
     @DisplayName("POST /v1/users con firstName de 101 caracteres responde 400 con error en firstName")
     void create_firstNameTooLong_returns400() throws Exception {
         mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"%s","password":"clave-segura-2026","firstName":"%s","lastName":"Apellido"}
+                                {"email":"%s","firstName":"%s","lastName":"Apellido"}
                                 """.formatted(uniqueEmail(), "n".repeat(101))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.firstName").exists());
@@ -382,7 +332,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(email, "clave-segura-2026")))
+                        .content(createBody(email)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.email").exists());
     }
@@ -401,14 +351,14 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
         mockMvcAsAuxiliar("aux." + System.nanoTime() + "@frc.utn.edu.ar")
                 .perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(uniqueEmail(), "clave-segura-2026")))
+                        .content(createBody(uniqueEmail())))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     @DisplayName("inhabilitar al único Administrador habilitado responde 400 con el mensaje en español y no lo inhabilita")
     void setEnabled_disablingTheLastEnabledAdministrator_isRejectedWithSpanishMessage() {
-        List<User> administrators = userRepository.findEnabledByRole(SystemRole.ADMINISTRADOR);
+        List<User> administrators = userRepository.findEnabledGlobalAdministrators();
         User fixture = administrators.stream()
                 .filter(user -> user.getEmail().equals("integration-test@frc.utn.edu.ar"))
                 .findFirst().orElseThrow();
@@ -419,7 +369,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
                     fixture.getId(), false, "otro.actor@frc.utn.edu.ar")))
                     .isInstanceOfSatisfying(UserDomainException.class, e -> {
                         assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(e.getMessage()).isEqualTo("No se puede inhabilitar al último Administrador habilitado.");
+                        assertThat(e.getMessage()).isEqualTo("No se puede inhabilitar al último Administrador global habilitado.");
                     });
             assertThat(userRepository.findById(fixture.getId()).orElseThrow().getEnabled()).isTrue();
         } finally {

@@ -1,9 +1,11 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
+import jakarta.activation.DataHandler;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
+import jakarta.mail.util.ByteArrayDataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -73,6 +75,63 @@ class MailTextTest {
     @DisplayName("sin cita, el texto queda entero")
     void leavesPlainMailAlone() {
         assertThat(MailText.splitQuoted("El aula escribió historia.\nGracias").quoted()).isNull();
+    }
+
+    @Test
+    @DisplayName("el HTML lleva las imágenes que nombra; las que no nombra siguen como adjuntos")
+    void embedsReferencedImages() throws Exception {
+        MimeMessage message = message();
+        message.setContent(new MimeMultipart("related", html("<p>Hola</p><img src=\"cid:logo@x\">"),
+                image("<logo@x>", "logo.png"), image("<otra@x>", "plano.png")));
+        message.saveChanges();
+
+        MailContent content = MailText.contentOf(message);
+
+        assertThat(content.html().html()).contains("<p>Hola</p>", "src=\"data:image/png;base64,iVBORw==\"");
+        assertThat(content.attachments()).containsExactly("plano.png");
+    }
+
+    @Test
+    @DisplayName("el HTML no pierde el texto plano que venía aparte, y ese texto no se interpreta")
+    void keepsPlainPartsNextToHtml() throws Exception {
+        MimeBodyPart footer = new MimeBodyPart();
+        footer.setText("<b>Lista</b> de correo", "UTF-8");
+        MimeMessage message = message();
+        message.setContent(new MimeMultipart(html("<p>Hola</p>"), footer));
+        message.saveChanges();
+
+        assertThat(MailText.contentOf(message).html().html())
+                .contains("<p>Hola</p>", "&lt;b&gt;Lista&lt;/b&gt; de correo");
+    }
+
+    @Test
+    @DisplayName("un correo de texto no lleva HTML")
+    void plainMailHasNoHtml() throws Exception {
+        MimeMessage message = message();
+        MimeBodyPart text = new MimeBodyPart();
+        text.setText("Hola", "UTF-8");
+        message.setContent(new MimeMultipart(text, image("<plano@x>", "plano.png")));
+        message.saveChanges();
+
+        MailContent content = MailText.contentOf(message);
+
+        assertThat(content.html()).isNull();
+        assertThat(content.attachments()).containsExactly("plano.png");
+    }
+
+    private static MimeBodyPart html(String content) throws Exception {
+        MimeBodyPart part = new MimeBodyPart();
+        part.setContent(content, "text/html; charset=UTF-8");
+        return part;
+    }
+
+    private static MimeBodyPart image(String id, String name) throws Exception {
+        MimeBodyPart part = new MimeBodyPart();
+        part.setDataHandler(new DataHandler(
+                new ByteArrayDataSource(new byte[] {(byte) 0x89, 'P', 'N', 'G'}, "image/png")));
+        part.setContentID(id);
+        part.setFileName(name);
+        return part;
     }
 
     private static MimeMessage message() {

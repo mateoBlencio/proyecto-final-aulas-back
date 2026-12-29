@@ -1,5 +1,8 @@
 package ar.edu.utn.frc.siga.auth.service.impl;
 
+import ar.edu.utn.frc.siga.auth.service.PasswordResetService;
+import ar.edu.utn.frc.siga.common.security.BuildingScopeResolver;
+import ar.edu.utn.frc.siga.common.security.BuildingScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -67,7 +70,11 @@ class UserServiceImplTest {
     @Mock
     private AuthDomainProperties authDomainProperties;
 
-    private final PasswordPolicy passwordPolicy = new PasswordPolicy();
+    @Mock
+    private BuildingScopeResolver scopeResolver;
+
+    @Mock
+    private PasswordResetService passwordResetService;
 
     private UserServiceImpl service;
 
@@ -75,23 +82,14 @@ class UserServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new UserServiceImpl(userRepository, passwordEncoder, passwordPolicy, refreshTokenService,
-                userMapper, roleAssignmentComposer, roleAssignmentService, authDomainProperties);
+        service = new UserServiceImpl(userRepository, passwordEncoder, refreshTokenService,
+                userMapper, roleAssignmentComposer, roleAssignmentService, authDomainProperties, scopeResolver, passwordResetService);
+        lenient().when(scopeResolver.scopeFor(any())).thenReturn(BuildingScope.unrestricted());
         lenient().when(roleAssignmentComposer.composeAll(any())).thenReturn(List.of());
     }
 
     private CreateUserRequestDto createDto(String email) {
-        return createDto(email, "clave-segura-2026");
-    }
-
-    private CreateUserRequestDto createDto(String email, String password) {
-        return new CreateUserRequestDto(email, password, "Nombre", "Apellido", null);
-    }
-
-    private static String twoByteChars(int count) {
-        return IntStream.range(0, count)
-                .mapToObj(i -> new String(Character.toChars(0xC0 + i)))
-                .collect(Collectors.joining());
+        return new CreateUserRequestDto(email, "Nombre", "Apellido", null);
     }
 
     private User existing(Long id, String email) {
@@ -105,11 +103,11 @@ class UserServiceImplTest {
     }
 
     @Test
-    @DisplayName("create: email institucional nuevo → hashea password, guarda con nombre/apellido y devuelve DTO")
+    @DisplayName("create: email institucional nuevo → guarda una clave que nadie conoce, manda la invitación, guarda con nombre/apellido y devuelve DTO")
     void createHappyPath() {
         when(authDomainProperties.isAllowedEmail(any())).thenReturn(true);
         when(userRepository.existsByEmail("nuevo@frc.utn.edu.ar")).thenReturn(false);
-        when(passwordEncoder.encode("clave-segura-2026")).thenReturn("HASH");
+        when(passwordEncoder.encode(any())).thenReturn("HASH");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(userMapper.toDto(any(User.class)))
                 .thenReturn(new UserResponseDto(1L, "nuevo@frc.utn.edu.ar", "Nombre", "Apellido", List.of(), null, null, null));
@@ -124,6 +122,7 @@ class UserServiceImplTest {
         assertThat(saved.getFirstName()).isEqualTo("Nombre");
         assertThat(saved.getLastName()).isEqualTo("Apellido");
         assertThat(result.firstName()).isEqualTo("Nombre");
+        verify(passwordResetService).invite(saved);
     }
 
     @Test
@@ -170,12 +169,12 @@ class UserServiceImplTest {
     @Test
     @DisplayName("create con AuthDomainProperties real: subdominio institucional → guarda el usuario")
     void createSubdomainWithRealDomainProperties() {
-        UserServiceImpl serviceWithRealDomain = new UserServiceImpl(userRepository, passwordEncoder, passwordPolicy,
+        UserServiceImpl serviceWithRealDomain = new UserServiceImpl(userRepository, passwordEncoder,
                 refreshTokenService, userMapper, roleAssignmentComposer, roleAssignmentService,
-                new AuthDomainProperties());
+                new AuthDomainProperties(), scopeResolver, passwordResetService);
         String email = "jperez@sistemas.frc.utn.edu.ar";
         when(userRepository.existsByEmail(email)).thenReturn(false);
-        when(passwordEncoder.encode("clave-segura-2026")).thenReturn("HASH");
+        when(passwordEncoder.encode(any())).thenReturn("HASH");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(userMapper.toDto(any(User.class)))
                 .thenReturn(new UserResponseDto(1L, email, "Nombre", "Apellido", List.of(), null, null, null));
@@ -193,7 +192,7 @@ class UserServiceImplTest {
         String normalized = "jperez@sistemas.frc.utn.edu.ar";
         when(authDomainProperties.isAllowedEmail(normalized)).thenReturn(true);
         when(userRepository.existsByEmail(normalized)).thenReturn(false);
-        when(passwordEncoder.encode("clave-segura-2026")).thenReturn("HASH");
+        when(passwordEncoder.encode(any())).thenReturn("HASH");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(userMapper.toDto(any(User.class)))
                 .thenReturn(new UserResponseDto(1L, normalized, "Nombre", "Apellido", List.of(), null, null, null));
@@ -207,66 +206,24 @@ class UserServiceImplTest {
     }
 
     @Test
-    @DisplayName("create: password de 40 caracteres distintos de 2 bytes (80 bytes UTF-8) → FieldValidationException en password y no guarda")
-    void createPasswordOver72BytesThrows() {
-        when(authDomainProperties.isAllowedEmail(any())).thenReturn(true);
-        when(userRepository.existsByEmail("nuevo@frc.utn.edu.ar")).thenReturn(false);
-
-        assertThatThrownBy(() -> service.create(createDto("nuevo@frc.utn.edu.ar", twoByteChars(40)), CREATOR_EMAIL))
-                .isInstanceOfSatisfying(FieldValidationException.class, e ->
-                        assertThat((Map<Object, Object>) e.getProperties().get("errors")).containsOnlyKeys("password"));
-
-        verify(passwordEncoder, never()).encode(any());
-        verify(userRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("create: password de 73 bytes UTF-8 (36 caracteres distintos de 2 bytes y uno de 1) → FieldValidationException")
-    void createPassword73BytesThrows() {
-        when(authDomainProperties.isAllowedEmail(any())).thenReturn(true);
-        when(userRepository.existsByEmail("nuevo@frc.utn.edu.ar")).thenReturn(false);
-
-        assertThatThrownBy(() -> service.create(createDto("nuevo@frc.utn.edu.ar", twoByteChars(36) + "a"), CREATOR_EMAIL))
-                .isInstanceOf(FieldValidationException.class);
-
-        verify(userRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("create: password de exactamente 72 bytes UTF-8 (36 caracteres distintos de 2 bytes) → hashea y guarda")
-    void createPasswordOfExactly72BytesPasses() {
-        String password = twoByteChars(36);
-        when(authDomainProperties.isAllowedEmail(any())).thenReturn(true);
-        when(userRepository.existsByEmail("nuevo@frc.utn.edu.ar")).thenReturn(false);
-        when(passwordEncoder.encode(password)).thenReturn("HASH");
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(userMapper.toDto(any(User.class)))
-                .thenReturn(new UserResponseDto(1L, "nuevo@frc.utn.edu.ar", "Nombre", "Apellido", List.of(), null, null, null));
-
-        service.create(createDto("nuevo@frc.utn.edu.ar", password), CREATOR_EMAIL);
-
-        verify(userRepository).save(any(User.class));
-    }
-
-    @Test
-    @DisplayName("hasRole y findBuildingIdsForRole consultan el repositorio con el email normalizado")
+    @DisplayName("isGlobalAdministrator y findOperatedBuildingIds consultan el repositorio con el email normalizado")
     void roleQueriesNormalizeEmail() {
         String normalized = "jperez@sistemas.frc.utn.edu.ar";
         String raw = " JPerez@Sistemas.FRC.utn.edu.ar ";
-        when(userRepository.existsEnabledRoleForUser(normalized, SystemRole.AUXILIAR_AULICO)).thenReturn(true);
-        when(userRepository.findBuildingIdsForUserAndRole(normalized, SystemRole.AUXILIAR_AULICO))
+        when(userRepository.existsEnabledGlobalAdministrator(normalized)).thenReturn(true);
+        when(userRepository.findOperatedBuildingIds(eq(normalized), any()))
                 .thenReturn(Set.of(3L));
 
-        assertThat(service.hasRole(raw, SystemRole.AUXILIAR_AULICO)).isTrue();
-        assertThat(service.findBuildingIdsForRole(raw, SystemRole.AUXILIAR_AULICO)).containsExactly(3L);
+        assertThat(service.isGlobalAdministrator(raw)).isTrue();
+        assertThat(service.findOperatedBuildingIds(raw)).containsExactly(3L);
     }
 
     @Test
     @DisplayName("create con AuthDomainProperties real: dominio externo → UserDomainException y no guarda")
     void createExternalDomainWithRealDomainProperties() {
-        UserServiceImpl serviceWithRealDomain = new UserServiceImpl(userRepository, passwordEncoder, passwordPolicy,
+        UserServiceImpl serviceWithRealDomain = new UserServiceImpl(userRepository, passwordEncoder,
                 refreshTokenService, userMapper, roleAssignmentComposer, roleAssignmentService,
-                new AuthDomainProperties());
+                new AuthDomainProperties(), scopeResolver, passwordResetService);
 
         assertThatThrownBy(() -> serviceWithRealDomain.create(
                 createDto("jperez@sistemas.frc.utn.edu.ar.evil.com"), CREATOR_EMAIL))
@@ -349,11 +306,11 @@ class UserServiceImplTest {
     void disableLastAdministratorThrows() {
         User user = existing(7L, "sub@frc.utn.edu.ar");
         when(userRepository.findById(7L)).thenReturn(Optional.of(user));
-        when(userRepository.findEnabledByRole(SystemRole.ADMINISTRADOR)).thenReturn(List.of(user));
+        when(userRepository.findEnabledGlobalAdministrators()).thenReturn(List.of(user));
 
         assertThatThrownBy(() -> service.setEnabled(7L, false, CREATOR_EMAIL))
                 .isInstanceOf(UserDomainException.class)
-                .hasMessage("No se puede inhabilitar al último Administrador habilitado.");
+                .hasMessage("No se puede inhabilitar al último Administrador global habilitado.");
 
         assertThat(user.getEnabled()).isTrue();
         verify(userRepository, never()).save(any());
@@ -366,7 +323,7 @@ class UserServiceImplTest {
         User user = existing(7L, "sub@frc.utn.edu.ar");
         User other = existing(8L, "otra.sub@frc.utn.edu.ar");
         when(userRepository.findById(7L)).thenReturn(Optional.of(user));
-        when(userRepository.findEnabledByRole(SystemRole.ADMINISTRADOR)).thenReturn(List.of(user, other));
+        when(userRepository.findEnabledGlobalAdministrators()).thenReturn(List.of(user, other));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(userMapper.toDto(any(User.class)))
                 .thenReturn(new UserResponseDto(7L, "sub@frc.utn.edu.ar", "Nombre", "Apellido", null, null, null, null));
@@ -383,7 +340,7 @@ class UserServiceImplTest {
         User auxiliar = existing(7L, "aux@frc.utn.edu.ar");
         User onlyAdministrator = existing(8L, "sub@frc.utn.edu.ar");
         when(userRepository.findById(7L)).thenReturn(Optional.of(auxiliar));
-        when(userRepository.findEnabledByRole(SystemRole.ADMINISTRADOR)).thenReturn(List.of(onlyAdministrator));
+        when(userRepository.findEnabledGlobalAdministrators()).thenReturn(List.of(onlyAdministrator));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(userMapper.toDto(any(User.class)))
                 .thenReturn(new UserResponseDto(7L, "aux@frc.utn.edu.ar", "Nombre", "Apellido", null, null, null, null));
@@ -407,7 +364,7 @@ class UserServiceImplTest {
         service.setEnabled(7L, true, "u@frc.utn.edu.ar");
 
         assertThat(user.getEnabled()).isTrue();
-        verify(userRepository, never()).findEnabledByRole(any());
+        verify(userRepository, never()).findEnabledGlobalAdministrators();
     }
 
     // ---- listados ----

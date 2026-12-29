@@ -25,6 +25,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -150,6 +152,23 @@ class RoomRequestItemForeignAuxiliarApiIntegrationTest extends AbstractIntegrati
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.item.status").value("NOTIFIED"))
                 .andExpect(jsonPath("$.allowedActions[0]").value("TAKE_OVER"));
+    }
+
+    @Test
+    @DisplayName("AUTH-RN-02: el Administrador de edificio gestiona los pedidos derivados al suyo y no ve los de otro")
+    void administradorDeEdificio_soloLosDelSuyo() throws Exception {
+        Building own = testData.edificio();
+        RoomRequestItem mine = derivedItem(RoomRequestStatus.IN_EVALUATION, own);
+        RoomRequestItem foreign = derivedItem(RoomRequestStatus.IN_EVALUATION, testData.edificio());
+        MockMvc admin = mockMvcAsScoped("admin-" + IntegrationTestData.nextSeq() + "@frc.utn.edu.ar",
+                SystemRole.ADMINISTRADOR, ScopeType.BUILDING, own.getId());
+
+        admin.perform(get(BASE + mine.getId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowedActions", hasItem("ASSIGN")))
+                .andExpect(jsonPath("$.allowedActions", not(hasItem("TAKE_OVER"))));
+        admin.perform(get(BASE + foreign.getId())).andExpect(status().isForbidden());
+        admin.perform(post(BASE + foreign.getId() + "/cancel").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"intento ajeno\"}")).andExpect(status().isForbidden());
     }
 
     private MockMvc auxiliarOf(Building building) {

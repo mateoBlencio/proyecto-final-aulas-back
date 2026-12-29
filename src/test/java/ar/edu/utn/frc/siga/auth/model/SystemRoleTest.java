@@ -72,13 +72,13 @@ class SystemRoleTest {
     @ParameterizedTest(name = "{0} + {1} -> {2}")
     @CsvSource({
             "ADMINISTRADOR, GLOBAL, true",
-            "ADMINISTRADOR, BUILDING, false",
+            "ADMINISTRADOR, BUILDING, true",
             "AUXILIAR_AULICO, GLOBAL, false",
             "AUXILIAR_AULICO, BUILDING, true",
             "CONSULTA, GLOBAL, true",
             "CONSULTA, BUILDING, true"
     })
-    @DisplayName("allowsScope: ADMINISTRADOR solo GLOBAL, AUXILIAR_AULICO solo BUILDING, CONSULTA ambos")
+    @DisplayName("AUTH-RN-02: ADMINISTRADOR y CONSULTA admiten ambos alcances; AUXILIAR_AULICO solo BUILDING")
     void allowsScope(SystemRole role, ScopeType scopeType, boolean expected) {
         assertThat(role.allowsScope(scopeType)).isEqualTo(expected);
     }
