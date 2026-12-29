@@ -92,6 +92,9 @@ public class CameraMeasurement extends TimestampedEntity {
     @Column(name = "motivo_fallo", length = 30)
     private MeasurementFailure failure;
 
+    @Column(name = "cerrada_en")
+    private Instant closedAt;
+
     public void discard() {
         this.status = MeasurementStatus.DISCARDED;
     }

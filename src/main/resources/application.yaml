@@ -13,7 +13,7 @@ spring:
         max-page-size: 200
         default-page-size: 20
 
-  # Hay 10 @Scheduled: con el pool por defecto (1 hilo) una tarea lenta atrasa a las demás.
+  # Hay 11 @Scheduled: con el pool por defecto (1 hilo) una tarea lenta atrasa a las demás.
   task:
     scheduling:
       pool:
@@ -340,6 +340,9 @@ siga:
       lease: PT5M
       unavailable-pause: PT2M
       unauthorized-pause: PT10M
+    closing:
+      enabled: ${OCCUPANCY_CLOSING_ENABLED:true}
+      interval: PT5M
   notifications:
     max-attempts: 5
     retry-interval: PT1M

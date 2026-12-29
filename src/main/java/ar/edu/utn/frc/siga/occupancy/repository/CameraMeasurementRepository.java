@@ -32,6 +32,25 @@ public interface CameraMeasurementRepository extends JpaRepository<CameraMeasure
             + "and m.segmentEnd <= :now")
     int expireClosedSegments(@Param("now") Instant now);
 
+    List<CameraMeasurement> findByStatusNotAndClassOccurrenceIdIn(MeasurementStatus status,
+                                                                  Collection<Long> classOccurrenceIds);
+
+    // Estado como literal: con parámetro Postgres no usa el índice parcial idx_medicion_camara_sin_cerrar.
+    @Query("select m.classOccurrenceId from CameraMeasurement m "
+            + "where m.closedAt is null "
+            + "and m.status <> ar.edu.utn.frc.siga.occupancy.model.MeasurementStatus.DISCARDED "
+            + "group by m.classOccurrenceId "
+            + "having max(m.windowEnd) <= :now and max(m.segmentEnd) <= :now "
+            + "and sum(case when m.status in (ar.edu.utn.frc.siga.occupancy.model.MeasurementStatus.PENDING, "
+            + "ar.edu.utn.frc.siga.occupancy.model.MeasurementStatus.IN_PROGRESS) then 1 else 0 end) = 0")
+    List<Long> findClosableClassOccurrenceIds(@Param("now") Instant now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update CameraMeasurement m set m.closedAt = :now, m.updatedAt = :now "
+            + "where m.classOccurrenceId in :ids and m.closedAt is null "
+            + "and m.status <> ar.edu.utn.frc.siga.occupancy.model.MeasurementStatus.DISCARDED")
+    int markClosed(@Param("ids") Collection<Long> classOccurrenceIds, @Param("now") Instant now);
+
     @Query(value = "SELECT * FROM medicion_camara WHERE estado = 'PENDING' AND programada_para <= :now "
             + "ORDER BY programada_para, id_medicion FOR UPDATE SKIP LOCKED LIMIT 1", nativeQuery = true)
     Optional<CameraMeasurement> findNextDueForUpdate(@Param("now") Instant now);
