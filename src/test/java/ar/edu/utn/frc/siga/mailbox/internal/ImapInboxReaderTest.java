@@ -23,7 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DisplayName("SOL-RN-11: lectura de la casilla por IMAP")
+@DisplayName("SOL-RN-13: lectura de la casilla por IMAP")
 class ImapInboxReaderTest {
 
     private ScriptedImapServer server;

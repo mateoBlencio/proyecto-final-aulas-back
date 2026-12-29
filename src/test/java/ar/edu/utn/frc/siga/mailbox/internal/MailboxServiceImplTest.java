@@ -39,7 +39,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@DisplayName("SOL-RN-11: casilla de correo de Solicitudes")
+@DisplayName("SOL-RN-13: casilla de correo de Solicitudes")
 class MailboxServiceImplTest {
 
     private static final Instant NOW = Instant.parse("2026-09-10T12:00:00Z");

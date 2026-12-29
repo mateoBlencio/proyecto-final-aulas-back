@@ -11,7 +11,7 @@ import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("SOL-RN-11: contenido de un correo de la casilla")
+@DisplayName("SOL-RN-13: contenido de un correo de la casilla")
 class MailTextTest {
 
     @Test

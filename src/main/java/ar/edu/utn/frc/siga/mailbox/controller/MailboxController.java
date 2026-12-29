@@ -44,7 +44,7 @@ public class MailboxController {
                        + "un correo recibido y SENT las que tienen uno enviado. itemId sale del número de pedido del asunto. "
                        + "reception avisa si la casilla no está configurada o no responde: en ese caso solo llegan los "
                        + "correos que envió SIGA. q busca en asunto, nombre y correo.")
-    public ResponseEntity<MailboxDto> list(
+    public ResponseEntity<MailboxDto> listMailThreads(
             @RequestParam(defaultValue = "INBOX") MailFolder folder,
             @RequestParam(required = false) @Size(max = 100) String q,
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -57,14 +57,14 @@ public class MailboxController {
     @Operation(summary = "Leer una conversación",
                description = "Correos del más viejo al más nuevo, en texto plano y con la cita aparte. No la marca como leída. "
                        + "delivery y authorEmail solo vienen en los correos que envió SIGA.")
-    public ResponseEntity<MailThreadDto> thread(@PathVariable String id) {
+    public ResponseEntity<MailThreadDto> readMailThread(@PathVariable String id) {
         log.debug("GET /v1/mailbox/threads/{}", id);
         return ResponseEntity.ok(mailboxService.thread(id));
     }
 
     @PutMapping("/threads/{id}/seen")
     @Operation(summary = "Marcar como leída o no leída", description = "El cambio se ve también en el correo institucional.")
-    public ResponseEntity<Void> markSeen(@PathVariable String id, @RequestParam boolean seen) {
+    public ResponseEntity<Void> markMailThreadSeen(@PathVariable String id, @RequestParam boolean seen) {
         log.debug("PUT /v1/mailbox/threads/{}/seen: seen={}", id, seen);
         mailboxService.markSeen(id, seen);
         return ResponseEntity.noContent().build();
@@ -72,8 +72,8 @@ public class MailboxController {
 
     @PostMapping("/threads/{id}/replies")
     @Operation(summary = "Responder una conversación", description = "409 si el envío de correos está deshabilitado.")
-    public ResponseEntity<MailThreadDto> reply(@PathVariable String id, @Valid @RequestBody ReplyRequestDto dto,
-                                               Principal principal) {
+    public ResponseEntity<MailThreadDto> replyMailThread(@PathVariable String id, @Valid @RequestBody ReplyRequestDto dto,
+                                                         Principal principal) {
         MailThreadDto thread = mailboxService.reply(id, dto.body(), principal.getName());
         log.info("Respuesta encolada desde la casilla: thread={}", id);
         return ResponseEntity.status(HttpStatus.CREATED).body(thread);
@@ -81,7 +81,7 @@ public class MailboxController {
 
     @PostMapping("/messages")
     @Operation(summary = "Enviar un correo nuevo", description = "409 si el envío de correos está deshabilitado.")
-    public ResponseEntity<MailThreadDto> send(@Valid @RequestBody NewMailRequestDto dto, Principal principal) {
+    public ResponseEntity<MailThreadDto> sendMail(@Valid @RequestBody NewMailRequestDto dto, Principal principal) {
         MailThreadDto thread = mailboxService.send(dto, principal.getName());
         log.info("Correo nuevo encolado desde la casilla: thread={}", thread.id());
         return ResponseEntity.status(HttpStatus.CREATED).body(thread);

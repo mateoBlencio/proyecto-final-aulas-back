@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Import(MailboxApiIntegrationTest.SilentChannelConfig.class)
-@DisplayName("SOL-RN-11: casilla de correo API (sin recepción configurada en el perfil integration)")
+@DisplayName("SOL-RN-13: casilla de correo API (sin recepción configurada en el perfil integration)")
 class MailboxApiIntegrationTest extends AbstractIntegrationTest {
 
     private static final String THREADS = "/v1/mailbox/threads";
