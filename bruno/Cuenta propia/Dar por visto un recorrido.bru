@@ -13,6 +13,7 @@ put {
 docs {
   PUT /v1/users/me/tours/{section}. Autenticado. 204, idempotente. Secciones:
   MENU, DASHBOARD, ALLOCATIONS, EVENTS, ROOM_REQUESTS, MOVEMENTS, ACADEMIC,
-  USERS, AUDIT y SETTINGS. Después de llamarlo, GET /v1/users/me ya no trae
+  USERS, AUDIT, SETTINGS, REALLOCATION, SUGGESTIONS, EVENT_FORM, REQUEST_DETAIL
+  y MAILBOX. Después de llamarlo, GET /v1/users/me ya no trae
   esa sección en pendingTours. 400 si la sección no existe.
 }
