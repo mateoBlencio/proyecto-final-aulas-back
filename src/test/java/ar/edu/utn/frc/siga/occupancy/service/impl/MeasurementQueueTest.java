@@ -10,6 +10,10 @@ import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Counted;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Permanent;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Retryable;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.ServiceDown;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Empty;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Skipped;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.TakeResult;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Taken;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.TakenMeasurement;
 import ar.edu.utn.frc.siga.settings.api.SettingsReader;
 import ar.edu.utn.frc.siga.settings.model.SettingKey;
@@ -30,6 +34,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -218,9 +223,9 @@ class MeasurementQueueTest {
                 .thenReturn(List.of(closed));
         when(measurementRepository.findNextDueForUpdate(NOW)).thenReturn(Optional.empty());
 
-        Optional<TakenMeasurement> result = queue.takeNext(NOW);
+        TakeResult result = queue.takeNext(NOW);
 
-        assertThat(result).isEmpty();
+        assertThat(result).isInstanceOf(Empty.class);
         assertThat(closed.getStatus()).isEqualTo(MeasurementStatus.LOST);
         assertThat(closed.getFailure()).isEqualTo(MeasurementFailure.EXPIRED);
         InOrder order = inOrder(measurementRepository);
@@ -245,24 +250,36 @@ class MeasurementQueueTest {
     }
 
     @Test
-    @DisplayName("takeNext descarta la no vigente y devuelve la siguiente en curso con la URL cifrada")
-    void takeNextSkipsStaleRows() {
+    @DisplayName("takeNext descarta la no vigente y devuelve Skipped, sin tomar otra en la misma transacción")
+    void takeNextSkipsStaleRow() {
         CameraMeasurement stale = row(1L, MeasurementStatus.PENDING, null, SEGMENT_END);
-        CameraMeasurement good = row(2L, MeasurementStatus.PENDING, null, SEGMENT_END);
-        when(measurementRepository.findNextDueForUpdate(NOW)).thenReturn(Optional.of(stale), Optional.of(good));
+        when(measurementRepository.findNextDueForUpdate(NOW)).thenReturn(Optional.of(stale));
         when(validator.isCurrent(stale)).thenReturn(false);
+
+        TakeResult result = queue.takeNext(NOW);
+
+        assertThat(result).isInstanceOf(Skipped.class);
+        assertThat(stale.getStatus()).isEqualTo(MeasurementStatus.DISCARDED);
+        verify(measurementRepository, times(1)).findNextDueForUpdate(NOW);
+    }
+
+    @Test
+    @DisplayName("takeNext marca en curso la vigente y devuelve la URL cifrada")
+    void takeNextTakesCurrentRow() {
+        CameraMeasurement good = row(2L, MeasurementStatus.PENDING, null, SEGMENT_END);
+        when(measurementRepository.findNextDueForUpdate(NOW)).thenReturn(Optional.of(good));
         when(validator.isCurrent(good)).thenReturn(true);
         when(cameraRepository.findById(5L)).thenReturn(Optional.of(ClassroomCamera.builder().classroomId(5L)
                 .encryptedUrl(SECRET).maskedUrl("rtsp://***").build()));
 
-        Optional<TakenMeasurement> result = queue.takeNext(NOW);
+        TakeResult result = queue.takeNext(NOW);
 
-        assertThat(stale.getStatus()).isEqualTo(MeasurementStatus.DISCARDED);
         assertThat(good.getStatus()).isEqualTo(MeasurementStatus.IN_PROGRESS);
         assertThat(good.getTakenAt()).isEqualTo(NOW);
-        assertThat(result).isPresent();
-        assertThat(result.get().id()).isEqualTo(2L);
-        assertThat(result.get().encryptedUrl()).isEqualTo(SECRET);
+        assertThat(result).isInstanceOfSatisfying(Taken.class, taken -> {
+            assertThat(taken.measurement().id()).isEqualTo(2L);
+            assertThat(taken.measurement().encryptedUrl()).isEqualTo(SECRET);
+        });
     }
 
     @Test
@@ -274,6 +291,7 @@ class MeasurementQueueTest {
 
         int released = queue.releaseExpiredLeases(NOW);
 
+        verify(measurementRepository).lockPlanning();
         assertThat(released).isEqualTo(1);
         assertThat(row.getStatus()).isEqualTo(MeasurementStatus.PENDING);
         assertThat(row.getAttempts()).isEqualTo(1);

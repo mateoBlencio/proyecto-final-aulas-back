@@ -38,6 +38,14 @@ class MeasurementQueue {
         }
     }
 
+    sealed interface TakeResult permits Taken, Skipped, Empty {}
+
+    record Taken(TakenMeasurement measurement) implements TakeResult {}
+
+    record Skipped() implements TakeResult {}
+
+    record Empty() implements TakeResult {}
+
     private final CameraMeasurementRepository measurementRepository;
     private final ClassroomCameraRepository cameraRepository;
     private final MeasurementTargetValidator validator;
@@ -45,6 +53,7 @@ class MeasurementQueue {
 
     @Transactional
     int releaseExpiredLeases(Instant cutoff) {
+        measurementRepository.lockPlanning();
         List<CameraMeasurement> expired = measurementRepository
                 .findByStatusAndTakenAtBefore(MeasurementStatus.IN_PROGRESS, cutoff);
         expired.forEach(CameraMeasurement::releaseExpiredLease);
@@ -55,31 +64,30 @@ class MeasurementQueue {
         return expired.size();
     }
 
+    /** Una fila por transacción: el lock de planificación no queda tomado mientras se descartan varias. */
     @Transactional
-    Optional<TakenMeasurement> takeNext(Instant now) {
+    TakeResult takeNext(Instant now) {
         measurementRepository.lockPlanning();
         expireClosedSegments(now);
-        while (true) {
-            Optional<CameraMeasurement> next = measurementRepository.findNextDueForUpdate(now);
-            if (next.isEmpty()) {
-                return Optional.empty();
-            }
-            CameraMeasurement measurement = next.get();
-            Optional<ClassroomCamera> camera = validator.isCurrent(measurement)
-                    ? cameraRepository.findById(measurement.getClassroomId())
-                    : Optional.empty();
-            if (camera.isEmpty()) {
-                measurement.discard();
-                measurementRepository.saveAndFlush(measurement);
-                continue;
-            }
-            // Micros: el valor se compara después contra lo que devuelve la base.
-            Instant takenAt = now.truncatedTo(ChronoUnit.MICROS);
-            measurement.start(takenAt);
-            measurementRepository.saveAndFlush(measurement);
-            return Optional.of(new TakenMeasurement(measurement.getId(), measurement.getClassroomId(), takenAt,
-                    measurement.getScheduledAt(), camera.get().getEncryptedUrl()));
+        Optional<CameraMeasurement> next = measurementRepository.findNextDueForUpdate(now);
+        if (next.isEmpty()) {
+            return new Empty();
         }
+        CameraMeasurement measurement = next.get();
+        Optional<ClassroomCamera> camera = validator.isCurrent(measurement)
+                ? cameraRepository.findById(measurement.getClassroomId())
+                : Optional.empty();
+        if (camera.isEmpty()) {
+            measurement.discard();
+            measurementRepository.saveAndFlush(measurement);
+            return new Skipped();
+        }
+        // Micros: el valor se compara después contra lo que devuelve la base.
+        Instant takenAt = now.truncatedTo(ChronoUnit.MICROS);
+        measurement.start(takenAt);
+        measurementRepository.saveAndFlush(measurement);
+        return new Taken(new TakenMeasurement(measurement.getId(), measurement.getClassroomId(), takenAt,
+                measurement.getScheduledAt(), camera.get().getEncryptedUrl()));
     }
 
     @Transactional

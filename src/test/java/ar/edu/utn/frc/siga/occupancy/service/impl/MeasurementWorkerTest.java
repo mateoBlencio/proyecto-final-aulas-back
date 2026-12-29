@@ -13,6 +13,8 @@ import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Counted;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Permanent;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Retryable;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.ServiceDown;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Empty;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Taken;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.TakenMeasurement;
 import ar.edu.utn.frc.siga.settings.api.SettingsReader;
 import ar.edu.utn.frc.siga.settings.model.SettingKey;
@@ -30,7 +32,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -99,7 +100,7 @@ class MeasurementWorkerTest {
     }
 
     private void oneMeasurementThenNone(TakenMeasurement taken) {
-        when(queue.takeNext(any())).thenReturn(Optional.of(taken), Optional.empty());
+        when(queue.takeNext(any())).thenReturn(new Taken(taken), new Empty());
     }
 
     private MeasurementOutcome completedOutcome() {
@@ -140,7 +141,7 @@ class MeasurementWorkerTest {
     @Test
     @DisplayName("servicio no disponible con Retry-After 300: ServiceDown, corta el ciclo y no toma nada hasta 300 s después")
     void unavailableWithRetryAfterPausesTheWorker() {
-        when(queue.takeNext(any())).thenReturn(Optional.of(taken(1)));
+        when(queue.takeNext(any())).thenReturn(new Taken(taken(1)));
         when(countService.count(anyString(), anyInt(), anyString()))
                 .thenThrow(CameraCountUnavailableException.retryAfter("saturado", "300"));
 
@@ -161,7 +162,7 @@ class MeasurementWorkerTest {
     @Test
     @DisplayName("servicio no disponible sin Retry-After: pausa de 2 minutos")
     void unavailableWithoutRetryAfterPausesTwoMinutes() {
-        when(queue.takeNext(any())).thenReturn(Optional.of(taken(1)));
+        when(queue.takeNext(any())).thenReturn(new Taken(taken(1)));
         when(countService.count(anyString(), anyInt(), anyString()))
                 .thenThrow(new CameraCountUnavailableException("saturado"));
 
@@ -178,7 +179,7 @@ class MeasurementWorkerTest {
     @Test
     @DisplayName("Retry-After menor que 2 minutos o ilegible: gana la pausa mínima")
     void shortOrInvalidRetryAfterFallsBackToTheMinimum() {
-        when(queue.takeNext(any())).thenReturn(Optional.of(taken(1)));
+        when(queue.takeNext(any())).thenReturn(new Taken(taken(1)));
         when(countService.count(anyString(), anyInt(), anyString()))
                 .thenThrow(CameraCountUnavailableException.retryAfter("saturado", "10"))
                 .thenThrow(CameraCountUnavailableException.retryAfter("saturado", "mañana"));
@@ -198,7 +199,7 @@ class MeasurementWorkerTest {
     @Test
     @DisplayName("401: ServiceDown, pausa de 10 minutos (no se confunde con una falla pasajera)")
     void unauthorizedPausesTenMinutes() {
-        when(queue.takeNext(any())).thenReturn(Optional.of(taken(1)));
+        when(queue.takeNext(any())).thenReturn(new Taken(taken(1)));
         when(countService.count(anyString(), anyInt(), anyString()))
                 .thenThrow(new CameraCountUnauthorizedException("clave mala"));
 
@@ -216,7 +217,7 @@ class MeasurementWorkerTest {
     @Test
     @DisplayName("falla genérica del conteo: Retryable(COUNT_FAILED), sin pausa, y sigue con la próxima")
     void genericFailureIsRetryableAndContinues() {
-        when(queue.takeNext(any())).thenReturn(Optional.of(taken(1)), Optional.of(taken(2)), Optional.empty());
+        when(queue.takeNext(any())).thenReturn(new Taken(taken(1)), new Taken(taken(2)), new Empty());
         when(countService.count(anyString(), anyInt(), eq("1"))).thenThrow(new CameraCountFailedException("500"));
         when(countService.count(anyString(), anyInt(), eq("2"))).thenReturn(response(CameraCountStatus.OK, 3));
 
@@ -254,7 +255,7 @@ class MeasurementWorkerTest {
     @Test
     @DisplayName("antes de tomar libera las tomas vencidas con el lease de 5 minutos")
     void releasesExpiredLeasesFirst() {
-        when(queue.takeNext(any())).thenReturn(Optional.empty());
+        when(queue.takeNext(any())).thenReturn(new Empty());
 
         worker.runCycle();
 
@@ -266,8 +267,8 @@ class MeasurementWorkerTest {
     @DisplayName("ningún caso deja la URL, el usuario ni la clave en la salida")
     void neverLogsTheUrl(CapturedOutput output) {
         TakenMeasurement[] cases = {taken(1), taken(2), taken(3), taken(4), taken(5), taken(6)};
-        when(queue.takeNext(any())).thenReturn(Optional.of(cases[0]), Optional.of(cases[1]), Optional.of(cases[2]),
-                Optional.of(cases[3]), Optional.of(cases[4]), Optional.of(cases[5]), Optional.empty());
+        when(queue.takeNext(any())).thenReturn(new Taken(cases[0]), new Taken(cases[1]), new Taken(cases[2]),
+                new Taken(cases[3]), new Taken(cases[4]), new Taken(cases[5]), new Empty());
         when(countService.count(anyString(), anyInt(), eq("1"))).thenReturn(response(CameraCountStatus.OK, 1));
         when(countService.count(anyString(), anyInt(), eq("2"))).thenReturn(response(CameraCountStatus.NO_SIGNAL, null));
         when(countService.count(anyString(), anyInt(), eq("3"))).thenThrow(new InvalidCameraUrlException("rechazada"));

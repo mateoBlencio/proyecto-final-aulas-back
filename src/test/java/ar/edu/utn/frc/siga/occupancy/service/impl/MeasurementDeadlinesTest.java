@@ -19,14 +19,6 @@ class MeasurementDeadlinesTest {
     }
 
     @Test
-    @DisplayName("el tramo está abierto hasta un instante antes de su fin y cerrado desde el fin")
-    void segmentClosesAtItsEnd() {
-        assertThat(MeasurementDeadlines.isClosed(measurement(), Instant.parse("2026-12-28T10:59:59Z"))).isFalse();
-        assertThat(MeasurementDeadlines.isClosed(measurement(), SEGMENT_END)).isTrue();
-        assertThat(MeasurementDeadlines.isClosed(measurement(), Instant.parse("2026-12-28T11:00:01Z"))).isTrue();
-    }
-
-    @Test
     @DisplayName("el reintento cae a now + N minutos si todavía es anterior al fin del tramo")
     void retryIsScheduledInsideTheSegment() {
         assertThat(MeasurementDeadlines.retryAt(measurement(), Instant.parse("2026-12-28T10:50:00Z"), 5))

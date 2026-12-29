@@ -12,6 +12,9 @@ import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Counted;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Permanent;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Retryable;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.ServiceDown;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Empty;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Skipped;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Taken;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.TakenMeasurement;
 import ar.edu.utn.frc.siga.settings.api.SettingsReader;
 import ar.edu.utn.frc.siga.settings.model.SettingKey;
@@ -22,7 +25,6 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Optional;
 
 /**
  * Toma las mediciones vencidas de a una. Sin transacción propia: la llamada HTTP al servicio de conteo
@@ -49,15 +51,25 @@ public class MeasurementWorker {
             return;
         }
         queue.releaseExpiredLeases(start.minus(properties.getWorker().getLease()));
-        Optional<TakenMeasurement> next = queue.takeNext(clock.instant());
-        while (next.isPresent()) {
-            TakenMeasurement taken = next.get();
-            boolean paused = measure(taken);
-            if (paused) {
-                return;
+        while (true) {
+            switch (queue.takeNext(clock.instant())) {
+                case Empty ignored -> {
+                    return;
+                }
+                case Skipped ignored -> {
+                }
+                case Taken taken -> {
+                    if (measure(taken.measurement())) {
+                        return;
+                    }
+                }
             }
-            next = queue.takeNext(clock.instant());
         }
+    }
+
+    /** Levanta la pausa en memoria; la usan los tests de integración, que comparten el bean entre casos. */
+    public void resume() {
+        pausedUntil = Instant.MIN;
     }
 
     /** Devuelve true si el worker quedó en pausa y hay que cortar el ciclo. */
@@ -70,11 +82,12 @@ public class MeasurementWorker {
             queue.complete(taken, new Permanent(MeasurementFailure.URL_UNREADABLE), clock.instant());
             return false;
         }
-        MeasurementOutcome outcome;
+        int samples = settingsReader.getInt(SettingKey.OCCUPANCY_MEASUREMENT_SAMPLES);
+        MeasurementOutcome outcome = null;
         boolean paused = false;
+        CameraCountResponseDto response = null;
         try {
-            int samples = settingsReader.getInt(SettingKey.OCCUPANCY_MEASUREMENT_SAMPLES);
-            outcome = toOutcome(cameraCountService.count(url, samples, String.valueOf(taken.id())));
+            response = cameraCountService.count(url, samples, String.valueOf(taken.id()));
         } catch (CameraCountUnauthorizedException e) {
             log.error("El servicio de conteo rechazó la API key: el worker de mediciones se pausa");
             pause(properties.getWorker().getUnauthorizedPause());
@@ -95,6 +108,9 @@ public class MeasurementWorker {
         } catch (RuntimeException e) {
             log.warn("Falló el conteo de la medición {}: {}", taken.id(), e.getClass().getSimpleName());
             outcome = new Retryable(MeasurementFailure.COUNT_FAILED);
+        }
+        if (outcome == null) {
+            outcome = toOutcome(response);
         }
         Instant now = clock.instant();
         queue.complete(taken, outcome, now);

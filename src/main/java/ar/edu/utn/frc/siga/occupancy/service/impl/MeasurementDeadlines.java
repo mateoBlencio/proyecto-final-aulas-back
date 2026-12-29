@@ -11,10 +11,6 @@ final class MeasurementDeadlines {
 
     private MeasurementDeadlines() {}
 
-    static boolean isClosed(CameraMeasurement measurement, Instant now) {
-        return !now.isBefore(measurement.getSegmentEnd());
-    }
-
     /** Próximo intento, o vacío si caería cuando el tramo ya cerró. */
     static Optional<Instant> retryAt(CameraMeasurement measurement, Instant now, int retryMinutes) {
         Instant at = now.plus(retryMinutes, ChronoUnit.MINUTES);

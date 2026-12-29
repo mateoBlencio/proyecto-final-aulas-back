@@ -28,7 +28,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -98,7 +97,7 @@ class MeasurementWorkerIntegrationTest extends AbstractIntegrationTest {
         academic = testData.materiaYComision();
         date = LocalDate.now(ZONE).plusDays(3);
         jdbcTemplate.update("UPDATE medicion_camara SET estado = 'DISCARDED' WHERE estado IN ('PENDING', 'IN_PROGRESS')");
-        ReflectionTestUtils.setField(worker, "pausedUntil", Instant.MIN);
+        worker.resume();
         doReturn(new CameraProbeResponseDto(true, 1920, 1080, null, 100L))
                 .when(cameraCountService).probe(anyString());
     }
