@@ -151,6 +151,10 @@ class RoomRequestTrayIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(ids(mockMvc, "q", "LÓVELACE")).hasSize(3);
         assertThat(ids(mockMvc, "q", subject.toUpperCase())).hasSize(3);
+        assertThat(ids(mockMvc, "q", "lovelace " + subject)).hasSize(3);
+        String course = jdbc.queryForObject("SELECT codigo_curso FROM comision WHERE id_comision = ?", String.class, academic.commissionId());
+        assertThat(ids(mockMvc, "q", course.toLowerCase() + " lovelace")).hasSize(3);
+        assertThat(ids(mockMvc, "q", "lovelace inexistente")).isEmpty();
         assertThat(ids(mockMvc, "q", "100%")).isEmpty();
         JsonNode groups = summary(mockMvc, "TO_RESOLVE").get("groups");
         assertThat(groups.valueStream().map(g -> g.get("key").asText() + " " + g.get("count").asInt()))

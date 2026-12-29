@@ -166,6 +166,24 @@ class AllocationSearchApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("la búsqueda encuentra cada palabra en cualquier campo y en cualquier orden")
+    void matchesEveryWordAcrossFields() throws Exception {
+        AcademicPeriod period = newPeriod();
+        LocalDate day = firstMondayOfApril(period);
+        long tag = IntegrationTestData.nextSeq();
+        int roomNumber = (int) IntegrationTestData.nextSeq();
+        Placed event = placeWeekly(seed(period, "Álgebra" + tag + "x Lineal", "Spec" + tag + "x", "Code" + tag + "x"),
+                testData.aulaConNumero(roomNumber, testData.edificio(), testData.tipoAulaPorDefecto(), 40), day, 1);
+        placeInNewClassroom(seed(period, "Álgebra" + tag + "x", "Spec" + tag + "x", "Otra" + tag + "x"), day, 1);
+
+        for (String q : List.of("algebra" + tag + "x code" + tag + "x", "lineal  algebra" + tag + "x",
+                "aula " + roomNumber)) {
+            assertThat(eventIds(search(mockMvc, q, day, null))).as(q).containsExactly(event.eventId());
+        }
+        assertThat(eventIds(search(mockMvc, "algebra" + tag + "x inexistente", day, null))).isEmpty();
+    }
+
+    @Test
     @DisplayName("la búsqueda ignora mayúsculas y tildes en la materia y encuentra una subcadena")
     void ignoresCaseAndAccents() throws Exception {
         AcademicPeriod period = newPeriod();

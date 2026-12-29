@@ -33,12 +33,8 @@ public class UnallocatedBySpecialtyRepository {
             params.addValue("dayOfWeek", dayOfWeek.name());
         }
         if (q != null && !q.isBlank()) {
-            filters.append("""
-                     AND (public.unaccent(lower(coalesce(m.nombre, ''))) LIKE public.unaccent(lower(:pattern)) ESCAPE '\\'
-                       OR public.unaccent(lower(coalesce(co.codigo_curso, ''))) LIKE public.unaccent(lower(:pattern)) ESCAPE '\\'
-                       OR public.unaccent(lower(coalesce(es.nombre, ''))) LIKE public.unaccent(lower(:pattern)) ESCAPE '\\')
-                    """);
-            params.addValue("pattern", LikePatterns.containing(q.strip()));
+            filters.append(" AND ").append(LikePatterns.everyWord("words", "m.nombre", "co.codigo_curso", "es.nombre"));
+            params.addValue("words", LikePatterns.words(q));
         }
         if (!scope.isUnrestricted()) {
             filters.append("""

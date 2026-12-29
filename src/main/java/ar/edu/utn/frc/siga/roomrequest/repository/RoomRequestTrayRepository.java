@@ -67,6 +67,7 @@ public class RoomRequestTrayRepository {
                 FROM solicitud_aula_item i
                 JOIN solicitud_aula s ON s.id_solicitud = i.id_solicitud
                 LEFT JOIN materia m ON m.id_materia = s.id_materia
+                LEFT JOIN comision co ON co.id_comision = i.id_comision
                 LEFT JOIN solicitud_item_visto v ON v.id_item = i.id_item AND v.usuario = :user
                 LEFT JOIN LATERAL (
                     SELECT min(o.fecha) FILTER (WHERE o.fecha + e.hora_inicio + make_interval(mins => e.duracion_minutos) > :now) AS proxima,
@@ -199,10 +200,8 @@ public class RoomRequestTrayRepository {
         add(sql, params, " AND (i.id_edificio_devuelto IS NOT NULL) = :returned", "returned", filter.wasReturned());
         add(sql, params, " AND ((SELECT count(DISTINCT a.orden) FROM solicitud_item_asignacion a"
                 + " WHERE a.id_item = i.id_item) BETWEEN 1 AND i.cantidad_aulas - 1) = :partial", "partial", filter.partiallyResolved());
-        String q = filter.tray().q();
-        add(sql, params, " AND (public.unaccent(lower(s.docente_nombre)) LIKE public.unaccent(lower(:q)) ESCAPE '\\'"
-                + " OR public.unaccent(lower(m.nombre)) LIKE public.unaccent(lower(:q)) ESCAPE '\\')", "q",
-                q == null || q.isBlank() ? null : LikePatterns.containing(q.strip()));
+        add(sql, params, " AND " + LikePatterns.everyWord("q", "s.docente_nombre", "m.nombre", "co.codigo_curso"), "q",
+                LikePatterns.words(filter.tray().q()));
         return sql.toString();
     }
 

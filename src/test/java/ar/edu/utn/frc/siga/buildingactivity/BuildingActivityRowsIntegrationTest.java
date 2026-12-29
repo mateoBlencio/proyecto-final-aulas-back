@@ -179,6 +179,8 @@ class BuildingActivityRowsIntegrationTest extends AbstractIntegrationTest {
         assertThat(labels(rows("UPCOMING", "q", "analisis"))).containsExactly("Análisis Matemático");
         assertThat(labels(rows("UPCOMING", "q", c.getRoomNumber().toString()))).containsExactly("Química");
         assertThat(labels(rows("UPCOMING", "q", "fixture user"))).containsExactly("Análisis Matemático");
+        assertThat(labels(rows("UPCOMING", "q", "user matematico"))).containsExactly("Análisis Matemático");
+        assertThat(labels(rows("UPCOMING", "q", "aula " + c.getRoomNumber()))).containsExactly("Química");
         assertThat(rows("UPCOMING", "q", "%")).isEmpty();
         assertThat(labels(rows("UPCOMING", "actor", "KNOWN-"))).containsExactly("Análisis Matemático");
         assertThat(labels(rows("UPCOMING", "to", "2026-03-09"))).containsExactly("Análisis Matemático");

@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -207,8 +208,8 @@ class MailboxServiceImpl implements MailboxService {
         if (q == null || q.isBlank()) {
             return true;
         }
-        String wanted = plain(q.strip());
-        return plain(String.join(" ", thread.subject(), thread.name(), thread.email())).contains(wanted);
+        String text = plain(String.join(" ", thread.subject(), thread.name(), thread.email()));
+        return Arrays.stream(plain(q.strip()).split("\\s+")).allMatch(text::contains);
     }
 
     private static String plain(String text) {

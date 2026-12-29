@@ -185,10 +185,10 @@ public class BuildingActivityRowRepository {
         add(movement, params, " AND a.origen = :source", "source",
                 criteria.source() == null ? null : criteria.source().name());
         add(movement, params, " AND lower(a.usuario) LIKE lower(:actor) ESCAPE '\\'", "actor", pattern(criteria.actor()));
-        add(movement, params, " AND public.unaccent(lower(concat_ws(' ', r.clase, r.aula_desde ->> 'roomNumber',"
-                + " r.aula_hasta ->> 'roomNumber', a.solicitud ->> 'teacherName', a.usuario,"
-                + " (SELECT u.nombre || ' ' || u.apellido FROM usuario u WHERE u.correo = a.usuario))))"
-                + " LIKE public.unaccent(lower(:q)) ESCAPE '\\'", "q", pattern(criteria.q()));
+        add(movement, params, " AND " + LikePatterns.everyWord("q", "r.clase", "'aula'", "r.aula_desde ->> 'roomNumber'",
+                "r.aula_hasta ->> 'roomNumber'", "a.solicitud ->> 'teacherName'", "a.usuario",
+                "(SELECT u.nombre || ' ' || u.apellido FROM usuario u WHERE u.correo = a.usuario)"),
+                "q", LikePatterns.words(criteria.q()));
         StringBuilder row = new StringBuilder();
         add(row, params, " AND m.visto = :seen", "seen", criteria.seen());
         if (criteria.tab() != null) {

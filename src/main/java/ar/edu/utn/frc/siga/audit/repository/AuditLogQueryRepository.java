@@ -318,8 +318,8 @@ public class AuditLogQueryRepository {
             params.addValue("actor", criteria.actor().name());
         }
         if (criteria.q() != null && !criteria.q().isBlank()) {
-            sql.append(" AND r.descripcion ILIKE :descriptionPattern ESCAPE '\\'");
-            params.addValue("descriptionPattern", LikePatterns.containing(criteria.q().strip()));
+            sql.append(" AND ").append(LikePatterns.everyWord("words", "r.descripcion"));
+            params.addValue("words", LikePatterns.words(criteria.q()));
         }
         return sql.toString();
     }

@@ -414,7 +414,7 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(operationIds(result)).contains(settingsOperation).doesNotContain(unrelatedOperation);
         assertThat(result.get("content")).allSatisfy(entry ->
-                assertThat(entry.get("description").asText().toLowerCase()).contains("configuración"));
+                assertThat(entry.get("description").asText().toLowerCase()).containsPattern("configuraci[oó]n"));
     }
 
     @Test
@@ -424,6 +424,8 @@ class AuditRegistryApiIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(operationIds(searchByText("aulas del edificio"))).contains(operationId);
         assertThat(operationIds(searchByText("  EDIFICIO CENTRAL  "))).contains(operationId);
+        assertThat(operationIds(searchByText("correccion central aulas"))).contains(operationId);
+        assertThat(operationIds(searchByText("correccion inexistente"))).doesNotContain(operationId);
     }
 
     @Test

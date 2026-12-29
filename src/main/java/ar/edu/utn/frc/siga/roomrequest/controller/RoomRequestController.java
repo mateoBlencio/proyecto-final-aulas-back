@@ -91,7 +91,7 @@ public class RoomRequestController {
                        + "'statuses' (400): TO_RESOLVE son los NEW e IN_EVALUATION (para el auxiliar, los derivados a sus "
                        + "edificios y los IN_EVALUATION), DERIVED y NOTIFIED los de ese estado, RESOLVED los resueltos que "
                        + "todavía no ocurrieron y CLOSED los cancelados, los vencidos y los resueltos que ya ocurrieron. "
-                       + "'q' busca en docente y materia. Ordena por id, date, startTime, createdAt, derivedAt, decidedAt, "
+                       + "'q' busca cada palabra en docente, materia y comisión. Ordena por id, date, startTime, createdAt, derivedAt, decidedAt, "
                        + "referenceDate y closedOn.")
     public ResponseEntity<Page<RoomRequestItemRowDto>> findItems(
             @PageableDefault(size = 20, sort = {"date", "startTime"}, direction = Sort.Direction.ASC)  Pageable pageable,

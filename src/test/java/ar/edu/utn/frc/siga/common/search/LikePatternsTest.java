@@ -33,6 +33,14 @@ class LikePatternsTest {
     }
 
     @Test
+    @DisplayName("words arma un patron escapado por palabra y devuelve null sin palabras")
+    void wordsBuildsOnePatternPerWord() {
+        assertThat(LikePatterns.words("  50%   ab ")).containsExactly("%50\\%%", "%ab%");
+        assertThat(LikePatterns.words("  ")).isNull();
+        assertThat(LikePatterns.words(null)).isNull();
+    }
+
+    @Test
     @DisplayName("containing de un texto vacio devuelve solo los dos porcentajes")
     void containingOfEmptyText() {
         assertThat(LikePatterns.containing("")).isEqualTo("%%");
