@@ -94,7 +94,7 @@ class OccurrenceBoardApiIntegrationTest extends AbstractIntegrationTest {
     private record Seeded(Long eventId, Long occurrenceId) {}
 
     private static Window freshWindow() {
-        LocalDate from = LocalDate.now().plusYears(2).plusDays(100 + 10L * WINDOWS.getAndIncrement());
+        LocalDate from = LocalDate.now().plusYears(12).plusDays(100 + 10L * WINDOWS.getAndIncrement());
         return new Window(from, from.plusDays(9));
     }
 
