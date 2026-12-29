@@ -1,5 +1,11 @@
 package ar.edu.utn.frc.siga.roomrequest.controller;
 
+import ar.edu.utn.frc.siga.roomrequest.dto.RoomRequestTrayCriteria;
+import ar.edu.utn.frc.siga.roomrequest.dto.request.MarkItemsSeenRequestDto;
+import ar.edu.utn.frc.siga.roomrequest.dto.response.RoomRequestTraySummaryDto;
+import ar.edu.utn.frc.siga.roomrequest.model.ClosureReason;
+import ar.edu.utn.frc.siga.roomrequest.model.ItemOccurrence;
+import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestTab;
 import ar.edu.utn.frc.siga.roomrequest.dto.RoomRequestItemFilter;
 import ar.edu.utn.frc.siga.roomrequest.dto.request.AssignRoomRequestItemDto;
 import ar.edu.utn.frc.siga.roomrequest.dto.request.CancelRoomRequestItemDto;
@@ -27,6 +33,7 @@ import ar.edu.utn.frc.siga.roomrequest.service.RoomRequestSuggestionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -80,7 +87,12 @@ public class RoomRequestController {
     @Operation(summary = "Listar pedidos de aula",
                description = "Listado paginado de pedidos. Filtra por tipo, "
                        + "estado, ámbito y materia; trae también los pedidos con fecha pasada "
-                       + "salvo que se pida includePast=false.")
+                       + "salvo que se pida includePast=false. 'tab' trae una pestaña de la bandeja y no se combina con "
+                       + "'statuses' (400): TO_RESOLVE son los NEW e IN_EVALUATION (para el auxiliar, los derivados a sus "
+                       + "edificios y los IN_EVALUATION), DERIVED y NOTIFIED los de ese estado, RESOLVED los resueltos que "
+                       + "todavía no ocurrieron y CLOSED los cancelados, los vencidos y los resueltos que ya ocurrieron. "
+                       + "'q' busca cada palabra en docente, materia y comisión. Ordena por id, date, startTime, createdAt, derivedAt, decidedAt, "
+                       + "referenceDate y closedOn.")
     public ResponseEntity<Page<RoomRequestItemRowDto>> findItems(
             @PageableDefault(size = 20, sort = {"date", "startTime"}, direction = Sort.Direction.ASC)  Pageable pageable,
             @RequestParam(required = false) Set<RoomRequestType> types,
@@ -94,13 +106,19 @@ public class RoomRequestController {
             @RequestParam(required = false) Long derivedBuildingId,
             @RequestParam(required = false) Boolean partiallyResolved,
             @RequestParam(required = false) Boolean wasReturned,
+            @RequestParam(required = false) RoomRequestTab tab,
+            @RequestParam(required = false) @Size(max = 100) String q,
+            @RequestParam(required = false) ItemOccurrence occurrence,
+            @RequestParam(required = false) ClosureReason closureReason,
+            @RequestParam(required = false) Boolean seen,
             Principal principal) {
 
         log.debug("GET /v1/room-requests/items: types={}, statuses={}, scope={}, subjectId={}, page={}",
                 types, statuses, scope, subjectId, pageable.getPageNumber());
         RoomRequestItemFilter filter =
                 RoomRequestItemFilter.of(types, statuses, scope, subjectId, dateFrom, dateTo, includePast,
-                        requiresSpecialAssignment, derivedBuildingId, partiallyResolved, wasReturned);
+                        requiresSpecialAssignment, derivedBuildingId, partiallyResolved, wasReturned)
+                        .with(new RoomRequestTrayCriteria(tab, q, occurrence, closureReason, seen));
         Page<RoomRequestItemRowDto> page = roomRequestService.findItems(filter, pageable, principal.getName());
         log.info("Pedidos de aula listados vía controller: total={}", page.getTotalElements());
         return ResponseEntity.ok(page);
@@ -123,6 +141,48 @@ public class RoomRequestController {
                 requiresSpecialAssignment, partiallyResolved, principal.getName());
         log.info("Pedidos de aula contados por estado vía controller: {}", counts);
         return ResponseEntity.ok(counts);
+    }
+
+    @GetMapping("/items/summary")
+    @PreAuthorize("hasAuthority('PERM_ROOM_REQUEST_READ')")
+    @Operation(summary = "Resumir la bandeja de pedidos",
+               description = "Total y sin ver de cada pestaña, y los grupos de la pestaña pedida: por vencimiento "
+                       + "(WITHIN_ALERT_DAYS, NEXT_TWO_WEEKS, LATER) o, en CLOSED, por mes. Acepta los filtros del "
+                       + "listado. Cada pedido está en una sola pestaña. Al auxiliar no le llega DERIVED.")
+    public ResponseEntity<RoomRequestTraySummaryDto> summarizeItems(
+            @RequestParam RoomRequestTab tab,
+            @RequestParam(required = false) Set<RoomRequestType> types,
+            @RequestParam(required = false) AcademicScope scope,
+            @RequestParam(required = false) Long subjectId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+            @RequestParam(required = false, defaultValue = "true") boolean includePast,
+            @RequestParam(required = false) Boolean requiresSpecialAssignment,
+            @RequestParam(required = false) Long derivedBuildingId,
+            @RequestParam(required = false) Boolean partiallyResolved,
+            @RequestParam(required = false) Boolean wasReturned,
+            @RequestParam(required = false) @Size(max = 100) String q,
+            @RequestParam(required = false) ItemOccurrence occurrence,
+            @RequestParam(required = false) ClosureReason closureReason,
+            @RequestParam(required = false) Boolean seen,
+            Principal principal) {
+        log.debug("GET /v1/room-requests/items/summary: tab={}, types={}, q={}", tab, types, q);
+        RoomRequestItemFilter filter = RoomRequestItemFilter.of(types, null, scope, subjectId, dateFrom, dateTo,
+                        includePast, requiresSpecialAssignment, derivedBuildingId, partiallyResolved, wasReturned)
+                .with(new RoomRequestTrayCriteria(tab, q, occurrence, closureReason, seen));
+        return ResponseEntity.ok(roomRequestService.summarize(filter, principal.getName()));
+    }
+
+    @PostMapping("/items/seen")
+    @PreAuthorize("hasAuthority('PERM_ROOM_REQUEST_READ')")
+    @Operation(summary = "Marcar pedidos como vistos",
+               description = "Marca para el usuario los pedidos de 'ids' (hasta 200) o todos los de la pestaña 'tab', "
+                       + "nunca ambos (400). Ignora los que no existen o no puede ver. Un pedido está sin ver desde que "
+                       + "llega: su alta o, para el auxiliar, su derivación.")
+    public ResponseEntity<Void> markItemsSeen(@Valid @RequestBody MarkItemsSeenRequestDto dto, Principal principal) {
+        log.debug("POST /v1/room-requests/items/seen: ids={}, tab={}", dto.ids() == null ? 0 : dto.ids().size(), dto.tab());
+        roomRequestService.markSeen(dto, principal.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/items/{id}")
@@ -291,14 +351,16 @@ public class RoomRequestController {
                description = "Corre el solver con la fecha, el horario y los requisitos del pedido y devuelve "
                        + "las aulas sugeridas con su suggestionId, sin persistir nada. status=PARTIAL si el "
                        + "solver cubre menos aulas que classroomCount; NO_ROOM_AVAILABLE (sin suggestionId) si "
-                       + "ninguna cumple las reglas hard. El body es opcional.")
+                       + "ninguna cumple las reglas hard. Con limit (1 a 5) devuelve en suggestions varias opciones, de "
+                       + "mejor a peor y sin repetir aulas; cada una se confirma con su suggestionId. El body es opcional.")
     public ResponseEntity<RoomRequestSuggestionResponseDto> suggestItem(
             @PathVariable Long id,
             @Valid @RequestBody(required = false) SuggestRoomRequestItemDto dto,
             Principal principal) {
         log.debug("POST /v1/room-requests/items/{}/suggestion", id);
         RoomRequestSuggestionResponseDto response = roomRequestSuggestionService.suggest(
-                id, dto == null ? null : dto.excludedClassroomIds(), principal.getName());
+                id, dto == null ? null : dto.excludedClassroomIds(),
+                dto == null || dto.limit() == null ? 1 : dto.limit(), principal.getName());
         log.info("Sugerencia de aula para pedido vía controller: itemId={}, status={}", id, response.status());
         return ResponseEntity.ok(response);
     }

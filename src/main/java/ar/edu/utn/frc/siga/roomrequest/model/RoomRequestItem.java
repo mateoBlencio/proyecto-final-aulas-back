@@ -194,7 +194,7 @@ public class RoomRequestItem extends TimestampedEntity {
         return (startTime == null || duration == null) ? null : startTime.plus(duration);
     }
 
-    /** Fuente de verdad de la regla; {@link ar.edu.utn.frc.siga.roomrequest.specification.RoomRequestItemSpecification}
+    /** Fuente de verdad de la regla; {@link ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository}
      *  la repite en SQL para poder filtrar sin traer las filas, así que un cambio acá hay que replicarlo ahí. */
     public boolean requiresSpecialAssignment() {
         return Boolean.TRUE.equals(requiresComputers) || requiredSoftware != null

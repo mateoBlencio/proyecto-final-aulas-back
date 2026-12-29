@@ -1,5 +1,8 @@
 package ar.edu.utn.frc.siga.allocation.service.impl;
 
+import java.util.Set;
+import java.time.LocalDateTime;
+import ar.edu.utn.frc.siga.allocation.repository.AllocationRepository;
 import ar.edu.utn.frc.siga.space.dto.response.DeactivationImpactDto;
 import ar.edu.utn.frc.siga.space.model.DeactivationTarget;
 import ar.edu.utn.frc.siga.space.service.ClassroomDeactivationHandler;
@@ -20,6 +23,7 @@ class AllocationDeactivationHandler implements ClassroomDeactivationHandler {
     private static final String BUILDING_NOTE = "Edificio deshabilitado";
 
     private final DeactivatedClassroomReleaser releaser;
+    private final AllocationRepository allocationRepository;
 
     @Override
     public DeactivationImpactDto preview(ClassroomDeactivation deactivation) {
@@ -31,6 +35,11 @@ class AllocationDeactivationHandler implements ClassroomDeactivationHandler {
     public DeactivationImpactDto apply(ClassroomDeactivation deactivation) {
         DeactivatedClassroomReleaser.DeactivationResult result = releaser.apply(noteByClassroom(deactivation));
         return new DeactivationImpactDto(result.releasedClasses(), result.mergedClasses(), 0, List.of());
+    }
+
+    @Override
+    public int countClassesWithoutRoom(Set<Long> classroomIds) {
+        return allocationRepository.countStillWithoutRoom(classroomIds, LocalDateTime.now());
     }
 
     private static Map<Long, String> noteByClassroom(ClassroomDeactivation deactivation) {

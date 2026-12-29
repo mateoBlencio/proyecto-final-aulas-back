@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.space.controller;
 
+import ar.edu.utn.frc.siga.space.dto.response.ActivationImpactDto;
 import ar.edu.utn.frc.siga.space.dto.BuildingFilter;
 import ar.edu.utn.frc.siga.space.dto.request.BuildingActiveBatchRequestDto;
 import ar.edu.utn.frc.siga.space.dto.response.BuildingResponseDto;
@@ -92,6 +93,16 @@ public class BuildingController {
     public ResponseEntity<DeactivationImpactDto> deactivationImpact(@PathVariable Long id) {
         log.debug("GET /v1/buildings/{}/deactivation-impact", id);
         return ResponseEntity.ok(buildingService.deactivationImpact(id));
+    }
+
+    @GetMapping("/{id}/activation-impact")
+    @PreAuthorize("hasAuthority('PERM_BUILDING_ACTIVATE')")
+    @Operation(summary = "Ver impacto de activar edificio",
+               description = "Calcula qué pasaría al activar el edificio: aulas que vuelven a ofrecerse, aulas que siguen "
+                       + "desactivadas y clases futuras que perdieron el aula y siguen sin una. 404 si el edificio no existe.")
+    public ResponseEntity<ActivationImpactDto> activationImpact(@PathVariable Long id) {
+        log.debug("GET /v1/buildings/{}/activation-impact", id);
+        return ResponseEntity.ok(buildingService.activationImpact(id));
     }
 
     @PatchMapping("/activation")

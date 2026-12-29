@@ -14,7 +14,13 @@ public record ReallocationSuggestionResponseDto(
         List<LocalDate> dates,
         SuggestionStatus status,
         ClassroomResponseDto classroom,
-        int overcrowdedBy
+        int overcrowdedBy,
+        @Schema(description = "Todas las sugerencias, de mejor a peor; los campos de arriba repiten la primera")
+        List<Option> suggestions
 ) {
+    @Schema(name = "ReallocationSuggestionOptionDto")
+    public record Option(String suggestionId, ClassroomResponseDto classroom, int overcrowdedBy) {
+    }
+
     public enum SuggestionStatus { SUGGESTED, NO_ROOM_AVAILABLE }
 }

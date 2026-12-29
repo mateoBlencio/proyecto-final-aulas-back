@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.roomrequest.direct;
 
+import com.jayway.jsonpath.JsonPath;
 import ar.edu.utn.frc.siga.AbstractIntegrationTest;
 import ar.edu.utn.frc.siga.allocation.dto.request.AllocationBatchRequestDto;
 import ar.edu.utn.frc.siga.allocation.dto.request.AllocationItemRequestDto;
@@ -145,6 +146,30 @@ class DirectEventIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from asignacion_aula where id_aula = ?", Integer.class, aula.getId())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("SOL-RN-08: dos sugerencias de dos aulas no comparten ninguna y la segunda se puede dar de alta")
+    void suggestSeveral_createsWithTheSecond() throws Exception {
+        for (int i = 0; i < 4; i++) {
+            testData.aula(testData.edificio());
+        }
+        Map<String, Object> draft = draft("CONFERENCE", LocalDate.now().plusDays(34));
+        draft.put("classroomCount", 2);
+
+        String response = mockMvc.perform(post("/v1/events/direct/suggestion").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("draft", draft, "limit", 2))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.suggestions.length()").value(2))
+                .andReturn().getResponse().getContentAsString();
+        List<Integer> all = JsonPath.read(response, "$.suggestions[*].classrooms[*].id");
+        assertThat(all).hasSize(4).doesNotHaveDuplicates();
+
+        List<Long> second = all.subList(2, 4).stream().map(Integer::longValue).toList();
+        mockMvc.perform(post("/v1/events/direct").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body(
+                                draft, second, JsonPath.read(response, "$.suggestions[1].suggestionId")))))
+                .andExpect(status().isCreated());
     }
 
     @Test

@@ -1,8 +1,9 @@
 package ar.edu.utn.frc.siga.auth.service.impl;
 
+import ar.edu.utn.frc.siga.common.dto.AvatarDto;
+import ar.edu.utn.frc.siga.audit.AuditUser;
 import ar.edu.utn.frc.siga.audit.AuditUserNames;
 import ar.edu.utn.frc.siga.auth.config.AuthDomainProperties;
-import ar.edu.utn.frc.siga.auth.model.User;
 import ar.edu.utn.frc.siga.auth.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -13,7 +14,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
@@ -23,26 +23,22 @@ class UserAuditNames implements AuditUserNames {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<String, String> fullNames(Collection<String> emails) {
+    public Map<String, AuditUser> users(Collection<String> emails) {
         Set<String> normalized = emails.stream().map(AuthDomainProperties::normalizeEmail).collect(Collectors.toSet());
-        Map<String, String> namesByNormalized = new HashMap<>();
-        for (User user : userRepository.findByEmailIn(normalized)) {
-            String fullName = Stream.of(user.getFirstName(), user.getLastName())
-                    .filter(part -> part != null && !part.isBlank())
-                    .reduce((first, last) -> first + " " + last)
-                    .orElse(null);
-            if (fullName != null) {
-                namesByNormalized.put(AuthDomainProperties.normalizeEmail(user.getEmail()), fullName);
-            }
+        Map<String, AuditUser> usersByNormalized = new HashMap<>();
+        for (UserRepository.UserProfile user : userRepository.findProfilesByEmailIn(normalized)) {
+            usersByNormalized.put(AuthDomainProperties.normalizeEmail(user.getEmail()), new AuditUser(user.getId(),
+                    user.fullName(), user.getPhotoUpdatedAt() == null ? null : user.getPhotoUpdatedAt().toEpochMilli(),
+                    AvatarDto.of(user.getAvatarStyle(), user.getAvatarSeed())));
         }
-        // AuditRegistryServiceImpl busca el nombre con el correo tal como lo guardó la revisión.
-        Map<String, String> names = new HashMap<>();
+        // Quien consulta busca con el correo tal como lo guardó la revisión.
+        Map<String, AuditUser> users = new HashMap<>();
         for (String email : emails) {
-            String fullName = namesByNormalized.get(AuthDomainProperties.normalizeEmail(email));
-            if (fullName != null) {
-                names.put(email, fullName);
+            AuditUser user = usersByNormalized.get(AuthDomainProperties.normalizeEmail(email));
+            if (user != null) {
+                users.put(email, user);
             }
         }
-        return names;
+        return users;
     }
 }

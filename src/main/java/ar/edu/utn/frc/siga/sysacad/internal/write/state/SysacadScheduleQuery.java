@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.sysacad.internal.write.state;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import ar.edu.utn.frc.siga.common.util.Maps;
 import ar.edu.utn.frc.siga.sysacad.api.SysacadScheduleLogEntryDto;
@@ -47,6 +48,7 @@ public class SysacadScheduleQuery {
     private final SysacadScheduleLogRepository logRepository;
     private final SysacadWritePlanner planner;
     private final SysacadWriteStateService stateService;
+    private final JdbcTemplate jdbc;
     private final SysacadProperties properties;
     private final SysacadRuntimeSettings runtimeSettings;
     private final Clock clock;
@@ -106,7 +108,15 @@ public class SysacadScheduleQuery {
                 state.getLastRunFinishedAt(), state.getLastResult(), state.getLastViewReadAt(),
                 state.getOutageSince(), state.getPausedUntil(), state.getLastError(),
                 scheduleRepository.countByStatus(SysacadScheduleStatus.REVIEW),
-                scheduleRepository.countByStatus(SysacadScheduleStatus.WAITING));
+                scheduleRepository.countByStatus(SysacadScheduleStatus.WAITING),
+                state.getLastSendAt(), state.getLastSendChanges(), lastImport());
+    }
+
+    private SysacadWriteStatusDto.LastImport lastImport() {
+        return jdbc.query("SELECT fecha, eventos FROM importacion_planilla ORDER BY fecha DESC, id_importacion DESC "
+                        + "LIMIT 1", (rs, rowNum) -> new SysacadWriteStatusDto.LastImport(
+                        rs.getTimestamp("fecha").toInstant(), rs.getInt("eventos")))
+                .stream().findFirst().orElse(null);
     }
 
     private static String nameOf(Enum<?> value) {

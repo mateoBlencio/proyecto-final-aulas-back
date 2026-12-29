@@ -1,0 +1,27 @@
+meta {
+  name: Pestaña Aulas
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/v1/dashboard/occupancy?type=TERM
+  body: none
+  auth: inherit
+}
+
+params:query {
+  type: TERM
+  ~year: 2026
+  ~semester: 1
+  ~years: 3
+  ~weekOf: 2026-10-12
+  ~buildingId: 1
+}
+
+docs {
+  GET /v1/dashboard/occupancy. Permiso: PERM_DASHBOARD_READ.
+  type: TERM, ACADEMIC_YEAR, LAST_YEARS (con years) o WEEK (con weekOf).
+  Ocupación por hora, por edificio y, con buildingId, por aula. comparison es el período
+  anterior cortado a la misma fecha, o el campus si un administrador elige un edificio.
+}

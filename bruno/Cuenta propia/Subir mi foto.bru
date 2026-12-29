@@ -1,0 +1,23 @@
+meta {
+  name: Subir mi foto
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/v1/users/me/photo
+  body: multipartForm
+  auth: inherit
+}
+
+body:multipart-form {
+  file: @file()
+}
+
+docs {
+  PUT /v1/users/me/photo. Cualquier usuario autenticado, solo sobre su propia foto.
+  Parte "file": JPEG o PNG de hasta 2 MB y 25 megapíxeles. Se aplica la orientación
+  EXIF, se descartan los metadatos y se guarda como JPEG cuadrado de 256 px.
+  200 con la misma respuesta que GET /v1/users/me. 400 sin archivo, formato no
+  admitido o imagen ilegible; 413 si supera el tamaño.
+}

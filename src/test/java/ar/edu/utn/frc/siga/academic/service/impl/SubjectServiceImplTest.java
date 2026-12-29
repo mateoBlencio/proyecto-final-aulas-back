@@ -8,6 +8,7 @@ import ar.edu.utn.frc.siga.academic.model.StudyPlan;
 import ar.edu.utn.frc.siga.academic.model.Subject;
 import ar.edu.utn.frc.siga.academic.repository.SpecialtyRepository;
 import ar.edu.utn.frc.siga.academic.repository.StudyPlanRepository;
+import ar.edu.utn.frc.siga.academic.repository.SubjectCommissionRepository;
 import ar.edu.utn.frc.siga.academic.repository.SubjectRepository;
 import ar.edu.utn.frc.siga.academic.service.command.SubjectSyncCommand;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
@@ -41,6 +42,9 @@ import static org.mockito.Mockito.when;
 class SubjectServiceImplTest {
 
     @Mock
+    private SubjectCommissionRepository subjectCommissionRepository;
+
+    @Mock
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
     @Mock
     private SubjectRepository subjectRepository;
@@ -61,7 +65,7 @@ class SubjectServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new SubjectServiceImpl(
-                eventPublisher, subjectRepository, studyPlanRepository, specialtyRepository, subjectMapper, studyPlanResolver);
+                eventPublisher, subjectRepository, subjectCommissionRepository, studyPlanRepository, specialtyRepository, subjectMapper, studyPlanResolver);
     }
 
     @Test
@@ -74,7 +78,7 @@ class SubjectServiceImplTest {
 
         SubjectResponseDto result = service.findById(5L);
 
-        assertThat(result).isEqualTo(dto);
+        assertThat(result).isEqualTo(SubjectResponseDto.withYears(dto, List.of()));
     }
 
     @Test
@@ -126,7 +130,7 @@ class SubjectServiceImplTest {
         when(subjectMapper.toDto(subject)).thenReturn(dto);
 
         assertThat(service.findAll(new SubjectFilter(null, null, null, null), Pageable.unpaged(), false).getContent())
-                .containsExactly(dto);
+                .containsExactly(SubjectResponseDto.withYears(dto, List.of()));
     }
 
     @Test
@@ -143,7 +147,8 @@ class SubjectServiceImplTest {
         when(subjectMapper.toDto(inactive)).thenReturn(inactiveDto);
 
         assertThat(service.findAll(new SubjectFilter(null, null, null, null), Pageable.unpaged(), true).getContent())
-                .containsExactly(activeDto, inactiveDto);
+                .containsExactly(SubjectResponseDto.withYears(activeDto, List.of()),
+                        SubjectResponseDto.withYears(inactiveDto, List.of()));
     }
 
     @Test

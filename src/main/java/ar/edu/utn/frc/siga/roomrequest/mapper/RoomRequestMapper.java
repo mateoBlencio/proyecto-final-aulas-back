@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.roomrequest.mapper;
 
+import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository.ItemState;
 import ar.edu.utn.frc.siga.academic.dto.response.CommissionResponseDto;
 import ar.edu.utn.frc.siga.academic.dto.response.SubjectResponseDto;
 import ar.edu.utn.frc.siga.common.mapper.CentralMapperConfig;
@@ -60,6 +61,11 @@ public interface RoomRequestMapper {
     RoomRequestRowHeaderDto toRowHeaderDto(RoomRequest request, SubjectResponseDto subject);
 
     @Mapping(target = "itemId", source = "item.id")
+    @Mapping(target = "referenceDate", source = "state.referenceDate")
+    @Mapping(target = "occurred", source = "state.occurred")
+    @Mapping(target = "closureReason", source = "state.closureReason")
+    @Mapping(target = "closedOn", source = "state.closedOn")
+    @Mapping(target = "seen", source = "state.seen")
     @Mapping(target = "request", source = "requestHeader")
     @Mapping(target = "commissions", source = "commissions")
     @Mapping(target = "endTime", expression = "java(item.endTime())")
@@ -76,7 +82,8 @@ public interface RoomRequestMapper {
                                    String derivedBuildingName,
                                    Integer assignedClassroomCount,
                                    List<RoomRequestAccessControl.Action> allowedActions,
-                                   Boolean overlapsWithOtherSubject);
+                                   Boolean overlapsWithOtherSubject,
+                                   ItemState state);
 
     @Mapping(target = "id", source = "request.id")
     @Mapping(target = "itemCount", expression = "java(request.getItems().size())")

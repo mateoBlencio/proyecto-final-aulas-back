@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.space.service;
 
+import ar.edu.utn.frc.siga.space.dto.response.ActivationImpactDto;
 import ar.edu.utn.frc.siga.space.dto.ClassroomFilter;
 import ar.edu.utn.frc.siga.space.dto.request.ClassroomDetailsUpdateDto;
 import ar.edu.utn.frc.siga.space.dto.request.ClassroomRequestDto;
@@ -75,6 +76,8 @@ public interface ClassroomService {
     DeactivationImpactDto deactivate(Long id);
 
     DeactivationImpactDto deactivationImpact(Long id);
+
+    ActivationImpactDto activationImpact(Long id);
 
     List<ClassroomResponseDto> findDeactivatedInSiga();
 

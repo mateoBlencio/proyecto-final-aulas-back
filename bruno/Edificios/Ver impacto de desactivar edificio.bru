@@ -12,6 +12,7 @@ get {
 
 assert {
   res.status: eq 200
+  res.body.classrooms: isNumber
   res.body.releasedClasses: isNumber
   res.body.mergedClasses: isNumber
   res.body.affectedRoomRequests: isNumber

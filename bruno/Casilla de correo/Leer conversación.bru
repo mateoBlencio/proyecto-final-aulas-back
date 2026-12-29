@@ -1,0 +1,15 @@
+meta {
+  name: Leer conversación
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/mailbox/threads/{{threadId}}
+  body: none
+  auth: inherit
+}
+
+docs {
+  GET /v1/mailbox/threads/{id}. Permiso: PERM_MAILBOX_USE. No marca como leída.
+}

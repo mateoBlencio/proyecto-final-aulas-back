@@ -41,6 +41,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         if (!locked.getPasswordHash().equals(authenticatedPasswordHash) || !Boolean.TRUE.equals(locked.getEnabled())) {
             throw new InvalidCredentialsException();
         }
+        userRepository.updateLastLogin(locked.getId(), Instant.now());
         return doIssue(locked);
     }
 

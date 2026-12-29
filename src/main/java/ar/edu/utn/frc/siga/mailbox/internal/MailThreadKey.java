@@ -1,0 +1,37 @@
+package ar.edu.utn.frc.siga.mailbox.internal;
+
+import ar.edu.utn.frc.siga.common.util.Hashes;
+
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+record MailThreadKey(String subject, String email) {
+
+    private static final Pattern REPLY_PREFIX =
+            Pattern.compile("^(re|rv|res|fw|fwd)\\s*:\\s*", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ITEM = Pattern.compile("pedido #(\\d{1,18})", Pattern.CASE_INSENSITIVE);
+
+    static MailThreadKey of(String subject, String email) {
+        return new MailThreadKey(baseSubject(subject).toLowerCase(Locale.ROOT), email.toLowerCase(Locale.ROOT));
+    }
+
+    static String baseSubject(String subject) {
+        String base = subject.replaceAll("\\s+", " ").strip();
+        Matcher prefix = REPLY_PREFIX.matcher(base);
+        while (prefix.find()) {
+            base = base.substring(prefix.end());
+            prefix = REPLY_PREFIX.matcher(base);
+        }
+        return base;
+    }
+
+    String id() {
+        return Hashes.sha256Hex(subject, email).substring(0, 32);
+    }
+
+    Long itemId() {
+        Matcher item = ITEM.matcher(subject);
+        return item.find() ? Long.valueOf(item.group(1)) : null;
+    }
+}

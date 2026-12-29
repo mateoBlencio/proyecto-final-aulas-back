@@ -1,5 +1,9 @@
 package ar.edu.utn.frc.siga.academic.service.impl;
 
+import java.util.stream.Collectors;
+import java.util.TreeSet;
+import ar.edu.utn.frc.siga.academic.dto.response.CommissionResponseDto;
+import ar.edu.utn.frc.siga.academic.repository.SubjectCommissionRepository;
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.academic.dto.SubjectFilter;
 import ar.edu.utn.frc.siga.academic.dto.response.SubjectResponseDto;
@@ -43,6 +47,7 @@ public class SubjectServiceImpl implements SubjectService {
 
     private final ApplicationEventPublisher eventPublisher;
     private final SubjectRepository subjectRepository;
+    private final SubjectCommissionRepository subjectCommissionRepository;
     private final StudyPlanRepository studyPlanRepository;
     private final SpecialtyRepository specialtyRepository;
     private final SubjectMapper subjectMapper;
@@ -50,18 +55,36 @@ public class SubjectServiceImpl implements SubjectService {
 
     @Override
     public Page<SubjectResponseDto> findAll(SubjectFilter filter, Pageable pageable, boolean includeDeactivated) {
-        return subjectRepository.findAll(
-                        SubjectSpecification.withFilter(filter)
-                                .and(includeDeactivated ? Specification.<Subject>unrestricted() : SubjectSpecification.available()),
-                        pageable)
-                .map(subjectMapper::toDto);
+        Page<Subject> page = subjectRepository.findAll(
+                SubjectSpecification.withFilter(filter)
+                        .and(includeDeactivated ? Specification.<Subject>unrestricted() : SubjectSpecification.available()),
+                pageable);
+        Map<Long, List<Integer>> years = yearsBySubject(page.map(Subject::getId).getContent());
+        return page.map(subject -> SubjectResponseDto.withYears(subjectMapper.toDto(subject),
+                years.getOrDefault(subject.getId(), List.of())));
+    }
+
+    private Map<Long, List<Integer>> yearsBySubject(Collection<Long> subjectIds) {
+        if (subjectIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, TreeSet<Integer>> years = new HashMap<>();
+        for (Object[] row : subjectCommissionRepository.findCourseCodesBySubjectIds(subjectIds)) {
+            Integer year = CommissionResponseDto.yearLevelOf((String) row[1]);
+            if (year != null) {
+                years.computeIfAbsent((Long) row[0], k -> new TreeSet<>()).add(year);
+            }
+        }
+        return years.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
     }
 
     @Override
     public SubjectResponseDto findById(Long id) {
-        return subjectMapper.toDto(subjectRepository.findById(id)
+        SubjectResponseDto subject = subjectMapper.toDto(subjectRepository.findById(id)
                 .filter(Subject::isAvailable)
                 .orElseThrow(() -> ResourceNotFoundException.of("Subject", id)));
+        return SubjectResponseDto.withYears(subject, yearsBySubject(List.of(id)).getOrDefault(id, List.of()));
     }
 
     @Override

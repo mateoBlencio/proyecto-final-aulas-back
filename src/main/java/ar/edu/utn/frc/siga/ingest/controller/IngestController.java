@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.ingest.controller;
 
+import ar.edu.utn.frc.siga.ingest.dto.ImportPreviewDto;
 import ar.edu.utn.frc.siga.ingest.dto.IngestResultDto;
 import ar.edu.utn.frc.siga.ingest.service.IngestService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,13 +26,22 @@ public class IngestController {
 
     private final IngestService ingestService;
 
+    @PostMapping(value = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Revisar una planilla sin importarla",
+               description = "Hace la misma revisión que la importación y no guarda nada: devuelve las filas que se van a "
+                       + "importar y los problemas por fila y columna. ERROR deja la fila afuera; WARNING la importa con el "
+                       + "ajuste indicado. 422 si el archivo no es una planilla legible, le falta una columna o no tiene filas.")
+    public ResponseEntity<ImportPreviewDto> preview(@RequestParam("file") MultipartFile file) {
+        log.debug("POST /v1/imports/preview: filename={}, size={}", file.getOriginalFilename(), file.getSize());
+        return ResponseEntity.ok(ingestService.preview(file));
+    }
+
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Importar archivo de horarios",
-               description = "Parsea el archivo, resuelve cada fila contra el catálogo académico y de espacios, "
-                       + "crea eventos recurrentes y asigna aulas. Filas cuyo catálogo no resuelve se saltean y "
-                       + "se reportan, no abortan el import. 400 si el formato del archivo no es soportado o no "
-                       + "cumple la plantilla esperada. 422 si una fila tiene datos inválidos (p. ej. día o "
-                       + "dictado desconocido, columna requerida vacía) — aborta el import completo.")
+               description = "Importa las filas válidas en una sola transacción e informa las otras en issues, por fila y "
+                       + "columna. Contra una clase ya cargada queda afuera la fila de la planilla; entre dos filas que se "
+                       + "superponen, la de abajo. 422 si el archivo no es una planilla legible, le falta una columna o no "
+                       + "tiene filas.")
     public ResponseEntity<IngestResultDto> ingestFile(
             @RequestParam("file") MultipartFile file) {
         log.debug("POST /v1/imports: filename={}, size={}", file.getOriginalFilename(), file.getSize());

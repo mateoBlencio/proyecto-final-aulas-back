@@ -11,6 +11,7 @@ import org.springframework.data.domain.Sort;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -30,10 +31,17 @@ final class UnallocatedConflictComparator {
     }
 
     static <T> Comparator<T> of(Sort sort, Function<T, AcademicEventResponseDto> eventOf) {
+        return of(sort, eventOf, Map.of());
+    }
+
+    static <T> Comparator<T> of(Sort sort, Function<T, AcademicEventResponseDto> eventOf,
+                                Map<String, Function<Sort.Order, Comparator<T>>> ownProperties) {
         Comparator<T> byEventId = Comparator.comparing(c -> eventOf.apply(c).id());
         Comparator<T> result = null;
         for (Sort.Order order : sort) {
-            Comparator<T> next = byProperty(order.getProperty(), order.isAscending(), eventOf);
+            Function<Sort.Order, Comparator<T>> own = ownProperties.get(order.getProperty());
+            Comparator<T> next = own != null
+                    ? own.apply(order) : byProperty(order.getProperty(), order.isAscending(), eventOf);
             result = result == null ? next : result.thenComparing(next);
         }
         return result == null ? byEventId : result.thenComparing(byEventId);

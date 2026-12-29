@@ -26,6 +26,7 @@ import ar.edu.utn.frc.siga.allocation.service.command.RestoreCommand;
 import ar.edu.utn.frc.siga.allocation.service.command.RestoreResult;
 import ar.edu.utn.frc.siga.allocation.service.command.SysacadDirectChangeCommand;
 import ar.edu.utn.frc.siga.allocation.service.command.SysacadDirectChangeResult;
+import ar.edu.utn.frc.siga.allocation.dto.response.EventOverlapDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.OccurrenceConflictDto;
 import ar.edu.utn.frc.siga.allocation.model.ClassroomMovements.Change;
 import ar.edu.utn.frc.siga.allocation.validator.OverlapReview;
@@ -57,6 +58,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -134,6 +136,25 @@ public class AllocationServiceImpl implements AllocationService {
             return List.of();
         }
         return composer.composeAll(allocationRepository.findByOccurrenceIdIn(occurrenceIds));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<EventOverlapDto> findOverlaps(List<AllocationItem> items) {
+        Map<OccurrenceSlotDto, Long> classroomByOccurrence =
+                targetResolver.resolveClassroomByOccurrence(items, LocalDate.now(), false).classroomByOccurrence();
+        Map<Long, Long> eventByOccurrence = classroomByOccurrence.keySet().stream()
+                .collect(Collectors.toMap(OccurrenceSlotDto::occurrenceId, OccurrenceSlotDto::eventId));
+        List<AllocationCandidate> candidates = classroomByOccurrence.entrySet().stream()
+                .map(e -> new AllocationCandidate(e.getKey(), e.getValue()))
+                .toList();
+        Map<List<Object>, EventOverlapDto> firstByPair = new LinkedHashMap<>();
+        validator.strictConflicts(candidates).stream()
+                .sorted(Comparator.comparing(OccurrenceConflictDto::date))
+                .map(c -> new EventOverlapDto(eventByOccurrence.get(c.occurrenceId()), c.classroomId(),
+                        c.conflictingEventId(), c.conflictingAllocationId() == null, c.date()))
+                .forEach(o -> firstByPair.putIfAbsent(List.of(o.eventId(), o.otherEventId(), o.otherInBatch()), o));
+        return List.copyOf(firstByPair.values());
     }
 
     @Override

@@ -42,14 +42,14 @@ public class ExcelTemplateValidator {
     public Workbook validate(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             log.warn("Archivo nulo o vacío");
-            throw new InvalidFileFormatException("File is empty or null");
+            throw new InvalidFileFormatException("El archivo está vacío");
         }
 
         String filename = file.getOriginalFilename();
         if (filename == null || !(filename.endsWith(".xls") || filename.endsWith(".xlsx"))) {
             log.warn("Extensión de archivo inválida: {}", filename);
             throw new InvalidFileFormatException(
-                "Invalid file extension: expected .xls or .xlsx, got " + filename);
+                "El archivo tiene que ser .xls o .xlsx: " + filename);
         }
 
         Workbook workbook;
@@ -57,10 +57,10 @@ public class ExcelTemplateValidator {
             workbook = WorkbookFactory.create(is);
         } catch (EmptyFileException e) {
             log.warn("Archivo vacío");
-            throw new InvalidFileFormatException("File is empty");
+            throw new InvalidFileFormatException("El archivo está vacío");
         } catch (NotOfficeXmlFileException | IOException e) {
             log.warn("El archivo no es un Excel válido: {}", e.getMessage());
-            throw new InvalidFileFormatException("File is not a valid Excel file: " + e.getMessage());
+            throw new InvalidFileFormatException("El archivo no se puede leer como Excel");
         }
 
         try {
@@ -84,21 +84,20 @@ public class ExcelTemplateValidator {
         Sheet sheet = workbook.getSheet(SHEET_NAME);
         if (sheet == null) {
             log.warn("Hoja '{}' no encontrada", SHEET_NAME);
-            throw new InvalidFileFormatException("Sheet '" + SHEET_NAME + "' not found. " +
-                "The Excel file must contain a sheet named '" + SHEET_NAME + "'");
+            throw new InvalidFileFormatException("Falta la hoja '" + SHEET_NAME + "'");
         }
 
         Row headerRow = sheet.getRow(HEADER_ROW_INDEX);
         if (headerRow == null) {
             log.warn("Fila de encabezado (fila 6) no encontrada");
-            throw new InvalidFileFormatException("Header row (row 6) not found");
+            throw new InvalidFileFormatException("Faltan los encabezados en la fila 6");
         }
 
         if (headerRow.getLastCellNum() < EXPECTED_COLUMN_COUNT) {
             log.warn("La fila de encabezado tiene {} columnas, se esperaban al menos {}",
                 headerRow.getLastCellNum(), EXPECTED_COLUMN_COUNT);
-            throw new InvalidFileFormatException("Header row has " + headerRow.getLastCellNum()
-                + " columns, expected at least " + EXPECTED_COLUMN_COUNT);
+            throw new InvalidFileFormatException("La fila 6 tiene " + headerRow.getLastCellNum()
+                + " columnas y hacen falta " + EXPECTED_COLUMN_COUNT);
         }
 
         for (int i = 0; i < EXPECTED_COLUMN_COUNT; i++) {
@@ -109,8 +108,8 @@ public class ExcelTemplateValidator {
                 log.warn("Encabezado no coincide en columna {}: se esperaba '{}', se encontró '{}'",
                     i + 1, expectedValue, actualValue);
                 throw new InvalidFileFormatException(
-                    "Header mismatch at column " + (i + 1)
-                        + ": expected '" + expectedValue + "', found '" + actualValue + "'");
+                    "La columna " + (i + 1) + " de la fila 6 tiene que ser '" + expectedValue
+                        + "' y es '" + actualValue + "'");
             }
         }
 
@@ -125,8 +124,7 @@ public class ExcelTemplateValidator {
 
         if (!hasDataRow) {
             log.warn("No se encontraron filas de datos en el archivo");
-            throw new InvalidFileFormatException("No data rows found. " +
-                "The file must contain at least one data row starting from row 7.");
+            throw new InvalidFileFormatException("La planilla no tiene filas de datos desde la fila 7");
         }
     }
 

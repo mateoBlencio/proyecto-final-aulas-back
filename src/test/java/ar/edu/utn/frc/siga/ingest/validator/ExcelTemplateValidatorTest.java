@@ -65,7 +65,7 @@ class ExcelTemplateValidatorTest {
 
         assertThatThrownBy(() -> validator.validate(file))
             .isInstanceOf(InvalidFileFormatException.class)
-            .hasMessageContaining("expected .xls or .xlsx")
+            .hasMessageContaining(".xls o .xlsx")
             .hasMessageContaining("import.txt");
     }
 
@@ -111,9 +111,9 @@ class ExcelTemplateValidatorTest {
 
         assertThatThrownBy(() -> validator.validate(file))
             .isInstanceOf(InvalidFileFormatException.class)
-            .hasMessageContaining("column 1")
-            .hasMessageContaining("expected 'Curso'")
-            .hasMessageContaining("found 'CursoX'");
+            .hasMessageContaining("columna 1 ")
+            .hasMessageContaining("tiene que ser 'Curso'")
+            .hasMessageContaining("es 'CursoX'");
     }
 
     @Test
@@ -125,9 +125,9 @@ class ExcelTemplateValidatorTest {
 
         assertThatThrownBy(() -> validator.validate(file))
             .isInstanceOf(InvalidFileFormatException.class)
-            .hasMessageContaining("column 1")
-            .hasMessageContaining("expected 'Curso'")
-            .hasMessageContaining("found '123'");
+            .hasMessageContaining("columna 1 ")
+            .hasMessageContaining("tiene que ser 'Curso'")
+            .hasMessageContaining("es '123'");
     }
 
     @Test
@@ -170,7 +170,7 @@ class ExcelTemplateValidatorTest {
 
         assertThatThrownBy(() -> validator.validate(file))
             .isInstanceOf(InvalidFileFormatException.class)
-            .hasMessageContaining("expected at least 16");
+            .hasMessageContaining("hacen falta 16");
     }
 
     @Test
@@ -180,7 +180,7 @@ class ExcelTemplateValidatorTest {
 
         assertThatThrownBy(() -> validator.validate(file))
             .isInstanceOf(InvalidFileFormatException.class)
-            .hasMessageContaining("No data rows found");
+            .hasMessageContaining("no tiene filas de datos");
     }
 
     @Test

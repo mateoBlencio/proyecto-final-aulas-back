@@ -23,7 +23,8 @@ body:json {
       "requiresComputers": false,
       "description": "Charla de ingeniería en el SUM"
     },
-    "excludedClassroomIds": []
+    "excludedClassroomIds": [],
+    "limit": 3
   }
 }
 
@@ -34,4 +35,7 @@ docs {
   No persiste nada. `status`: `SUGGESTED`, `PARTIAL` (cubre menos aulas que
   `classroomCount`) o `NO_ROOM_AVAILABLE` (sin `suggestionId`). La sugerencia vive en
   memoria el TTL de `preview.ttlMinutes`.
+
+  `limit` (1 a 5, por defecto 1) pide varias: `suggestions` las trae de mejor a peor, cada
+  una con su `suggestionId` y sin repetir aulas; los campos de arriba describen la primera.
 }

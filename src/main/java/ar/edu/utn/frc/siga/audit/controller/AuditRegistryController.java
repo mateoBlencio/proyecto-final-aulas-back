@@ -63,8 +63,8 @@ public class AuditRegistryController {
                        + "revisión con varias filas puede pasar de TRANSACTION a CHANGE al filtrar). 400 si "
                        + "'entityType' no es un tipo conocido o si se envían las dos fechas y 'to' es anterior "
                        + "a 'from'. 'actor' (HUMAN o SYSTEM) filtra por quién hizo el cambio: una persona o un "
-                       + "proceso del sistema; 400 si no es uno de esos valores. 'q' busca texto (sin distinguir "
-                       + "mayúsculas) en la descripción guardada de la operación, que solo existe para "
+                       + "proceso del sistema; 400 si no es uno de esos valores. 'q' busca cada palabra (sin distinguir "
+                       + "mayúsculas ni tildes) en la descripción guardada de la operación, que solo existe para "
                        + "type=OPERATION: un CHANGE o TRANSACTION sin operación nunca coincide con 'q'.")
     public ResponseEntity<Page<AuditLogEntryDto>> findAll(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

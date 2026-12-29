@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +25,7 @@ import ar.edu.utn.frc.siga.auth.service.RefreshTokenService;
 import ar.edu.utn.frc.siga.auth.service.RoleAssignmentService;
 import ar.edu.utn.frc.siga.common.exception.InvalidSortPropertyException;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
+import ar.edu.utn.frc.siga.common.model.AvatarStyle;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
@@ -110,7 +112,7 @@ class UserServiceImplTest {
         when(passwordEncoder.encode("clave-segura-2026")).thenReturn("HASH");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(userMapper.toDto(any(User.class)))
-                .thenReturn(new UserResponseDto(1L, "nuevo@frc.utn.edu.ar", "Nombre", "Apellido", List.of()));
+                .thenReturn(new UserResponseDto(1L, "nuevo@frc.utn.edu.ar", "Nombre", "Apellido", List.of(), null, null, null));
 
         UserResponseDto result = service.create(createDto("nuevo@frc.utn.edu.ar"), CREATOR_EMAIL);
 
@@ -122,6 +124,25 @@ class UserServiceImplTest {
         assertThat(saved.getFirstName()).isEqualTo("Nombre");
         assertThat(saved.getLastName()).isEqualTo("Apellido");
         assertThat(result.firstName()).isEqualTo("Nombre");
+    }
+
+    @Test
+    @DisplayName("AUTH-RN-08: create asigna un avatar de los que se ofrecen, distinto entre usuarios")
+    void createAssignsAnOfferedAvatar() {
+        when(authDomainProperties.isAllowedEmail(any())).thenReturn(true);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userMapper.toDto(any(User.class)))
+                .thenReturn(new UserResponseDto(1L, "u@frc.utn.edu.ar", "Nombre", "Apellido", List.of(), null, null, null));
+
+        IntStream.range(0, 40).forEach(n -> service.create(createDto("u" + n + "@frc.utn.edu.ar"), CREATOR_EMAIL));
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository, times(40)).save(captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(user -> {
+            assertThat(user.getAvatarStyle()).isIn(AvatarStyle.offered());
+            assertThat(user.getAvatarSeed()).matches("p([1-9]|1\\d|2[0-4])");
+        });
+        assertThat(captor.getAllValues().stream().map(User::getAvatarSeed).distinct()).hasSizeGreaterThan(1);
     }
 
     @Test
@@ -157,7 +178,7 @@ class UserServiceImplTest {
         when(passwordEncoder.encode("clave-segura-2026")).thenReturn("HASH");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(userMapper.toDto(any(User.class)))
-                .thenReturn(new UserResponseDto(1L, email, "Nombre", "Apellido", List.of()));
+                .thenReturn(new UserResponseDto(1L, email, "Nombre", "Apellido", List.of(), null, null, null));
 
         serviceWithRealDomain.create(createDto(email), CREATOR_EMAIL);
 
@@ -175,7 +196,7 @@ class UserServiceImplTest {
         when(passwordEncoder.encode("clave-segura-2026")).thenReturn("HASH");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(userMapper.toDto(any(User.class)))
-                .thenReturn(new UserResponseDto(1L, normalized, "Nombre", "Apellido", List.of()));
+                .thenReturn(new UserResponseDto(1L, normalized, "Nombre", "Apellido", List.of(), null, null, null));
 
         service.create(createDto("  JPerez@Sistemas.FRC.utn.edu.ar "), CREATOR_EMAIL);
 
@@ -220,7 +241,7 @@ class UserServiceImplTest {
         when(passwordEncoder.encode(password)).thenReturn("HASH");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(userMapper.toDto(any(User.class)))
-                .thenReturn(new UserResponseDto(1L, "nuevo@frc.utn.edu.ar", "Nombre", "Apellido", List.of()));
+                .thenReturn(new UserResponseDto(1L, "nuevo@frc.utn.edu.ar", "Nombre", "Apellido", List.of(), null, null, null));
 
         service.create(createDto("nuevo@frc.utn.edu.ar", password), CREATOR_EMAIL);
 
@@ -262,7 +283,7 @@ class UserServiceImplTest {
         when(userRepository.findById(7L)).thenReturn(Optional.of(user));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(userMapper.toDto(any(User.class)))
-                .thenReturn(new UserResponseDto(7L, "u@frc.utn.edu.ar", "Nombre", "Apellido", null));
+                .thenReturn(new UserResponseDto(7L, "u@frc.utn.edu.ar", "Nombre", "Apellido", null, null, null, null));
 
         service.setEnabled(7L, false, CREATOR_EMAIL);
 
@@ -278,7 +299,7 @@ class UserServiceImplTest {
         when(userRepository.findById(7L)).thenReturn(Optional.of(user));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(userMapper.toDto(any(User.class)))
-                .thenReturn(new UserResponseDto(7L, "u@frc.utn.edu.ar", "Nombre", "Apellido", null));
+                .thenReturn(new UserResponseDto(7L, "u@frc.utn.edu.ar", "Nombre", "Apellido", null, null, null, null));
 
         service.setEnabled(7L, true, CREATOR_EMAIL);
 
@@ -348,7 +369,7 @@ class UserServiceImplTest {
         when(userRepository.findEnabledByRole(SystemRole.ADMINISTRADOR)).thenReturn(List.of(user, other));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(userMapper.toDto(any(User.class)))
-                .thenReturn(new UserResponseDto(7L, "sub@frc.utn.edu.ar", "Nombre", "Apellido", null));
+                .thenReturn(new UserResponseDto(7L, "sub@frc.utn.edu.ar", "Nombre", "Apellido", null, null, null, null));
 
         service.setEnabled(7L, false, CREATOR_EMAIL);
 
@@ -365,7 +386,7 @@ class UserServiceImplTest {
         when(userRepository.findEnabledByRole(SystemRole.ADMINISTRADOR)).thenReturn(List.of(onlyAdministrator));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(userMapper.toDto(any(User.class)))
-                .thenReturn(new UserResponseDto(7L, "aux@frc.utn.edu.ar", "Nombre", "Apellido", null));
+                .thenReturn(new UserResponseDto(7L, "aux@frc.utn.edu.ar", "Nombre", "Apellido", null, null, null, null));
 
         service.setEnabled(7L, false, CREATOR_EMAIL);
 
@@ -381,7 +402,7 @@ class UserServiceImplTest {
         when(userRepository.findById(7L)).thenReturn(Optional.of(user));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(userMapper.toDto(any(User.class)))
-                .thenReturn(new UserResponseDto(7L, "u@frc.utn.edu.ar", "Nombre", "Apellido", null));
+                .thenReturn(new UserResponseDto(7L, "u@frc.utn.edu.ar", "Nombre", "Apellido", null, null, null, null));
 
         service.setEnabled(7L, true, "u@frc.utn.edu.ar");
 

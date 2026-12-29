@@ -1,0 +1,24 @@
+meta {
+  name: Cerrar sesiones de un usuario
+  type: http
+  seq: 9
+}
+
+delete {
+  url: {{baseUrl}}/v1/users/:id/sessions
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 1
+}
+
+docs {
+  DELETE /v1/users/{id}/sessions. Permiso: PERM_USER_MANAGE.
+  Revoca todas las sesiones del usuario sin inhabilitarlo: puede volver a ingresar.
+  204 aunque no tenga sesiones abiertas; 404 si el usuario no existe.
+  400 si es el propio usuario: para eso está Cerrar sesión.
+  Un token de acceso ya emitido sigue sirviendo hasta vencer (20 minutos por defecto).
+  Queda en la auditoría como "Cierre de sesiones de usuario".
+}

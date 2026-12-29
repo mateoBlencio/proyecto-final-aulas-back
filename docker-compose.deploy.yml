@@ -35,6 +35,7 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME_DEV}
       MAIL_PASSWORD: ${MAIL_PASSWORD_DEV}
       MAIL_FROM: ${MAIL_FROM_DEV}
+      MAIL_IMAP_HOST: ${MAIL_IMAP_HOST_DEV:-${MAIL_HOST_DEV}}
       # Obligatorio con mails habilitados: si está vacío, el backend no arranca.
       MAIL_REPLY_TO: ${MAIL_REPLY_TO}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60

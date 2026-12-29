@@ -1,8 +1,10 @@
 package ar.edu.utn.frc.siga.auth.repository;
 
+import ar.edu.utn.frc.siga.common.model.AvatarStyle;
 import ar.edu.utn.frc.siga.auth.model.SystemRole;
 import ar.edu.utn.frc.siga.auth.model.User;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -12,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -26,7 +29,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
-    List<User> findByEmailIn(Collection<String> emails);
+    @Modifying
+    @Query(value = "update usuario set ultimo_ingreso = :moment where id_usuario = :id", nativeQuery = true)
+    void updateLastLogin(@Param("id") Long id, @Param("moment") Instant moment);
 
     Page<User> findAllByEnabled(boolean enabled, Pageable pageable);
 
@@ -82,13 +87,39 @@ public interface UserRepository extends JpaRepository<User, Long> {
             """)
     Set<Long> findBuildingIdsForUserAndRole(@Param("email") String email, @Param("role") SystemRole role);
 
-    /** Id and email of the users, without loading their role assignments. */
-    @Query("select u.id as id, u.email as email from User u where u.id in :ids")
-    List<UserEmail> findEmailsByIdIn(@Param("ids") Collection<Long> ids);
+    @Query("""
+            select u.id as id, u.email as email, u.firstName as firstName, u.lastName as lastName,
+                   u.photoUpdatedAt as photoUpdatedAt, u.avatarStyle as avatarStyle, u.avatarSeed as avatarSeed
+            from User u where u.id in :ids
+            """)
+    List<UserProfile> findProfilesByIdIn(@Param("ids") Collection<Long> ids);
 
-    interface UserEmail {
+    /** Data shown next to the changes of a user, without loading role assignments. */
+    @Query("""
+            select u.id as id, u.email as email, u.firstName as firstName, u.lastName as lastName,
+                   u.photoUpdatedAt as photoUpdatedAt, u.avatarStyle as avatarStyle, u.avatarSeed as avatarSeed
+            from User u where u.email in :emails
+            """)
+    List<UserProfile> findProfilesByEmailIn(@Param("emails") Collection<String> emails);
+
+    interface UserProfile {
         Long getId();
 
         String getEmail();
+
+        String getFirstName();
+
+        String getLastName();
+
+        Instant getPhotoUpdatedAt();
+
+        AvatarStyle getAvatarStyle();
+
+        String getAvatarSeed();
+
+        /** Null without first and last name. */
+        default String fullName() {
+            return User.fullName(getFirstName(), getLastName());
+        }
     }
 }

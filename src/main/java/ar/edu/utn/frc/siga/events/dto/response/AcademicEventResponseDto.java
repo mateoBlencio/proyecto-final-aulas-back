@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.events.dto.response;
 
+import ar.edu.utn.frc.siga.academic.dto.response.CommissionResponseDto;
 import ar.edu.utn.frc.siga.academic.dto.response.SubjectResponseDto;
 import ar.edu.utn.frc.siga.events.model.EventType;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
@@ -21,4 +22,5 @@ public sealed interface AcademicEventResponseDto permits RecurringEventResponseD
     LocalTime startTime();
     long durationMinutes();
     SubjectResponseDto subject();
+    CommissionResponseDto commission();
 }

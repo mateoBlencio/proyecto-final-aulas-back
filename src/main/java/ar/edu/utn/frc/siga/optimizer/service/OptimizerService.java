@@ -13,4 +13,11 @@ public interface OptimizerService {
 
     OptimizationResult optimize(List<OptimizerEvent> events, List<OptimizerRoom> classrooms,
                           List<OptimizerOccupancy> occupancy, int timeLimitSeconds);
+
+    /**
+     * Up to {@code limit} alternatives, best first. Each one lists the room of every event in the given order,
+     * without the events that got none, and no room appears in two alternatives.
+     */
+    List<List<Long>> suggest(List<OptimizerEvent> events, List<OptimizerRoom> classrooms,
+                             List<OptimizerOccupancy> occupancy, int limit, int timeLimitSeconds);
 }

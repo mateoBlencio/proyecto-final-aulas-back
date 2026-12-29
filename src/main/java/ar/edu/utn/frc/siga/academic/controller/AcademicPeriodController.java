@@ -1,5 +1,10 @@
 package ar.edu.utn.frc.siga.academic.controller;
 
+import ar.edu.utn.frc.siga.academic.dto.request.CreateAcademicYearRequestDto;
+import ar.edu.utn.frc.siga.academic.dto.response.AcademicYearResponseDto;
+import ar.edu.utn.frc.siga.academic.dto.response.AcademicYearsResponseDto;
+import ar.edu.utn.frc.siga.academic.model.AcademicYearStatus;
+import ar.edu.utn.frc.siga.academic.service.AcademicYearService;
 import ar.edu.utn.frc.siga.academic.dto.AcademicPeriodFilter;
 import ar.edu.utn.frc.siga.academic.dto.request.UpdateAcademicPeriodRequestDto;
 import ar.edu.utn.frc.siga.academic.dto.response.AcademicPeriodResponseDto;
@@ -13,10 +18,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import java.util.Set;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AcademicPeriodController {
 
     private final AcademicPeriodService academicPeriodService;
+    private final AcademicYearService academicYearService;
 
     @GetMapping
     @Operation(summary = "Listar períodos académicos",
@@ -48,6 +57,30 @@ public class AcademicPeriodController {
                 year, semester, includeDeactivated);
         AcademicPeriodFilter filter = new AcademicPeriodFilter(year, semester);
         return ResponseEntity.ok(academicPeriodService.findAll(filter, pageable, includeDeactivated));
+    }
+
+    @GetMapping("/years")
+    @Operation(summary = "Listar los años académicos con sus períodos",
+               description = "Del más nuevo al más viejo, con los días sin clases de cada período. El vigente es el último "
+                       + "que ya empezó: en enero sigue siendo el anterior. nextYear dice si el siguiente ya está cargado y, "
+                       + "si no, propone sus fechas.")
+    public ResponseEntity<AcademicYearsResponseDto> findYears(
+            @RequestParam(required = false) Set<AcademicYearStatus> status) {
+        log.debug("GET /v1/academic-periods/years?status={}", status);
+        return ResponseEntity.ok(academicYearService.findYears(status));
+    }
+
+    @PostMapping("/years")
+    @PreAuthorize("hasAuthority('PERM_ACADEMIC_PERIOD_UPDATE')")
+    @Operation(summary = "Cargar el año académico siguiente",
+               description = "Crea juntos el anual y los dos cuatrimestres: el primero termina el día anterior al receso y el "
+                       + "segundo empieza el posterior. Si la importación ya creó alguno, le ajusta las fechas. 422 si no es "
+                       + "el año siguiente al vigente o las fechas no cierran; 409 si los tres ya existen.")
+    public ResponseEntity<AcademicYearResponseDto> createYear(@Valid @RequestBody CreateAcademicYearRequestDto dto) {
+        log.debug("POST /v1/academic-periods/years: year={}", dto.year());
+        AcademicYearResponseDto created = academicYearService.create(dto);
+        log.info("Año académico cargado vía controller: year={}", dto.year());
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @GetMapping("/{id}")

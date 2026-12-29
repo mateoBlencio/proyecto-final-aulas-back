@@ -19,7 +19,8 @@ body:json {
     "eventId": 42,
     "from": "2026-10-05",
     "to": "2026-10-19",
-    "excludedClassroomIds": [7]
+    "excludedClassroomIds": [7],
+    "limit": 3
   }
 }
 
@@ -35,6 +36,9 @@ docs {
   excludedClassroomIds es opcional: el solver no ve la ocupación del propio evento en
   esas fechas, así que el aula actual puede volver a salir sugerida. Mandala para forzar
   otra aula, o agregá ahí la sugerencia anterior para pedir una distinta.
+
+  `limit` (1 a 5, por defecto 1) pide varias: `suggestions` las trae de mejor a peor, cada
+  una con su `suggestionId` y sin repetir aulas; los campos de arriba describen la primera.
 
   Respuesta 200:
   {

@@ -133,13 +133,13 @@ class SettingsApiIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("PUT /v1/settings/{key} fuera de las cotas responde 400 y no persiste")
     void put_outOfBounds_returns400() throws Exception {
-        putValue("optimizer.solverSecondsSpentLimit", "99999")
+        putValue("preview.suggestionTimeLimitSeconds", "99999")
                 .andExpect(status().isBadRequest());
 
-        assertThat(settingRepository.findById("optimizer.solverSecondsSpentLimit"))
+        assertThat(settingRepository.findById("preview.suggestionTimeLimitSeconds"))
                 .get()
                 .extracting(Setting::getValue)
-                .isEqualTo("300");
+                .isEqualTo("2");
     }
 
     @Test

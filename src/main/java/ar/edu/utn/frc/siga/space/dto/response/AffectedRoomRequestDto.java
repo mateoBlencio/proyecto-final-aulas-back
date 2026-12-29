@@ -11,5 +11,10 @@ public record AffectedRoomRequestDto(
         String status,
         String teacherName,
         String subjectName,
-        List<Long> classroomIds
-) {}
+        String commissionCode,
+        List<Long> classroomIds,
+        List<AffectedClassroomDto> classrooms
+) {
+
+    public record AffectedClassroomDto(Long id, Integer roomNumber, String buildingName) {}
+}

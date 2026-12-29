@@ -15,6 +15,7 @@ import ar.edu.utn.frc.siga.optimizer.service.OptimizerService;
 import ar.edu.utn.frc.siga.common.util.Clashes;
 import ai.timefold.solver.core.api.domain.solution.ConstraintWeightOverrides;
 import ai.timefold.solver.core.api.score.HardMediumSoftScore;
+import ai.timefold.solver.core.api.solver.SolutionManager;
 import ai.timefold.solver.core.api.solver.SolverConfigOverride;
 import ai.timefold.solver.core.api.solver.SolverJob;
 import ai.timefold.solver.core.api.solver.SolverManager;
@@ -24,11 +25,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -41,6 +44,9 @@ public class OptimizerServiceImpl implements OptimizerService {
 
     private final SolverManager<ScheduleSolution> solverManager;
     private final OptimizerSettings optimizerSettings;
+
+    private record RankedRoom(Long roomId, HardMediumSoftScore score) {
+    }
 
     private record ExistingOccupancy(OptimizerEvent event, OptimizerRoom room) {
     }
@@ -65,6 +71,64 @@ public class OptimizerServiceImpl implements OptimizerService {
                 System.currentTimeMillis() - start, solution.getScore());
 
         return toResult(solution);
+    }
+
+    @Override
+    public List<List<Long>> suggest(List<OptimizerEvent> events, List<OptimizerRoom> classrooms,
+                                    List<OptimizerOccupancy> occupancy, int limit, int timeLimitSeconds) {
+        if (events.size() == 1) {
+            return rankRooms(events.getFirst(), classrooms, occupancy, limit);
+        }
+        int secondsPerRun = Math.max(1, timeLimitSeconds / limit);
+        List<OptimizerRoom> remaining = new ArrayList<>(classrooms);
+        List<List<Long>> alternatives = new ArrayList<>();
+        while (alternatives.size() < limit && !remaining.isEmpty()) {
+            Map<String, Long> roomByEvent = new HashMap<>();
+            optimize(events, remaining, occupancy, secondsPerRun).allocations()
+                    .forEach(allocation -> roomByEvent.put(allocation.eventId(), allocation.classroomId()));
+            List<Long> rooms = events.stream()
+                    .map(event -> roomByEvent.get(event.planningId()))
+                    .filter(Objects::nonNull)
+                    .toList();
+            if (rooms.isEmpty()) {
+                break;
+            }
+            alternatives.add(rooms);
+            remaining.removeIf(room -> rooms.contains(room.id()));
+        }
+        return alternatives;
+    }
+
+    /** Scores every room by itself: exact for a single event, and without the wait of a solver run. */
+    private List<List<Long>> rankRooms(OptimizerEvent event, List<OptimizerRoom> classrooms,
+                                       List<OptimizerOccupancy> occupancy, int limit) {
+        long start = System.currentTimeMillis();
+        Map<Long, OptimizerRoom> roomsById = classrooms.stream()
+                .collect(Collectors.toMap(OptimizerRoom::id, r -> r));
+        List<ExistingOccupancy> existing = buildExistingOccupancy(occupancy, roomsById);
+        List<OptimizerEvent> allEvents = new ArrayList<>(List.of(event));
+        existing.forEach(e -> allEvents.add(e.event()));
+        Map<String, Set<String>> conflictsByEventId = computeConflicts(allEvents);
+        Set<String> conflicting = conflictsByEventId.getOrDefault(event.planningId(), Set.of());
+        List<ExistingOccupancy> relevant = existing.stream()
+                .filter(e -> conflicting.contains(e.event().planningId()))
+                .toList();
+        ScheduleSolution problem = buildProblem(List.of(event), relevant, classrooms, conflictsByEventId);
+        ClassAllocation candidate = problem.getAllocations().getFirst();
+        SolutionManager<ScheduleSolution, HardMediumSoftScore> solutionManager = SolutionManager.create(solverManager);
+
+        List<RankedRoom> ranked = new ArrayList<>();
+        for (OptimizerRoom room : classrooms) {
+            candidate.setClassroom(room);
+            HardMediumSoftScore score = solutionManager.update(problem);
+            if (score.hardScore() >= 0) {
+                ranked.add(new RankedRoom(room.id(), score));
+            }
+        }
+        ranked.sort(Comparator.comparing(RankedRoom::score).reversed());
+        log.info("Aulas ordenadas en {}ms: {} candidatas, {} libres, {} franjas ocupadas",
+                System.currentTimeMillis() - start, classrooms.size(), ranked.size(), existing.size());
+        return ranked.stream().limit(limit).map(room -> List.of(room.roomId())).toList();
     }
 
     private OptimizationResult toResult(ScheduleSolution solution) {
@@ -103,6 +167,12 @@ public class OptimizerServiceImpl implements OptimizerService {
                                    List<OptimizerRoom> classrooms,
                                    Map<String, Set<String>> conflictsByEventId,
                                    int timeLimitSeconds) {
+        return runSolver(buildProblem(events, existing, classrooms, conflictsByEventId), timeLimitSeconds);
+    }
+
+    private ScheduleSolution buildProblem(List<OptimizerEvent> events, List<ExistingOccupancy> existing,
+                                          List<OptimizerRoom> classrooms,
+                                          Map<String, Set<String>> conflictsByEventId) {
         List<ClassAllocation> allocations = new ArrayList<>();
         for (OptimizerEvent event : events) {
             allocations.add(new ClassAllocation(
@@ -116,7 +186,7 @@ public class OptimizerServiceImpl implements OptimizerService {
         log.info("Modelo del solver armado: {} entidades de planificación ({} nuevas + {} pinned), "
                         + "{} aulas candidatas por evento",
                 allocations.size(), events.size(), existing.size(), classrooms.size());
-        return runSolver(problem, timeLimitSeconds);
+        return problem;
     }
 
     private ScheduleSolution runSolver(ScheduleSolution problem, int timeLimitSeconds) {

@@ -169,9 +169,9 @@ abstract class DashboardIntegrationSupport extends AbstractIntegrationTest {
         return itemId;
     }
 
-    /** Sets when the request that owns the item was created (creado_en is a zoneless timestamp). */
+    /** Sets when the request that owns the item was created (creado_en has no zone; Hibernate writes it in UTC). */
     protected void createdAt(Long itemId, LocalDateTime createdAt) {
-        jdbc.update("UPDATE solicitud_aula SET creado_en = ? WHERE id_solicitud = "
+        jdbc.update("UPDATE solicitud_aula SET creado_en = ?::timestamp AT TIME ZONE 'America/Argentina/Buenos_Aires' AT TIME ZONE 'UTC' WHERE id_solicitud = "
                 + "(SELECT id_solicitud FROM solicitud_aula_item WHERE id_item = ?)", createdAt, itemId);
     }
 

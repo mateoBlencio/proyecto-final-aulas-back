@@ -61,7 +61,7 @@ public class AllocationSearchServiceImpl implements AllocationSearchService {
         }
 
         Map<Long, List<AllocationSearchRow>> byEvent = new LinkedHashMap<>();
-        for (AllocationSearchRow row : repository.search(LikePatterns.containing(text), date, from, to, limit, scope)) {
+        for (AllocationSearchRow row : repository.search(LikePatterns.words(text), date, from, to, limit, scope)) {
             byEvent.computeIfAbsent(row.eventId(), id -> new ArrayList<>()).add(row);
         }
         return byEvent.values().stream().map(AllocationSearchServiceImpl::toResult).toList();

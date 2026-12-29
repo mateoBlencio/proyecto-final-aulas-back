@@ -1,0 +1,26 @@
+meta {
+  name: Pestaña Solicitudes
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/v1/dashboard/room-requests/summary?type=TERM
+  body: none
+  auth: inherit
+}
+
+params:query {
+  type: TERM
+  ~year: 2026
+  ~semester: 1
+  ~years: 3
+  ~weekOf: 2026-10-12
+  ~buildingId: 1
+}
+
+docs {
+  GET /v1/dashboard/room-requests/summary. Permiso: PERM_DASHBOARD_READ.
+  type: TERM, ACADEMIC_YEAR, LAST_YEARS (con years) o WEEK (con weekOf).
+  Pedidos recibidos en el período, en el estado que tienen hoy.
+}

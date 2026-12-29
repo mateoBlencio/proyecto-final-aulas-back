@@ -12,6 +12,7 @@ import ar.edu.utn.frc.siga.buildingactivity.model.BuildingActivity;
 import ar.edu.utn.frc.siga.buildingactivity.model.BuildingActivityType;
 import ar.edu.utn.frc.siga.buildingactivity.model.ClassroomRef;
 import ar.edu.utn.frc.siga.buildingactivity.repository.BuildingActivityRepository;
+import ar.edu.utn.frc.siga.buildingactivity.repository.BuildingActivityRowRepository;
 import ar.edu.utn.frc.siga.events.dto.response.AcademicEventResponseDto;
 import ar.edu.utn.frc.siga.events.dto.response.UniqueEventResponseDto;
 import ar.edu.utn.frc.siga.events.service.AcademicEventService;
@@ -36,6 +37,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Registra los movimientos de aula por edificio y avisa por mail a los auxiliares. Cuenta lo que hizo
@@ -53,6 +56,7 @@ class ClassroomMovementsListener {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
     private final BuildingActivityRepository repository;
+    private final BuildingActivityRowRepository rowRepository;
     private final UserService userService;
     private final ClassroomService classroomService;
     private final AcademicEventService academicEventService;
@@ -89,7 +93,7 @@ class ClassroomMovementsListener {
     }
 
     private void register(ClassroomMovements event, Long buildingId, String buildingName, List<ActivityLine> lines) {
-        repository.save(BuildingActivity.builder()
+        BuildingActivity saved = repository.saveAndFlush(BuildingActivity.builder()
                 .type(BuildingActivityType.ALLOCATION_CHANGE)
                 .buildingId(buildingId)
                 .buildingName(buildingName)
@@ -100,6 +104,7 @@ class ClassroomMovementsListener {
                 .occurredAt(event.occurredAt())
                 .lines(objectMapper.writeValueAsString(lines))
                 .build());
+        rowRepository.project(saved.getId());
 
         boolean directInSysacad = event.source() == AllocationSource.SYSACAD;
         Map<String, NotificationRecipient> recipientsByEmail = new LinkedHashMap<>();
@@ -157,9 +162,13 @@ class ClassroomMovementsListener {
             case EXAMEN_FINAL -> "Examen final";
             case CONFERENCIA -> "Conferencia";
             case OTRO -> "Evento";
-        } : "Clase";
+        } : null;
         SubjectResponseDto subject = event.subject();
-        return subject == null ? type : subject.name() + " · " + type;
+        String commission = event.commission() == null ? null : event.commission().courseCode();
+        String kind = type == null && (subject == null || commission == null) ? "Clase" : type;
+        return Stream.of(subject == null ? null : subject.name(), commission, kind)
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining(" · "));
     }
 
     private static NotificationRecipient toRecipient(UserResponseDto user) {

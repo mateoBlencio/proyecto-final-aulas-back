@@ -6,10 +6,13 @@ import ar.edu.utn.frc.siga.academic.service.AcademicPeriodService;
 import ar.edu.utn.frc.siga.common.exception.InvalidSelectionException;
 import ar.edu.utn.frc.siga.dashboard.exception.PeriodNotStartedException;
 import ar.edu.utn.frc.siga.dashboard.model.DashboardPeriodType;
+import ar.edu.utn.frc.siga.dashboard.model.DashboardSelection;
 import ar.edu.utn.frc.siga.dashboard.model.DateWindow;
 import ar.edu.utn.frc.siga.dashboard.model.ResolvedPeriod;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -35,14 +38,45 @@ public class DashboardPeriodResolver {
     private record Annual(int year, LocalDate start, LocalDate end) {
     }
 
-    /** Parameters that do not apply to {@code type} are ignored. */
     public ResolvedPeriod resolve(DashboardPeriodType type, Integer year, Integer semester, Integer years) {
+        return resolve(new DashboardSelection(type, year, semester, years, null, null));
+    }
+
+    /** Parameters that do not apply to the type are ignored. */
+    public ResolvedPeriod resolve(DashboardSelection selection) {
         LocalDate today = LocalDate.now(clock);
-        return switch (type) {
-            case TERM -> term(today, year, semester);
-            case ACADEMIC_YEAR -> academicYear(today, year);
-            case LAST_YEARS -> lastYears(today, years);
+        return switch (selection.type()) {
+            case TERM -> term(today, selection.year(), selection.semester());
+            case ACADEMIC_YEAR -> academicYear(today, selection.year());
+            case LAST_YEARS -> lastYears(today, selection.years());
+            case WEEK -> week(selection.weekOf() == null ? today : selection.weekOf());
         };
+    }
+
+    /**
+     * What {@code period} is compared with: the week before, or the same term or year one year earlier, cut at the
+     * same date. Empty for LAST_YEARS, beyond the range of dates allowed or if the cut leaves no days.
+     */
+    public Optional<DateWindow> previous(ResolvedPeriod period) {
+        if (period.type() == DashboardPeriodType.WEEK) {
+            return Optional.of(new DateWindow(period.from().minusWeeks(1), period.to().minusWeeks(1)));
+        }
+        if (period.type() == DashboardPeriodType.LAST_YEARS
+                || period.year() <= LocalDate.now(clock).getYear() - DashboardDateLimits.MAX_YEARS) {
+            return Optional.empty();
+        }
+        ResolvedPeriod before = resolve(period.type(), period.year() - 1, period.semester(), null);
+        LocalDate cut = period.to().minusYears(1);
+        LocalDate to = period.partial() && cut.isBefore(before.to()) ? cut : before.to();
+        return to.isBefore(before.from()) ? Optional.empty() : Optional.of(new DateWindow(before.from(), to));
+    }
+
+    private ResolvedPeriod week(LocalDate date) {
+        DashboardDateLimits.requireWithinRange(date, clock);
+        LocalDate monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate saturday = monday.plusDays(5);
+        return new ResolvedPeriod(DashboardPeriodType.WEEK, null, null, null, monday, saturday, monday, saturday,
+                false, List.of(new DateWindow(monday, saturday)));
     }
 
     private ResolvedPeriod term(LocalDate today, Integer year, Integer semester) {

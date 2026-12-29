@@ -1,0 +1,26 @@
+meta {
+  name: Revisar planilla
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/v1/imports/preview
+  body: multipartForm
+  auth: inherit
+}
+
+body:multipart-form {
+  file: @file(H:\Users\Matias\Desktop\planilla-example.xlsx) @contentType(application/vnd.openxmlformats-officedocument.spreadsheetml.sheet)
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+docs {
+  POST /v1/imports/preview. Rol: ADMINISTRADOR.
+  La misma revisión que la importación, sin guardar nada. issues trae los problemas por
+  fila y columna: ERROR deja la fila afuera, WARNING la importa con el ajuste que indica.
+  422 si el archivo no es una planilla legible, le falta una columna o no tiene filas.
+}

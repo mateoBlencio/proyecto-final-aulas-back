@@ -8,11 +8,12 @@ import static org.mockito.Mockito.when;
 
 import ar.edu.utn.frc.siga.academic.dto.response.AcademicPeriodResponseDto;
 import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
+import ar.edu.utn.frc.siga.academic.service.AcademicCalendar;
 import ar.edu.utn.frc.siga.academic.service.AcademicPeriodService;
 import ar.edu.utn.frc.siga.academic.service.HolidayService;
 import ar.edu.utn.frc.siga.dashboard.model.Availability;
-import ar.edu.utn.frc.siga.dashboard.model.ExcludedDay;
-import ar.edu.utn.frc.siga.dashboard.model.ExcludedDayReason;
+import ar.edu.utn.frc.siga.academic.model.ExcludedDay;
+import ar.edu.utn.frc.siga.academic.model.ExcludedDayReason;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,8 @@ class AvailabilityCalendarTest {
 
     private final HolidayService holidayService = mock(HolidayService.class);
     private final AcademicPeriodService academicPeriodService = mock(AcademicPeriodService.class);
-    private final AvailabilityCalendar calendar = new AvailabilityCalendar(holidayService, academicPeriodService);
+    private final AvailabilityCalendar calendar = new AvailabilityCalendar(
+            new AcademicCalendar(holidayService, academicPeriodService));
 
     private static AcademicPeriodResponseDto annualWithRecess(LocalDate start, LocalDate end) {
         return new AcademicPeriodResponseDto(1L, 2026, 0, LocalDate.of(2026, 3, 1), LocalDate.of(2026, 11, 30),

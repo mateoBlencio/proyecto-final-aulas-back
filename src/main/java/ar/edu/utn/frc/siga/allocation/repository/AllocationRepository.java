@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.allocation.repository;
 
+import java.time.LocalDateTime;
 import ar.edu.utn.frc.siga.allocation.model.Allocation;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -47,4 +48,17 @@ public interface AllocationRepository extends JpaRepository<Allocation, Long>, A
                               where s.id_evento_academico = o.id_evento_academico and o.fecha >= s.fecha_baja)
             """, nativeQuery = true)
     List<Long> findOccurrenceIdsAllocatedAt(Long[] classroomIds, LocalDate[] dates);
+
+    /** Classes released because one of these classrooms was deactivated, yet to start and still without a room. */
+    @Query(value = """
+            select count(*)
+            from ocurrencia o
+            join evento_academico e on e.id_evento_academico = o.id_evento_academico and e.habilitado_siga
+            where o.id_aula_anterior in (:classroomIds) and o.motivo_liberacion = 'CLASSROOM_DEACTIVATED'
+              and o.fecha + e.hora_inicio > :now
+              and not exists (select 1 from asignacion_aula a where a.id_ocurrencia = o.id_ocurrencia)
+              and not exists (select 1 from evento_academico_suspendido s
+                              where s.id_evento_academico = o.id_evento_academico and o.fecha >= s.fecha_baja)
+            """, nativeQuery = true)
+    int countStillWithoutRoom(Collection<Long> classroomIds, LocalDateTime now);
 }

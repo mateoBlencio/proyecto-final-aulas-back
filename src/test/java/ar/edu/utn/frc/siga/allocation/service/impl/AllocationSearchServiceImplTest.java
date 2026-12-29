@@ -24,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -77,7 +78,7 @@ class AllocationSearchServiceImplTest {
 
         service.search("  ab ", DATE, 20);
 
-        verify(repository).search(eq("%ab%"), eq(DATE), any(), any(), eq(20), any());
+        verify(repository).search(aryEq(new String[] {"%ab%"}), eq(DATE), any(), any(), eq(20), any());
     }
 
     @Test
@@ -90,7 +91,7 @@ class AllocationSearchServiceImplTest {
 
         service.search("5_%", DATE, 20);
 
-        verify(repository).search(eq("%5\\_\\%%"), any(), any(), any(), anyInt(), any());
+        verify(repository).search(aryEq(new String[] {"%5\\_\\%%"}), any(), any(), any(), anyInt(), any());
     }
 
     @Test
@@ -105,8 +106,8 @@ class AllocationSearchServiceImplTest {
 
         service.search("fisica", DATE, 20);
 
-        verify(repository).search("%fisica%", DATE, LocalDate.of(2026, 3, 1), LocalDate.of(2026, 11, 30), 20,
-                BuildingScope.unrestricted());
+        verify(repository).search(aryEq(new String[] {"%fisica%"}), eq(DATE), eq(LocalDate.of(2026, 3, 1)), eq(LocalDate.of(2026, 11, 30)), eq(20),
+                eq(BuildingScope.unrestricted()));
     }
 
     @Test

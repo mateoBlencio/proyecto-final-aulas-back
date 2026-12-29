@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.buildingactivity.service;
 
+import ar.edu.utn.frc.siga.buildingactivity.repository.BuildingActivityRowRepository;
+import ar.edu.utn.frc.siga.academic.dto.response.CommissionResponseDto;
 import ar.edu.utn.frc.siga.academic.dto.response.SubjectResponseDto;
 import ar.edu.utn.frc.siga.allocation.model.AllocationSource;
 import ar.edu.utn.frc.siga.allocation.model.ClassroomMovements;
@@ -43,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -61,6 +64,8 @@ class ClassroomMovementsListenerTest {
     @Mock
     private BuildingActivityRepository repository;
     @Mock
+    private BuildingActivityRowRepository rowRepository;
+    @Mock
     private UserService userService;
     @Mock
     private ClassroomService classroomService;
@@ -75,8 +80,9 @@ class ClassroomMovementsListenerTest {
 
     @BeforeEach
     void setUp() {
-        listener = new ClassroomMovementsListener(repository, userService, classroomService, academicEventService,
+        listener = new ClassroomMovementsListener(repository, rowRepository, userService, classroomService, academicEventService,
                 notificationSender, objectMapper);
+        lenient().when(repository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
     }
 
     @Test
@@ -87,7 +93,7 @@ class ClassroomMovementsListenerTest {
 
         listener.on(event("op-1", change(10L, 5L, 6L)));
 
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
         verifyNoInteractions(notificationSender, classroomService, academicEventService);
     }
 
@@ -98,7 +104,7 @@ class ClassroomMovementsListenerTest {
 
         listener.on(event("op-1", change(10L, 5L, 6L)));
 
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
         verifyNoInteractions(userService, notificationSender, classroomService, academicEventService);
     }
 
@@ -243,6 +249,26 @@ class ClassroomMovementsListenerTest {
     }
 
     @Test
+    @DisplayName("ASIG-RN-08: la etiqueta de la clase incluye la comision, y el evento unico ademas su tipo")
+    void labelsIncludeCommission() {
+        subsecretariaActs();
+        stubClassrooms(classroom(5L, 101, CENTRAL, "Central"), classroom(6L, 102, CENTRAL, "Central"));
+        when(userService.findByRoleForBuilding(any(), any())).thenReturn(List.of());
+        SubjectResponseDto subject = new SubjectResponseDto(1L, 5, "Fisica I", null, null, true, null);
+        CommissionResponseDto commission = new CommissionResponseDto(1L, "1S4", null, null, List.of(), true);
+        when(academicEventService.findByIds(anyCollection())).thenReturn(List.of(
+                new RecurringEventResponseDto(1L, EventType.RECURRING, 30, LocalTime.of(8, 0), 90,
+                        DayOfWeek.TUESDAY, DAY, DAY.plusWeeks(10), subject, commission),
+                new UniqueEventResponseDto(2L, EventType.UNIQUE_EVENT, UniqueEventKind.PARCIAL, 30, LocalTime.of(8, 0),
+                        90, DAY, null, subject, commission, false, false, null, null, null)));
+
+        listener.on(event("op-1", changeOfEvent(10L, 1L), changeOfEvent(11L, 2L)));
+
+        assertThat(linesOf(savedActivities(1).getFirst())).extracting(ActivityLine::eventLabel)
+                .containsExactly("Fisica I · 1S4", "Fisica I · 1S4 · Parcial");
+    }
+
+    @Test
     @DisplayName("origen SYSACAD: no consulta el rol del actor y registra la actividad de cada edificio con el actor SYSACAD")
     void sysacadSourceSkipsRoleCheckAndRecordsActivity() {
         when(repository.existsByOperationId("op-9")).thenReturn(false);
@@ -337,7 +363,7 @@ class ClassroomMovementsListenerTest {
 
     private List<BuildingActivity> savedActivities(int expected) {
         ArgumentCaptor<BuildingActivity> captor = ArgumentCaptor.forClass(BuildingActivity.class);
-        verify(repository, times(expected)).save(captor.capture());
+        verify(repository, times(expected)).saveAndFlush(captor.capture());
         return captor.getAllValues();
     }
 
@@ -367,6 +393,6 @@ class ClassroomMovementsListenerTest {
     }
 
     private UserResponseDto user(String email, String firstName, String lastName) {
-        return new UserResponseDto(1L, email, firstName, lastName, List.of());
+        return new UserResponseDto(1L, email, firstName, lastName, List.of(), null, null, null);
     }
 }

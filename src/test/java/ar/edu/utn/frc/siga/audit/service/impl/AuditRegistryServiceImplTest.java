@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.audit.service.impl;
 
+import ar.edu.utn.frc.siga.audit.repository.AuditReferenceRepository;
 import ar.edu.utn.frc.siga.audit.AuditLabelProvider;
 import ar.edu.utn.frc.siga.audit.AuditedRecord;
 import ar.edu.utn.frc.siga.audit.dto.AuditLogFilter;
@@ -93,7 +94,7 @@ class AuditRegistryServiceImplTest {
                 new AuditLabelResolver(List.of(providers), mock(PlatformTransactionManager.class));
         return new AuditRegistryServiceImpl(repository, stateRepository, registry, new AuditLogEntryMapperImpl(),
                 labelResolver, new ReferenceLabelLoader(registry, stateRepository, labelResolver),
-                emails -> Map.of());
+                emails -> Map.of(), mock(AuditReferenceRepository.class));
     }
 
     /** Provider of {@code ALLOCATION} records (java type String in this fixture) labelling each with "L-{id}". */
@@ -450,8 +451,8 @@ class AuditRegistryServiceImplTest {
     }
 
     @Test
-    @DisplayName("findAll no pide estados de un CHANGE suelto cuya entidad no tiene proveedor")
-    void findAll_looseChangeOfEntityWithoutProvider_loadsNoStates() {
+    @DisplayName("findAll pide el estado de un CHANGE suelto sin proveedor, para el diff, y lo deja sin recordLabel")
+    void findAll_looseChangeOfEntityWithoutProvider_loadsStateWithoutLabel() {
         service = serviceWith(allocationLabels());
         when(repository.countGroups(any())).thenReturn(1L);
         when(repository.findGroups(any(), any())).thenReturn(List.of(
@@ -461,7 +462,7 @@ class AuditRegistryServiceImplTest {
 
         assertThat(page.getContent().getFirst().type()).isEqualTo(AuditLogEntryType.CHANGE);
         assertThat(page.getContent().getFirst().recordLabel()).isNull();
-        verifyNoStatesRequested();
+        verify(stateRepository).load(argThat(keys -> keys.size() == 1));
     }
 
     @Test
@@ -486,7 +487,7 @@ class AuditRegistryServiceImplTest {
         verify(stateRepository, times(1)).load(keys.capture());
         assertThat(keys.getValue()).containsExactlyInAnyOrder(key42, key43);
         assertThat(page.getContent()).extracting(AuditLogEntryDto::recordLabel).containsExactly("L-42", "L-43", null);
-        assertThat(page.getContent()).allSatisfy(entry -> assertThat(entry.changes()).isNull());
+        assertThat(page.getContent()).extracting(entry -> entry.changes() != null).containsExactly(true, true, false);
     }
 
     @Test
@@ -545,26 +546,6 @@ class AuditRegistryServiceImplTest {
     }
 
     @Test
-    @DisplayName("findEntityHistory ancla recordLabel en la revisión más reciente: todas las filas del registro llevan la misma etiqueta")
-    void findEntityHistory_recordLabelOnEveryRow() {
-        service = serviceWith(allocationLabels());
-        RevisionMetadata newer = new RevisionMetadata("7", 30, DATE, "user@frc", ActorType.HUMAN, RevisionKind.MODIFIED,
-                "Edición", null);
-        RevisionMetadata older = new RevisionMetadata("7", 20, DATE, "user@frc", ActorType.HUMAN, RevisionKind.CREATED,
-                "Alta", null);
-        when(repository.countChanges(any(), any())).thenReturn(2L);
-        when(repository.findChanges(any(), any(), any())).thenReturn(List.of(
-                new AuditChangeRow(newer, ALLOCATION), new AuditChangeRow(older, ALLOCATION)));
-        when(stateRepository.load(any())).thenReturn(Map.of(
-                new RecordRevision(ALLOCATION, "7", 30), someState(),
-                new RecordRevision(ALLOCATION, "7", 20), someState()));
-
-        Page<AuditLogEntryDto> page = service.findEntityHistory("Asignación", "7", PageRequest.of(0, 10));
-
-        assertThat(page.getContent()).extracting(AuditLogEntryDto::recordLabel).containsExactly("L-7", "L-7");
-    }
-
-    @Test
     @DisplayName("findOperationItems con un proveedor que lanza devuelve los items con recordLabel null y su diff intacto")
     void drillDown_failingProvider_keepsItemsWithNullLabel() {
         service = serviceWith(failingAllocationLabels());
@@ -595,8 +576,8 @@ class AuditRegistryServiceImplTest {
                 new AuditLogEntryMapperImpl(), labelResolver,
                 new ReferenceLabelLoader(registry, stateRepository, labelResolver), emails -> {
                     calls.incrementAndGet();
-                    return Map.of("ana@frc", "Ana Pérez");
-                });
+                    return Map.of("ana@frc", new ar.edu.utn.frc.siga.audit.AuditUser(1L, "Ana Pérez", null, null));
+                }, mock(AuditReferenceRepository.class));
 
         Page<AuditLogEntryDto> page = withNames.findAll(filter(null), PageRequest.of(0, 20));
 
@@ -654,6 +635,26 @@ class AuditRegistryServiceImplTest {
 
         verify(repository).countChanges(any(), org.mockito.ArgumentMatchers.eq(ChangeScope.ofRevision(77)));
         verify(repository).findChanges(any(), org.mockito.ArgumentMatchers.eq(ChangeScope.ofRevision(77)), any());
+    }
+
+    @Test
+    @DisplayName("findEntityHistory ancla recordLabel en la revisión más reciente: todas las filas del registro llevan la misma etiqueta")
+    void findEntityHistory_recordLabelOnEveryRow() {
+        service = serviceWith(allocationLabels());
+        RevisionMetadata newer = new RevisionMetadata("7", 30, DATE, "user@frc", ActorType.HUMAN, RevisionKind.MODIFIED,
+                "Edición", null);
+        RevisionMetadata older = new RevisionMetadata("7", 20, DATE, "user@frc", ActorType.HUMAN, RevisionKind.CREATED,
+                "Alta", null);
+        when(repository.countChanges(any(), any())).thenReturn(2L);
+        when(repository.findChanges(any(), any(), any())).thenReturn(List.of(
+                new AuditChangeRow(newer, ALLOCATION), new AuditChangeRow(older, ALLOCATION)));
+        when(stateRepository.load(any())).thenReturn(Map.of(
+                new RecordRevision(ALLOCATION, "7", 30), someState(),
+                new RecordRevision(ALLOCATION, "7", 20), someState()));
+
+        Page<AuditLogEntryDto> page = service.findEntityHistory("Asignación", "7", PageRequest.of(0, 10));
+
+        assertThat(page.getContent()).extracting(AuditLogEntryDto::recordLabel).containsExactly("L-7", "L-7");
     }
 
     @Test

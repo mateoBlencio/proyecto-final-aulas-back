@@ -21,7 +21,6 @@ public final class SettingsCatalogFixture {
                 definition("optimizer.weights.missingProjector", "10000", "0", "1000000"),
                 definition("optimizer.weights.missingComputer", "20000", "0", "1000000"),
                 definition("optimizer.weights.unusedCapacity", "1", "0", "1000000"),
-                definition("optimizer.solverSecondsSpentLimit", "300", "1", "3600"),
                 definition("preview.defaultTimeLimitSeconds", "30", "1", "3600"),
                 definition("preview.ttlMinutes", "30", "1", "1440"),
                 definition("preview.suggestionTimeLimitSeconds", "2", "1", "60"),

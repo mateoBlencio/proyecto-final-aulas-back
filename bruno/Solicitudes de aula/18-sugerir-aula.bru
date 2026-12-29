@@ -12,7 +12,8 @@ post {
 
 body:json {
   {
-    "excludedClassroomIds": []
+    "excludedClassroomIds": [],
+    "limit": 3
   }
 }
 
@@ -42,6 +43,9 @@ docs {
   - `overcrowdedBy`: la mayor cantidad de personas que excede la capacidad de un aula
     sugerida, contando solo su parte de inscriptos (0 si entran todos).
   - `excludedClassroomIds`: aulas a descartar, para pedir otra alternativa.
+
+  `limit` (1 a 5, por defecto 1) pide varias: `suggestions` las trae de mejor a peor, cada
+  una con su `suggestionId` y sin repetir aulas; los campos de arriba describen la primera.
 
   La sugerencia vive en memoria el TTL de `preview.ttlMinutes`. Misma autorización y
   mismos estados que `assign` (409 desde `NOTIFIED`, `RESOLVED` o `CANCELLED`). 404 si el ítem no existe.

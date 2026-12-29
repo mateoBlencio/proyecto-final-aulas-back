@@ -1,0 +1,25 @@
+meta {
+  name: Contar tablero por grupo de fecha
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/v1/allocations/occurrences-board/groups?onlyFuture=true
+  body: none
+  auth: inherit
+}
+
+params:query {
+  onlyFuture: true
+  ~issues: UNALLOCATED
+  ~specialty: Ingeniería Química
+  ~buildingId: 1
+  ~roomChangesFrom: 2026-08-10
+  ~roomChangesTo: 2026-10-15
+}
+
+docs {
+  Cuántas clases del tablero caen esta semana, la próxima, más adelante o sin próxima
+  clase. Mismos filtros que el tablero; la suma de los grupos es el total del listado.
+}

@@ -11,5 +11,6 @@ public interface SubjectMapper {
 
     @Mapping(target = "enabled", expression = "java(subject.isActive())")
     @Mapping(target = "unavailableReason", expression = "java(subject.unavailableReason())")
+    @Mapping(target = "years", ignore = true)
     SubjectResponseDto toDto(Subject subject);
 }

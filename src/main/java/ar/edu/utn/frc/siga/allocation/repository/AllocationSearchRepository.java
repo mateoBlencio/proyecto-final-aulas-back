@@ -1,6 +1,7 @@
 package ar.edu.utn.frc.siga.allocation.repository;
 
 import ar.edu.utn.frc.siga.allocation.model.AllocationSearchRow;
+import ar.edu.utn.frc.siga.common.search.LikePatterns;
 import ar.edu.utn.frc.siga.common.security.BuildingScope;
 import ar.edu.utn.frc.siga.events.model.EventType;
 import ar.edu.utn.frc.siga.events.model.UniqueEventKind;
@@ -18,10 +19,10 @@ public class AllocationSearchRepository {
 
     private final NamedParameterJdbcTemplate jdbc;
 
-    public List<AllocationSearchRow> search(String pattern, LocalDate date, LocalDate from, LocalDate to,
+    public List<AllocationSearchRow> search(String[] words, LocalDate date, LocalDate from, LocalDate to,
                                             int limit, BuildingScope scope) {
         MapSqlParameterSource params = new MapSqlParameterSource()
-                .addValue("pattern", pattern)
+                .addValue("words", words)
                 .addValue("date", date)
                 .addValue("from", from)
                 .addValue("to", to)
@@ -46,10 +47,7 @@ public class AllocationSearchRepository {
                       AND NOT EXISTS (SELECT 1 FROM evento_academico_suspendido s
                                       WHERE s.id_evento_academico = o.id_evento_academico AND o.fecha >= s.fecha_baja)
                       AND (:unrestricted OR c.id_edificio IN (:buildingIds))
-                      AND (public.unaccent(lower(coalesce(m.nombre, ''))) LIKE public.unaccent(lower(:pattern)) ESCAPE '\\'
-                        OR public.unaccent(lower(coalesce(co.codigo_curso, ''))) LIKE public.unaccent(lower(:pattern)) ESCAPE '\\'
-                        OR CAST(c.numero AS text) LIKE public.unaccent(lower(:pattern)) ESCAPE '\\'
-                        OR public.unaccent(lower(coalesce(es.nombre, ''))) LIKE public.unaccent(lower(:pattern)) ESCAPE '\\')
+                      AND %s
                 ), events AS (
                     SELECT id_evento_academico,
                            min(fecha) FILTER (WHERE fecha >= :date) AS next_date,
@@ -64,7 +62,7 @@ public class AllocationSearchRepository {
                 SELECT mt.* FROM matched mt JOIN events ev USING (id_evento_academico)
                 ORDER BY ev.finished, ev.next_date, ev.last_date DESC, ev.materia, ev.id_evento_academico,
                          mt.fecha, mt.hora_inicio, mt.id_asignacion
-                """, params, (rs, i) -> {
+                """.formatted(LikePatterns.everyWord("words", "m.nombre", "co.codigo_curso", "'aula'", "c.numero", "es.nombre")), params, (rs, i) -> {
                     String activityType = rs.getString("tipo_actividad");
                     return new AllocationSearchRow(
                             rs.getLong("id_asignacion"), rs.getLong("id_ocurrencia"),

@@ -273,13 +273,15 @@ class RoomRequestItemTakeOverApiIntegrationTest extends AbstractIntegrationTest 
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk());
 
-        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> auxiliar.perform(get("/v1/building-activity"))
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> auxiliar.perform(get("/v1/building-activity").param("tab", "TAKEN_OVER"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].type").value("ROOM_REQUEST_TAKEN_OVER"))
                 .andExpect(jsonPath("$.content[0].building.id").value(building.getId()))
                 .andExpect(jsonPath("$.content[0].reason").value("lo resuelve subsecretaría"))
                 .andExpect(jsonPath("$.content[0].roomRequestItem.id").value(item.getId()))
+                .andExpect(jsonPath("$.content[0].eventLabel").isNotEmpty())
+                .andExpect(jsonPath("$.content[0].date").value(LocalDate.now().plusDays(30).toString()))
                 .andExpect(jsonPath("$.content[0].roomRequestItem.status").value("IN_EVALUATION"))
                 .andExpect(jsonPath("$.content[0].roomRequestItem.teacherName").value("Ada Lovelace")));
     }

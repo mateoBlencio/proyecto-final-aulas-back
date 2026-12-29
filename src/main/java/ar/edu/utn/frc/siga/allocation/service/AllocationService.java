@@ -3,6 +3,7 @@ package ar.edu.utn.frc.siga.allocation.service;
 import ar.edu.utn.frc.siga.allocation.dto.response.AllocationResponseDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.ClassroomWithdrawalResultDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.DeallocatedOccurrenceDto;
+import ar.edu.utn.frc.siga.allocation.dto.response.EventOverlapDto;
 import ar.edu.utn.frc.siga.allocation.dto.response.ReleasedOccurrenceDto;
 import ar.edu.utn.frc.siga.allocation.service.command.AllocationCommand;
 import ar.edu.utn.frc.siga.allocation.dto.response.AllocationLastRevisionDto;
@@ -49,6 +50,12 @@ public interface AllocationService {
      * allocations use reallocate.
      */
     List<AllocationResponseDto> reallocateExisting(AllocationCommand command);
+
+    /**
+     * Superposiciones futuras que tendría asignar los eventos completos a esas aulas, sin tolerancia y sin escribir.
+     * No revisa el alcance por edificio.
+     */
+    List<EventOverlapDto> findOverlaps(List<AllocationItem> items);
 
     List<DeallocatedOccurrenceDto> deallocate(DeallocationCommand command);
 

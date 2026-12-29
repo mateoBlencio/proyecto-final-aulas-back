@@ -1,0 +1,23 @@
+meta {
+  name: Marcar sección como vista
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/v1/unseen-changes/seen
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "section": "ALLOCATIONS"
+  }
+}
+
+docs {
+  POST /v1/unseen-changes/seen. section: ALLOCATIONS o EVENTS. 204 sin cuerpo.
+  Marca lo registrado hasta este momento según el servidor; la marca nunca retrocede.
+  403 si el usuario no puede ver esa pantalla; 400 si la sección no existe.
+}

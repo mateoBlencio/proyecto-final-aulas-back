@@ -244,7 +244,7 @@ class PreviewServiceImplTest {
                         ar.edu.utn.frc.siga.events.model.ReleaseReason.CANCELLED, null, null, null)));
 
         assertThatThrownBy(() -> service.suggestReallocation(
-                new ReallocationSuggestionRequestDto(List.of(10L), null, null, null, null)))
+                new ReallocationSuggestionRequestDto(List.of(10L), null, null, null, null, null)))
                 .isInstanceOf(AllocationConflictException.class);
         verifyNoInteractions(previewEngine);
     }
@@ -365,7 +365,7 @@ class PreviewServiceImplTest {
                 slot(10L, 1L, LocalDate.of(2026, 3, 2)),
                 slot(20L, 2L, LocalDate.of(2026, 3, 2))));
         ReallocationSuggestionRequestDto request =
-                new ReallocationSuggestionRequestDto(List.of(10L, 20L), null, null, null, null);
+                new ReallocationSuggestionRequestDto(List.of(10L, 20L), null, null, null, null, null);
 
         assertThatThrownBy(() -> service.suggestReallocation(request))
                 .isInstanceOf(InvalidSelectionException.class);
@@ -376,7 +376,7 @@ class PreviewServiceImplTest {
     void suggestReallocationResolucionVaciaLanzaAllocationConflictException() {
         when(allocationService.resolveOccurrences(any())).thenReturn(List.of());
         ReallocationSuggestionRequestDto request =
-                new ReallocationSuggestionRequestDto(List.of(10L), null, null, null, null);
+                new ReallocationSuggestionRequestDto(List.of(10L), null, null, null, null, null);
 
         assertThatThrownBy(() -> service.suggestReallocation(request))
                 .isInstanceOf(AllocationConflictException.class);
@@ -389,7 +389,7 @@ class PreviewServiceImplTest {
                 List.of(slot(10L, 1L, LocalDate.of(2026, 3, 2))));
         stubSuggestSinAula();
         ReallocationSuggestionRequestDto request =
-                new ReallocationSuggestionRequestDto(List.of(10L, 20L), null, null, null, null);
+                new ReallocationSuggestionRequestDto(List.of(10L, 20L), null, null, null, null, null);
 
         service.suggestReallocation(request);
 
@@ -407,7 +407,7 @@ class PreviewServiceImplTest {
                 List.of(slot(10L, 42L, LocalDate.of(2026, 3, 2))));
         stubSuggestSinAula();
         ReallocationSuggestionRequestDto request =
-                new ReallocationSuggestionRequestDto(null, 42L, from, to, null);
+                new ReallocationSuggestionRequestDto(null, 42L, from, to, null, null);
 
         service.suggestReallocation(request);
 
@@ -423,10 +423,10 @@ class PreviewServiceImplTest {
                 slot(10L, 1L, LocalDate.of(2026, 3, 2)),
                 slot(20L, 1L, LocalDate.of(2026, 3, 9))));
         ClassroomResponseDto classroom = new ClassroomResponseDto(5L, 5, 40, 1L, "Edificio 1", 1L, "Tipo", null, true);
-        when(previewEngine.suggest(any(), any(), any(), anyInt()))
-                .thenReturn(new PreviewEngine.Suggestion(null, classroom, 0));
+        when(previewEngine.suggest(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(new PreviewEngine.Suggestion(classroom, 0)));
         ReallocationSuggestionRequestDto request =
-                new ReallocationSuggestionRequestDto(List.of(10L, 20L), null, null, null, null);
+                new ReallocationSuggestionRequestDto(List.of(10L, 20L), null, null, null, null, null);
 
         ReallocationSuggestionResponseDto response = service.suggestReallocation(request);
 
@@ -445,7 +445,7 @@ class PreviewServiceImplTest {
                 List.of(slot(10L, 1L, LocalDate.of(2026, 3, 2))));
         stubSuggestSinAula();
         ReallocationSuggestionRequestDto request =
-                new ReallocationSuggestionRequestDto(List.of(10L), null, null, null, null);
+                new ReallocationSuggestionRequestDto(List.of(10L), null, null, null, null, null);
 
         ReallocationSuggestionResponseDto response = service.suggestReallocation(request);
 
@@ -533,8 +533,8 @@ class PreviewServiceImplTest {
     }
 
     private void stubSuggestSinAula() {
-        lenient().when(previewEngine.suggest(any(), any(), any(), anyInt()))
-                .thenReturn(new PreviewEngine.Suggestion(null, null, 0));
+        lenient().when(previewEngine.suggest(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(List.of());
     }
 
     private OccurrenceSlotDto slot(Long occurrenceId, Long eventId, LocalDate date) {

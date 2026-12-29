@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.allocation.service.impl;
 
+import ar.edu.utn.frc.siga.allocation.repository.RoomChangeRepository;
 import ar.edu.utn.frc.siga.allocation.model.AllocationSource;
 import ar.edu.utn.frc.siga.allocation.model.ClassroomMovements;
 import ar.edu.utn.frc.siga.allocation.model.ClassroomMovements.Change;
@@ -25,9 +26,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -42,11 +46,14 @@ class ClassroomMovementPublisherTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private RoomChangeRepository roomChangeRepository;
+
     private ClassroomMovementPublisher publisher;
 
     @BeforeEach
     void setUp() {
-        publisher = new ClassroomMovementPublisher(eventPublisher);
+        publisher = new ClassroomMovementPublisher(eventPublisher, roomChangeRepository);
     }
 
     @AfterEach
@@ -313,6 +320,39 @@ class ClassroomMovementPublisherTest {
         ClassroomMovements event = capturePublished();
         assertThat(event.operationId()).isEqualTo(ids[0]);
         assertThat(event.actor()).isEqualTo("primero@utn.edu.ar");
+    }
+
+    @Test
+    @DisplayName("EVT-RN-06: dos fechas del mismo evento entre las mismas aulas se guardan como un solo cambio")
+    void recordsOneMovePerEventAndRooms() {
+        authenticateAs("sub@utn.edu.ar");
+
+        publisher.publish(AllocationSource.MANUAL, "obra", List.of(change(10L, 5L, 7L), change(11L, 5L, 7L)));
+
+        ClassroomMovements event = capturePublished();
+        verify(roomChangeRepository).record(event.operationId(), "sub@utn.edu.ar", event.occurredAt(),
+                Set.of(new RoomChangeRepository.Move(3L, 5L, 7L)));
+    }
+
+    @Test
+    @DisplayName("asignar por primera vez o quitar el aula no guarda un cambio")
+    void firstRoomAndReleaseAreNotMoves() {
+        authenticateAs("sub@utn.edu.ar");
+
+        publisher.publish(AllocationSource.MANUAL, "obra", List.of(change(10L, null, 7L), change(11L, 5L, null)));
+
+        verify(roomChangeRepository).record(any(), any(), any(), eq(Set.of()));
+    }
+
+    @Test
+    @DisplayName("la importación se publica como movimiento pero no cuenta como cambio de aula")
+    void importedChangesAreNotCounted() {
+        authenticateAs("sub@utn.edu.ar");
+
+        publisher.publish(AllocationSource.IMPORTED, "archivo", CHANGES);
+
+        assertThat(capturePublished().changes()).isEqualTo(CHANGES);
+        verifyNoInteractions(roomChangeRepository);
     }
 
     private static Change change(Long occurrenceId, Long from, Long to) {

@@ -1,0 +1,23 @@
+meta {
+  name: Resumir la bandeja
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{baseUrl}}/v1/room-requests/items/summary?tab=TO_RESOLVE
+  body: none
+  auth: inherit
+}
+
+params:query {
+  tab: TO_RESOLVE
+  ~q: analisis
+  ~types: PARTIAL_EXAM_OFF_SCHEDULE
+}
+
+docs {
+  GET /v1/room-requests/items/summary. Permiso: PERM_ROOM_REQUEST_READ. Acepta los filtros del listado.
+  tabs: total y sin ver de cada pestaña (al auxiliar no le llega DERIVED). groups: los de la pestaña pedida,
+  por vencimiento (WITHIN_ALERT_DAYS, NEXT_TWO_WEEKS, LATER) o, en CLOSED, por mes (key yyyy-MM).
+}

@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.roomrequest.mapper;
 
+import ar.edu.utn.frc.siga.roomrequest.repository.RoomRequestTrayRepository;
 import ar.edu.utn.frc.siga.academic.dto.response.CommissionResponseDto;
 import ar.edu.utn.frc.siga.academic.dto.response.SubjectResponseDto;
 import ar.edu.utn.frc.siga.events.model.ReleaseReason;
@@ -193,11 +194,11 @@ class RoomRequestComposerTest {
         when(itemRepository.findActiveOffScheduleItemsByDateIn(any()))
                 .thenReturn(List.of(mine, otherSubject, alsoOverlapping, otherCommission));
 
-        composer.composeRows(List.of(mine, alsoOverlapping, otherCommission), Map.of());
+        composer.composeRows(List.of(mine, alsoOverlapping, otherCommission), Map.of(), Map.of());
 
-        verify(mapper).toRowDto(eq(mine), any(), any(), any(), any(), any(), eq(true));
-        verify(mapper).toRowDto(eq(alsoOverlapping), any(), any(), any(), any(), any(), eq(true));
-        verify(mapper).toRowDto(eq(otherCommission), any(), any(), any(), any(), any(), eq(false));
+        verify(mapper).toRowDto(eq(mine), any(), any(), any(), any(), any(), eq(true), any());
+        verify(mapper).toRowDto(eq(alsoOverlapping), any(), any(), any(), any(), any(), eq(true), any());
+        verify(mapper).toRowDto(eq(otherCommission), any(), any(), any(), any(), any(), eq(false), any());
     }
 
     @Test
@@ -208,9 +209,9 @@ class RoomRequestComposerTest {
         when(catalogsResolver.resolve(any(), any(), any(), any(), any())).thenReturn(emptyCatalogs());
         when(itemRepository.findActiveOffScheduleItemsByDateIn(any())).thenReturn(List.of(mine, sameSubject));
 
-        composer.composeRows(List.of(mine), Map.of());
+        composer.composeRows(List.of(mine), Map.of(), Map.of());
 
-        verify(mapper).toRowDto(eq(mine), any(), any(), any(), any(), any(), eq(false));
+        verify(mapper).toRowDto(eq(mine), any(), any(), any(), any(), any(), eq(false), any());
     }
 
     @Test
@@ -219,9 +220,9 @@ class RoomRequestComposerTest {
         RoomRequestItem cancelledMine = offScheduleItem(1L, 10L, 7L, 12, 14, RoomRequestStatus.CANCELLED);
         when(catalogsResolver.resolve(any(), any(), any(), any(), any())).thenReturn(emptyCatalogs());
 
-        composer.composeRows(List.of(cancelledMine), Map.of());
+        composer.composeRows(List.of(cancelledMine), Map.of(), Map.of());
 
-        verify(mapper).toRowDto(eq(cancelledMine), any(), any(), any(), any(), any(), eq(false));
+        verify(mapper).toRowDto(eq(cancelledMine), any(), any(), any(), any(), any(), eq(false), any());
         verifyNoInteractions(itemRepository);
     }
 
@@ -239,7 +240,8 @@ class RoomRequestComposerTest {
         when(itemRepository.findActiveOffScheduleItemsByDateIn(any()))
                 .thenReturn(List.of(mine, withCommission, allCommissions));
 
-        RoomRequestItemDetailDto detail = composer.composeDetail(mine, List.of());
+        RoomRequestItemDetailDto detail = composer.composeDetail(mine, List.of(),
+                new RoomRequestTrayRepository.ItemState(1L, null, false, null, null, false));
 
         assertThat(detail.overlappingItems()).containsExactlyInAnyOrder(
                 new OverlappingItemDto(2L, "Física I", "1K1", DATE, LocalTime.of(13, 0), LocalTime.of(15, 0)),
@@ -254,7 +256,8 @@ class RoomRequestComposerTest {
         request.addItem(item);
         when(catalogsResolver.resolve(any(), any(), any(), any(), any())).thenReturn(emptyCatalogs());
 
-        RoomRequestItemDetailDto detail = composer.composeDetail(item, List.of());
+        RoomRequestItemDetailDto detail = composer.composeDetail(item, List.of(),
+                new RoomRequestTrayRepository.ItemState(1L, null, false, null, null, false));
 
         assertThat(detail.overlappingItems()).isEmpty();
         verifyNoInteractions(itemRepository);

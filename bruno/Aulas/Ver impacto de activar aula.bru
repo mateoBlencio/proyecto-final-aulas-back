@@ -1,0 +1,27 @@
+meta {
+  name: Ver impacto de activar aula
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/v1/classrooms/:id/activation-impact
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 1
+}
+
+assert {
+  res.status: eq 200
+  res.body.classrooms: isNumber
+  res.body.stillDeactivated: isNumber
+  res.body.classesWithoutRoom: isNumber
+}
+
+docs {
+  GET /v1/classrooms/{id}/activation-impact. Permiso: PERM_CLASSROOM_ACTIVATE, acotado al edificio (404 fuera de alcance).
+  No aplica nada. Sobre un aula que ya se ofrece devuelve 0.
+}

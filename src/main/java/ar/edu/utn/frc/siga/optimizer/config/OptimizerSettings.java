@@ -6,7 +6,5 @@ public interface OptimizerSettings {
 
     long getUnimprovedSecondsLimit();
 
-    long getSolverSecondsSpentLimit();
-
     int getWeight(SettingKey key);
 }

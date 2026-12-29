@@ -1,5 +1,9 @@
 package ar.edu.utn.frc.siga.sysacad.internal.write.state;
 
+import java.util.List;
+import ar.edu.utn.frc.siga.sysacad.internal.model.ScheduleLogType;
+import ar.edu.utn.frc.siga.sysacad.internal.model.SysacadScheduleLogEntry;
+import ar.edu.utn.frc.siga.sysacad.internal.repository.SysacadScheduleLogRepository;
 import ar.edu.utn.frc.siga.sysacad.internal.model.SysacadWriteState;
 import ar.edu.utn.frc.siga.sysacad.internal.repository.SysacadWriteStateRepository;
 import java.time.Instant;
@@ -19,6 +23,7 @@ public class SysacadWriteStateService {
     private static final int RESULT_MAX = 40;
 
     private final SysacadWriteStateRepository repository;
+    private final SysacadScheduleLogRepository logRepository;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public SysacadWriteState current() {
@@ -37,6 +42,20 @@ public class SysacadWriteStateService {
         state.setLastRunFinishedAt(now);
         state.setLastResult(truncate(result, RESULT_MAX));
         state.setLastError(truncate(error, ERROR_MAX));
+        recordLastSend(state);
+    }
+
+    /** A run that sent nothing keeps the previous send. */
+    private void recordLastSend(SysacadWriteState state) {
+        if (state.getLastRunStartedAt() == null) {
+            return;
+        }
+        List<SysacadScheduleLogEntry> sent = logRepository.findByTypeAndOccurredAtGreaterThanEqualOrderByOccurredAt(
+                ScheduleLogType.SEND_CONFIRMED, state.getLastRunStartedAt());
+        if (!sent.isEmpty()) {
+            state.setLastSendAt(sent.getLast().getOccurredAt());
+            state.setLastSendChanges(sent.size());
+        }
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

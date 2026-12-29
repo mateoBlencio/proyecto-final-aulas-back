@@ -148,7 +148,7 @@ class SysacadWriteCycleIntegrationTest extends AbstractIntegrationTest {
         jdbc.update("DELETE FROM sysacad_horario");
         jdbc.update("UPDATE sysacad_envio_estado SET ultima_corrida_inicio = NULL, ultima_corrida_fin = NULL, "
                 + "ultimo_resultado = NULL, ultima_lectura_vista = NULL, caida_desde = NULL, "
-                + "ultimo_aviso_caida = NULL, pausado_hasta = NULL, ultimo_error = NULL WHERE id = 1");
+                + "ultimo_aviso_caida = NULL, pausado_hasta = NULL, ultimo_envio = NULL, ultimo_envio_cambios = NULL, ultimo_error = NULL WHERE id = 1");
     }
 
     private record Seeded(long scheduleId, long occurrenceId, int subject, int buildingCode, Classroom known,
@@ -248,6 +248,15 @@ class SysacadWriteCycleIntegrationTest extends AbstractIntegrationTest {
                 + "AND tipo = 'SEND_CONFIRMED'", String.class, seeded.scheduleId())).isEqualTo("CONFIRMED_BY_READ");
         assertThat(allocationRepository.findByOccurrenceId(seeded.occurrenceId()).orElseThrow().getSource())
                 .isEqualTo(AllocationSource.MANUAL);
+        assertThat(jdbc.queryForObject("SELECT ultimo_envio_cambios FROM sysacad_envio_estado", Integer.class))
+                .isEqualTo(1);
+        Object sentAt = jdbc.queryForObject("SELECT ultimo_envio FROM sysacad_envio_estado", Object.class);
+
+        run();
+
+        assertThat(jdbc.queryForMap("SELECT ultimo_envio, ultimo_envio_cambios FROM sysacad_envio_estado"))
+                .as("una corrida sin envíos no pisa el último")
+                .containsEntry("ultimo_envio", sentAt).containsEntry("ultimo_envio_cambios", 1);
         verifyNoInteractions(writeClient);
     }
 

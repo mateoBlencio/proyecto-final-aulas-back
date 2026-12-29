@@ -2,12 +2,14 @@ package ar.edu.utn.frc.siga.notification.internal.repository;
 
 import ar.edu.utn.frc.siga.notification.api.NotificationChannel;
 import ar.edu.utn.frc.siga.notification.internal.model.Notification;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
@@ -16,6 +18,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             String idempotencyKey, NotificationChannel channel, String recipient);
 
     long countByIdempotencyKey(String idempotencyKey);
+
+    List<SentMailRow> findByChannelAndTemplateInAndCreatedAtAfterOrderByCreatedAtDesc(
+            NotificationChannel channel, Collection<String> templates, Instant since, Limit limit);
 
     // Hibernate stores Instant as UTC wall-clock in timestamp columns, so now() must be shifted to UTC too
     @Query(

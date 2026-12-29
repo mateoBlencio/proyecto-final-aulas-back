@@ -93,6 +93,11 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
                 .build();
     }
 
+    private List<Integer> imports() {
+        return jdbcTemplate.queryForList("SELECT eventos FROM importacion_planilla ORDER BY id_importacion",
+                Integer.class);
+    }
+
     private String uniqueBuilding() {
         return "Edificio-IT-" + IntegrationTestData.nextSeq();
     }
@@ -144,6 +149,8 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
         long eventsBefore = eventRepository.count();
 
         var workbook = ExcelTestWorkbooks.validTemplate().withDataRow(row1).withDataRow(row2);
+        mockMvc.perform(multipart("/v1/imports/preview").file(workbook.toMultipartFile())).andExpect(status().isOk());
+        int importsBefore = imports().size();
 
         MvcResult result = mockMvc.perform(multipart("/v1/imports").file(workbook.toMultipartFile()))
                 .andExpect(status().isOk())
@@ -152,6 +159,7 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
         IngestResultDto response = objectMapper.readValue(
                 result.getResponse().getContentAsString(), IngestResultDto.class);
         assertThat(response.processedRows()).isEqualTo(2);
+        assertThat(imports()).as("la vista previa no cuenta").hasSize(importsBefore + 1).last().isEqualTo(2);
 
         assertThat(commissionRepository.count()).isEqualTo(commissionsBefore);
         assertThat(eventRepository.count()).isEqualTo(eventsBefore);
@@ -204,6 +212,7 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
         IngestResultDto response = objectMapper.readValue(
                 second.getResponse().getContentAsString(), IngestResultDto.class);
         assertThat(response.processedRows()).isEqualTo(1);
+        assertThat(imports()).as("reimportar sin cambios también queda").endsWith(1, 1);
 
         assertThat(specialtyRepository.count()).isEqualTo(specialtiesAfterFirst);
         assertThat(eventRepository.count()).isEqualTo(eventsAfterFirst);
@@ -213,8 +222,8 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Header roto (hoja 'Hoja1' inexistente) responde 400 y no persiste nada")
-    void importExcel_brokenHeader_returns400AndPersistsNothing() throws Exception {
+    @DisplayName("Header roto (hoja 'Hoja1' inexistente) responde 422 y no persiste nada")
+    void importExcel_brokenHeader_returns422AndPersistsNothing() throws Exception {
         long eventsBefore = eventRepository.count();
         long classroomsBefore = classroomRepository.count();
         long buildingsBefore = buildingRepository.count();
@@ -224,8 +233,8 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
                 .renameSheet("OtraHoja");
 
         mockMvc.perform(multipart("/v1/imports").file(workbook.toMultipartFile()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.title").value("Invalid file format"));
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.detail").value("Falta la hoja 'Hoja1'"));
 
         assertThat(eventRepository.count()).isEqualTo(eventsBefore);
         assertThat(classroomRepository.count()).isEqualTo(classroomsBefore);
@@ -233,22 +242,75 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("Fila 2 inválida (día inexistente) revierte también la fila 1 ya procesada: transacción única")
-    void importExcel_secondRowInvalid_rollsBackFirstRow() throws Exception {
+    @DisplayName("IMP-RN-01: una fila inválida no frena la importación: se informa y la válida se importa")
+    void importExcel_secondRowInvalid_importsTheFirst() throws Exception {
+        int year = 3104;
         DataRow validRow = uniqueRow(uniqueBuilding());
-        DataRow invalidRow = uniqueRow(uniqueBuilding()).toBuilder().day("Marciano").build();
-        seedCatalog(validRow);
-        seedCatalog(invalidRow);
-
+        SharedCatalog catalog = seedSharedCatalog(validRow, year);
+        seedSubjectWithoutEvent(validRow, catalog.plan(), year);
+        DataRow invalidRow = otherSubjectSameRoom(validRow).toBuilder().day("Marciano").endTime(700).build();
         long eventsBefore = eventRepository.count();
 
-        var workbook = ExcelTestWorkbooks.validTemplate().withDataRow(validRow).withDataRow(invalidRow);
+        mockMvc.perform(multipart("/v1/imports").file(ExcelTestWorkbooks.validTemplate(year)
+                        .withDataRow(validRow).withDataRow(invalidRow).toMultipartFile()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalRows").value(2))
+                .andExpect(jsonPath("$.importedRows").value(1))
+                .andExpect(jsonPath("$.issues[0].row").value(8))
+                .andExpect(jsonPath("$.issues[0].column").value("Día"))
+                .andExpect(jsonPath("$.issues[0].value").value("Marciano"))
+                .andExpect(jsonPath("$.issues[0].severity").value("ERROR"))
+                .andExpect(jsonPath("$.issues[1].value").value("07:00"))
+                .andExpect(jsonPath("$.issues[1].message").value("Es anterior a la hora de inicio"));
 
-        mockMvc.perform(multipart("/v1/imports").file(workbook.toMultipartFile()))
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.title").value("Import error"));
+        assertThat(eventRepository.count()).isEqualTo(eventsBefore + 1);
+    }
+
+    @Test
+    @DisplayName("IMP-RN-02: la revisión previa informa lo mismo que después hace la importación y no guarda nada")
+    void previewExcel_persistsNothing() throws Exception {
+        int year = 3105;
+        DataRow first = uniqueRow(uniqueBuilding());
+        SharedCatalog catalog = seedSharedCatalog(first, year);
+        seedSubjectWithoutEvent(first, catalog.plan(), year);
+        DataRow overlapping = otherSubjectSameRoom(first).toBuilder().startTime(1900).endTime(2100).build();
+        seedSubjectWithoutEvent(overlapping, catalog.plan(), year);
+        DataRow otherTerm = first.toBuilder().termType("1 Cuat.").build();
+        var file = ExcelTestWorkbooks.validTemplate(year).withDataRow(first).withDataRow(overlapping)
+                .withDataRow(otherTerm).withBlankCell(6, 15).toMultipartFile("horarios.xlsx");
+        long eventsBefore = eventRepository.count();
+        long occurrencesBefore = occurrenceRepository.count();
+        long revisionsBefore = revisions();
+
+        mockMvc.perform(multipart("/v1/imports/preview").file(file))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fileName").value("horarios.xlsx"))
+                .andExpect(jsonPath("$.totalRows").value(3))
+                .andExpect(jsonPath("$.importableRows").value(1))
+                .andExpect(jsonPath("$.classrooms").value(1))
+                .andExpect(jsonPath("$.rows.length()").value(1))
+                .andExpect(jsonPath("$.rows[0].row").value(7))
+                .andExpect(jsonPath("$.rows[0].subject").value(first.subjectName()))
+                .andExpect(jsonPath("$.rows[0].enrolled").value(0))
+                .andExpect(jsonPath("$.issues.length()").value(3))
+                .andExpect(jsonPath("$.issues[0].severity").value("WARNING"))
+                .andExpect(jsonPath("$.issues[1].message").value("Se superpone con la fila 7"))
+                .andExpect(jsonPath("$.issues[2].column").value("Curso"));
 
         assertThat(eventRepository.count()).isEqualTo(eventsBefore);
+        assertThat(occurrenceRepository.count()).isEqualTo(occurrencesBefore);
+        assertThat(revisions()).isEqualTo(revisionsBefore);
+        assertThat(academicPeriodRepository.findByYearAndSemester(year, 1)).isEmpty();
+
+        mockMvc.perform(multipart("/v1/imports").file(file))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.importedRows").value(1))
+                .andExpect(jsonPath("$.issues.length()").value(3));
+        assertThat(eventRepository.count()).isEqualTo(eventsBefore + 1);
+    }
+
+    private long revisions() {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM revinfo", Long.class);
     }
 
     private record SharedCatalog(StudyPlan plan, Building building) {
@@ -289,8 +351,8 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("ING-ATOM: una fila que choca con una asignación futura responde 409 y no deja eventos creados (todo o nada)")
-    void importExcel_allocationConflict_returns409AndCreatesNoEvents() throws Exception {
+    @DisplayName("IMP-RN-01: la fila que choca con una clase ya cargada queda afuera, no crea su evento y las demás se importan")
+    void importExcel_allocationConflict_leavesTheRowOut() throws Exception {
         int year = 3101;
         DataRow blocker = uniqueRow(uniqueBuilding());
         SharedCatalog catalog = seedSharedCatalog(blocker, year);
@@ -300,14 +362,19 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(multipart("/v1/imports")
                         .file(ExcelTestWorkbooks.validTemplate(year).withDataRow(blocker).toMultipartFile()))
                 .andExpect(status().isOk());
+        DataRow free = otherSubjectSameRoom(blocker).toBuilder().startTime(800).endTime(930).build();
+        seedSubjectWithoutEvent(free, catalog.plan(), year);
         long eventsBefore = eventRepository.count();
 
-        mockMvc.perform(multipart("/v1/imports")
-                        .file(ExcelTestWorkbooks.validTemplate(year).withDataRow(clashing).toMultipartFile()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.title").value("Reallocation conflict"));
+        mockMvc.perform(multipart("/v1/imports").file(ExcelTestWorkbooks.validTemplate(year)
+                        .withDataRow(clashing).withDataRow(free).toMultipartFile()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.importedRows").value(1))
+                .andExpect(jsonPath("$.issues.length()").value(1))
+                .andExpect(jsonPath("$.issues[0].row").value(7))
+                .andExpect(jsonPath("$.issues[0].column").value("Aula"));
 
-        assertThat(eventRepository.count()).isEqualTo(eventsBefore);
+        assertThat(eventRepository.count()).isEqualTo(eventsBefore + 1);
     }
 
     @Test
@@ -362,7 +429,7 @@ class IngestIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.skippedRows()).isEmpty();
         assertThat(response.rowWarnings()).extracting(w -> w.row()).containsExactly(7, 8);
         assertThat(response.rowWarnings()).allSatisfy(w -> assertThat(w.message())
-                .contains("mismo evento").contains("no se asignó ninguna"));
+                .contains("la misma clase en otra aula").contains("se carga sin aula"));
         assertThat(eventRepository.count()).isEqualTo(eventsBefore + 1);
         Classroom firstRoom = classroomRepository
                 .findAllByRoomNumberAndDeletedAtIsNull((Integer) rowInFirstRoom.roomNumber()).getFirst();

@@ -21,7 +21,8 @@ public record RoomRequestItemFilter(
         Long derivedBuildingId,
         Boolean partiallyResolved,
         Boolean wasReturned,
-        Set<Long> restrictToBuildingIds) {
+        Set<Long> restrictToBuildingIds,
+        RoomRequestTrayCriteria tray) {
 
     public static RoomRequestItemFilter of(Set<RoomRequestType> types, Set<RoomRequestStatus> statuses,
             AcademicScope scope, Long subjectId, LocalDate dateFrom, LocalDate dateTo, boolean includePast,
@@ -32,13 +33,19 @@ public record RoomRequestItemFilter(
             DateRanges.requireNotBefore(dateTo, effectiveFrom);
         }
         return new RoomRequestItemFilter(types, statuses, scope, subjectId, effectiveFrom, dateTo, includePast,
-                requiresSpecialAssignment, derivedBuildingId, partiallyResolved, wasReturned, null);
+                requiresSpecialAssignment, derivedBuildingId, partiallyResolved, wasReturned, null,
+                RoomRequestTrayCriteria.NONE);
     }
 
     /** Recorta el resultado a los edificios a cargo del auxiliar áulico que consulta; null = sin recorte. */
     public RoomRequestItemFilter restrictedToBuildings(Set<Long> buildingIds) {
         return new RoomRequestItemFilter(types, statuses, scope, subjectId, dateFrom, dateTo, includePast,
-                requiresSpecialAssignment, derivedBuildingId, partiallyResolved, wasReturned, buildingIds);
+                requiresSpecialAssignment, derivedBuildingId, partiallyResolved, wasReturned, buildingIds, tray);
+    }
+
+    public RoomRequestItemFilter with(RoomRequestTrayCriteria newTray) {
+        return new RoomRequestItemFilter(types, statuses, scope, subjectId, dateFrom, dateTo, includePast,
+                requiresSpecialAssignment, derivedBuildingId, partiallyResolved, wasReturned, restrictToBuildingIds, newTray);
     }
 
     private static LocalDate laterOf(LocalDate dateFrom, LocalDate today) {

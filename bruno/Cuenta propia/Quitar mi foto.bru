@@ -1,0 +1,16 @@
+meta {
+  name: Quitar mi foto
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/v1/users/me/photo
+  body: none
+  auth: inherit
+}
+
+docs {
+  DELETE /v1/users/me/photo. Quita la foto o el avatar y vuelve a las
+  iniciales. 204 también si no había nada.
+}

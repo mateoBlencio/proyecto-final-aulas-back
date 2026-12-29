@@ -15,10 +15,13 @@ import ar.edu.utn.frc.siga.auth.service.RefreshTokenService;
 import ar.edu.utn.frc.siga.auth.service.RoleAssignmentService;
 import ar.edu.utn.frc.siga.auth.service.UserService;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
+import ar.edu.utn.frc.siga.common.model.AvatarStyle;
 import ar.edu.utn.frc.siga.common.util.Paging;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -70,6 +73,8 @@ public class UserServiceImpl implements UserService {
                 .enabled(true)
                 .firstName(dto.firstName())
                 .lastName(dto.lastName())
+                .avatarStyle(randomOf(AvatarStyle.offered()))
+                .avatarSeed(randomOf(AvatarStyle.SEEDS))
                 .build();
 
         User saved = userRepository.save(user);
@@ -100,6 +105,21 @@ public class UserServiceImpl implements UserService {
         }
         log.info("Usuario {}: id={}", enabled ? "habilitado" : "inhabilitado", id);
         return toDto(saved);
+    }
+
+    @Override
+    @Transactional
+    @AuditOperation(value = "Cierre de sesiones de usuario", subject = "User")
+    public void closeSessions(Long id, String currentUserEmail) {
+        User user = findExisting(id);
+        if (isSelf(user, currentUserEmail)) {
+            log.warn("Cierre de sesiones rechazado: el usuario no puede cerrar las propias, id={}", id);
+            throw new UserDomainException("No puede cerrar sus propias sesiones desde la gestión de usuarios.");
+        }
+        user.setSessionsClosedAt(Instant.now());
+        userRepository.save(user);
+        refreshTokenService.revokeAllByUserId(id);
+        log.info("Sesiones de usuario cerradas: id={}", id);
     }
 
     @Override
@@ -152,9 +172,13 @@ public class UserServiceImpl implements UserService {
         return userRepository.findBuildingIdsForUserAndRole(AuthDomainProperties.normalizeEmail(email), role);
     }
 
-    // AUTH-RN-06: nadie se inhabilita a sí mismo ni deja al sistema sin administrador habilitado
+    private static boolean isSelf(User target, String currentUserEmail) {
+        return target.getEmail().equals(AuthDomainProperties.normalizeEmail(currentUserEmail));
+    }
+
+    // AUTH-RN-04: nadie se inhabilita a sí mismo ni deja al sistema sin administrador habilitado
     private void requireDisableAllowed(User target, String currentUserEmail) {
-        if (target.getEmail().equals(AuthDomainProperties.normalizeEmail(currentUserEmail))) {
+        if (isSelf(target, currentUserEmail)) {
             log.warn("Inhabilitación rechazada: el usuario no puede inhabilitarse a sí mismo, id={}", target.getId());
             throw new UserDomainException("Users cannot disable themselves");
         }
@@ -181,6 +205,11 @@ public class UserServiceImpl implements UserService {
     private UserResponseDto toDto(User user) {
         UserResponseDto base = userMapper.toDto(user);
         return new UserResponseDto(base.id(), base.email(), base.firstName(), base.lastName(),
-                roleAssignmentComposer.composeAll(user.getRoleAssignments()));
+                roleAssignmentComposer.composeAll(user.getRoleAssignments()), user.getPhotoVersion(),
+                user.getLastLoginAt(), user.getAvatar());
+    }
+
+    private static <T> T randomOf(List<T> options) {
+        return options.get(ThreadLocalRandom.current().nextInt(options.size()));
     }
 }

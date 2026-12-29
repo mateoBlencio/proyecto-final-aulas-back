@@ -13,7 +13,9 @@ import ar.edu.utn.frc.siga.buildingactivity.model.BuildingActivity;
 import ar.edu.utn.frc.siga.buildingactivity.model.BuildingActivityType;
 import ar.edu.utn.frc.siga.buildingactivity.repository.BuildingActivityRepository;
 import ar.edu.utn.frc.siga.common.security.ScopeType;
+import ar.edu.utn.frc.siga.events.model.AcademicEvent;
 import ar.edu.utn.frc.siga.events.model.Occurrence;
+import ar.edu.utn.frc.siga.events.repository.AcademicEventRepository;
 import ar.edu.utn.frc.siga.events.repository.OccurrenceRepository;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequest;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestStatus;
@@ -56,6 +58,8 @@ class LiveUpdatesIntegrationTest extends AbstractIntegrationTest {
     private OccurrenceRepository occurrenceRepository;
     @Autowired
     private BuildingActivityRepository buildingActivityRepository;
+    @Autowired
+    private AcademicEventRepository academicEventRepository;
     @Autowired
     private RoomRequestRepository roomRequestRepository;
 
@@ -111,6 +115,19 @@ class LiveUpdatesIntegrationTest extends AbstractIntegrationTest {
 
         allocation.setClassroomId(testData.aula(buildingB).getId());
         allocationRepository.save(allocation);
+        dispatcher.flush();
+
+        assertThat(stream.getContentAsString()).contains(ALLOCATIONS);
+    }
+
+    @Test
+    @DisplayName("Modificar un evento, sin tocar sus fechas ni su aula, también avisa: el contador de Eventos depende de eso")
+    void eventChangeNotifies() throws Exception {
+        MockHttpServletResponse stream = connect(mockMvc);
+        AcademicEvent event = academicEventRepository.findById(occurrences.getFirst().getEvent().getId()).orElseThrow();
+        event.setEnrolled(event.getEnrolled() + 1);
+
+        academicEventRepository.save(event);
         dispatcher.flush();
 
         assertThat(stream.getContentAsString()).contains(ALLOCATIONS);

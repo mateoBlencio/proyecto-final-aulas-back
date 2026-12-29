@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.roomrequest.service.impl;
 
+import ar.edu.utn.frc.siga.space.service.ClassroomService;
+import ar.edu.utn.frc.siga.academic.service.CommissionService;
 import ar.edu.utn.frc.siga.academic.dto.response.SubjectResponseDto;
 import ar.edu.utn.frc.siga.academic.service.SubjectService;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomPreference;
@@ -51,13 +53,18 @@ class RoomRequestDeactivationHandlerTest {
     private RoomRequestAccessControl accessControl;
     @Mock
     private SubjectService subjectService;
+    @Mock
+    private CommissionService commissionService;
+    @Mock
+    private ClassroomService classroomService;
 
     private RoomRequestDeactivationHandler handler;
     private final List<RoomRequestItem> persisted = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
-        handler = new RoomRequestDeactivationHandler(itemRepository, accessControl, subjectService);
+        handler = new RoomRequestDeactivationHandler(itemRepository, accessControl, subjectService,
+                commissionService, classroomService);
         lenient().when(itemRepository.findOpenRequestingClassrooms(anySet(), anyCollection())).thenAnswer(inv -> {
             Collection<RoomRequestStatus> statuses = inv.getArgument(0);
             return persisted.stream().filter(i -> statuses.contains(i.getStatus())).toList();

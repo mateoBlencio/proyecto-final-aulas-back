@@ -1,5 +1,9 @@
 package ar.edu.utn.frc.siga.roomrequest.service.impl;
 
+import java.util.stream.Stream;
+import ar.edu.utn.frc.siga.roomrequest.dto.response.AssignedClassroomDto;
+import ar.edu.utn.frc.siga.roomrequest.dto.response.ClassroomOptionDto;
+import ar.edu.utn.frc.siga.academic.dto.response.CommissionResponseDto;
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.allocation.service.AllocationService;
 import ar.edu.utn.frc.siga.events.service.AcademicEventService;
@@ -51,7 +55,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -339,19 +342,35 @@ public class RoomRequestResolutionServiceImpl implements RoomRequestResolutionSe
                 .findByRoleForBuilding(SystemRole.AUXILIAR_AULICO, buildingId).stream()
                 .map(user -> new NotificationRecipient(user.firstName() + " " + user.lastName(), user.email()))
                 .toList();
-        RoomRequestItemDetailDto before = recipients.isEmpty() ? null : composer.composeDetail(item);
+        RoomRequestItemDetailDto before = composer.composeDetail(item);
 
         item.takeOverFromBuilding(reason);
 
-        eventPublisher.publishEvent(new RoomRequestItemTakenOver(UUID.randomUUID().toString(), itemId, buildingId,
-                buildingName, item.getStatus().name(), item.getRequest().getTeacherName(), reason, actor,
-                Instant.now()));
-        if (before != null) {
+        eventPublisher.publishEvent(takenOver(item, before, buildingId, buildingName, reason, actor));
+        if (!recipients.isEmpty()) {
             sendTakenOverMail(itemId, buildingName, before, item.getStatus(), reason, recipients, derivedAtMillis);
         }
 
         log.info("Pedido de aula retomado por subsecretaría: itemId={}, buildingId={}", itemId, buildingId);
         return composer.composeItem(item);
+    }
+
+    private static RoomRequestItemTakenOver takenOver(RoomRequestItem item, RoomRequestItemDetailDto before,
+                                                      Long buildingId, String buildingName, String reason, String actor) {
+        RoomRequestItemResponseDto detail = before.item();
+        String commissions = detail.commissions() == null ? "" : detail.commissions().stream()
+                .map(CommissionResponseDto::courseCode).collect(Collectors.joining(", "));
+        String subject = before.request().subject() == null ? null : before.request().subject().name();
+        String eventLabel = Stream.of(subject, commissions).filter(part -> part != null && !part.isBlank())
+                .collect(Collectors.joining(" · "));
+        Long from = detail.previousClassroom() != null ? detail.previousClassroom().id()
+                : detail.currentClassrooms() == null ? null
+                : detail.currentClassrooms().stream().findFirst().map(ClassroomOptionDto::id).orElse(null);
+        Long to = detail.assignedClassrooms() == null ? null
+                : detail.assignedClassrooms().stream().findFirst().map(AssignedClassroomDto::id).orElse(null);
+        return new RoomRequestItemTakenOver(UUID.randomUUID().toString(), item.getId(), buildingId, buildingName,
+                item.getStatus().name(), item.getRequest().getTeacherName(), reason, actor, Instant.now(),
+                eventLabel.isEmpty() ? null : eventLabel, detail.date(), detail.startTime(), detail.endTime(), from, to);
     }
 
     private void sendTakenOverMail(Long itemId, String buildingName, RoomRequestItemDetailDto detail,
@@ -404,7 +423,8 @@ public class RoomRequestResolutionServiceImpl implements RoomRequestResolutionSe
         }
 
         Instant now = Instant.now();
-        item.notifyTeacher(actor, now, deadlineCalculator.calculate(now, eventStart(item)));
+        item.notifyTeacher(actor, now, deadlineCalculator.calculate(now,
+                AcceptanceDeadlineCalculator.eventStart(item, occurrenceResolver)));
 
         // El mail sale después del commit (RoomRequestNotifiedMailListener): un fallo al enviarlo no revierte el estado.
         eventPublisher.publishEvent(new RoomRequestItemNotified(itemId, item.getNotificationRound(), actor));
@@ -487,16 +507,5 @@ public class RoomRequestResolutionServiceImpl implements RoomRequestResolutionSe
             return occurrenceResolver.nextClassDate(item).isPresent();
         }
         return item.getDate() != null && !item.getDate().isBefore(LocalDate.now(AcceptanceDeadlineCalculator.ZONE));
-    }
-
-    /** Inicio del evento en hora local; para un cambio regular, el de la próxima clase. Nulo si no hay. */
-    private LocalDateTime eventStart(RoomRequestItem item) {
-        if (item.getStartTime() == null) {
-            return null;
-        }
-        LocalDate date = item.getRequest().getType() == RoomRequestType.REGULAR_ROOM_CHANGE
-                ? occurrenceResolver.nextClassDate(item).orElse(null)
-                : item.getDate();
-        return date == null ? null : date.atTime(item.getStartTime());
     }
 }

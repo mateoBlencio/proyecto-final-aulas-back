@@ -46,7 +46,7 @@ class OccurrenceBoardCacheTest {
 
     private static OccurrenceBoardCache.Key key(LocalDate from, Set<OccurrenceIssueType> issues) {
         return new OccurrenceBoardCache.Key(BuildingScope.unrestricted(), from, from.plusMonths(6), true, issues,
-                null, null, null);
+                null, null, null, null, null, null);
     }
 
     private static OccurrenceBoardCache.Key key(LocalDate from) {
@@ -137,7 +137,7 @@ class OccurrenceBoardCacheTest {
     void writeCommittedDuringLoadDiscardsResult() throws Exception {
         CountDownLatch loading = new CountDownLatch(1);
         CountDownLatch written = new CountDownLatch(1);
-        List<OccurrenceBoardEventDto> stale = List.of(new OccurrenceBoardEventDto(null, null, List.of()));
+        List<OccurrenceBoardEventDto> stale = List.of(new OccurrenceBoardEventDto(null, null, List.of(), null, List.of(), null, 0));
         Future<List<OccurrenceBoardEventDto>> reader = executor.submit(() -> cache.get(key(FROM), () -> {
             loads.incrementAndGet();
             loading.countDown();

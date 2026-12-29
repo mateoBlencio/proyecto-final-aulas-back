@@ -1,0 +1,21 @@
+meta {
+  name: Ver foto de un usuario
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/v1/users/:id/photo
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 1
+}
+
+docs {
+  GET /v1/users/{id}/photo. Cualquier usuario autenticado.
+  image/jpeg con ETag y Cache-Control: no-cache, private. 304 si If-None-Match
+  coincide. 404 si el usuario no existe o no tiene foto.
+}

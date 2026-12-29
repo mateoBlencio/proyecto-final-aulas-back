@@ -44,7 +44,8 @@ class ClassroomDeactivationCoordinatorTest {
     }
 
     private static AffectedRoomRequestDto affected(long itemId) {
-        return new AffectedRoomRequestDto(itemId, itemId + 100, "NEW", "Ada Lovelace", "Fisica I", List.of(1L));
+        return new AffectedRoomRequestDto(itemId, itemId + 100, "NEW", "Ada Lovelace", "Fisica I", "2K3",
+                List.of(1L), List.of());
     }
 
     @Test
@@ -55,8 +56,9 @@ class ClassroomDeactivationCoordinatorTest {
         when(roomRequestHandler.apply(deactivation))
                 .thenReturn(new DeactivationImpactDto(0, 0, 2, List.of(affected(10L), affected(11L))));
 
-        DeactivationImpactDto impact = coordinator.apply(DeactivationTarget.BUILDING, Set.of(1L, 2L));
+        DeactivationImpactDto impact = coordinator.apply(DeactivationTarget.BUILDING, Set.of(1L, 2L), 2);
 
+        assertThat(impact.classrooms()).isEqualTo(2);
         assertThat(impact.releasedClasses()).isEqualTo(3);
         assertThat(impact.mergedClasses()).isEqualTo(2);
         assertThat(impact.affectedRoomRequests()).isEqualTo(2);
@@ -70,9 +72,9 @@ class ClassroomDeactivationCoordinatorTest {
         when(allocationHandler.preview(deactivation)).thenReturn(new DeactivationImpactDto(1, 0, 0, List.of()));
         when(roomRequestHandler.preview(deactivation)).thenReturn(new DeactivationImpactDto(0, 0, 1, List.of()));
 
-        DeactivationImpactDto impact = coordinator.preview(DeactivationTarget.CLASSROOM, Set.of(7L));
+        DeactivationImpactDto impact = coordinator.preview(DeactivationTarget.CLASSROOM, Set.of(7L), 1);
 
-        assertThat(impact).isEqualTo(new DeactivationImpactDto(1, 0, 1, List.of()));
+        assertThat(impact).isEqualTo(new DeactivationImpactDto(1, 1, 0, 1, List.of()));
         verify(allocationHandler).preview(deactivation);
         verify(roomRequestHandler).preview(deactivation);
         verify(allocationHandler, never()).apply(deactivation);
@@ -81,8 +83,8 @@ class ClassroomDeactivationCoordinatorTest {
     @Test
     @DisplayName("con ids vacios devuelve EMPTY y no llama a ningun handler")
     void idsVaciosNoLlamanAHandlers() {
-        assertThat(coordinator.apply(DeactivationTarget.BUILDING, Set.of())).isSameAs(DeactivationImpactDto.EMPTY);
-        assertThat(coordinator.preview(DeactivationTarget.BUILDING, Set.of())).isSameAs(DeactivationImpactDto.EMPTY);
+        assertThat(coordinator.apply(DeactivationTarget.BUILDING, Set.of(), 0)).isEqualTo(DeactivationImpactDto.EMPTY);
+        assertThat(coordinator.preview(DeactivationTarget.BUILDING, Set.of(), 0)).isEqualTo(DeactivationImpactDto.EMPTY);
 
         verifyNoInteractions(allocationHandler, roomRequestHandler);
     }
@@ -92,6 +94,6 @@ class ClassroomDeactivationCoordinatorTest {
     void sinHandlers() {
         when(provider.orderedStream()).thenAnswer(inv -> Stream.empty());
 
-        assertThat(coordinator.apply(DeactivationTarget.CLASSROOM, Set.of(1L))).isEqualTo(DeactivationImpactDto.EMPTY);
+        assertThat(coordinator.apply(DeactivationTarget.CLASSROOM, Set.of(1L), 0)).isEqualTo(DeactivationImpactDto.EMPTY);
     }
 }

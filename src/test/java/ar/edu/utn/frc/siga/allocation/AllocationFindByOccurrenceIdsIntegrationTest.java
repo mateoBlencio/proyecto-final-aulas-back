@@ -7,6 +7,7 @@ import ar.edu.utn.frc.siga.events.dto.request.CreateRecurringEventRequestDto;
 import ar.edu.utn.frc.siga.events.service.AcademicEventService;
 import ar.edu.utn.frc.siga.space.model.Classroom;
 import ar.edu.utn.frc.siga.testsupport.IntegrationTestData;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,15 @@ class AllocationFindByOccurrenceIdsIntegrationTest extends AbstractIntegrationTe
     private AllocationRepository allocationRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    private long seededFrom;
+
+    // Left in place, the overlapping allocations slow down every later query over that date.
+    @AfterEach
+    void deleteSeededRows() {
+        jdbcTemplate.update("DELETE FROM asignacion_aula WHERE id_ocurrencia BETWEEN ? AND ?", seededFrom, seededFrom + OCCURRENCES - 1);
+        jdbcTemplate.update("DELETE FROM ocurrencia WHERE id_ocurrencia BETWEEN ? AND ?", seededFrom, seededFrom + OCCURRENCES - 1);
+    }
 
     @Test
     @DisplayName("más de 65.535 ids no lanza excepción y devuelve exactamente las asignaciones existentes")
@@ -100,6 +110,7 @@ class AllocationFindByOccurrenceIdsIntegrationTest extends AbstractIntegrationTe
                 "INSERT INTO asignacion_aula (id_asignacion, id_ocurrencia, id_aula, origen)"
                         + " SELECT g, g, ?, 'SYSACAD' FROM generate_series(?::bigint, ?::bigint) g WHERE g % 3 = 0",
                 classroom.getId(), firstId, firstId + OCCURRENCES - 1);
+        seededFrom = firstId;
         return firstId;
     }
 }

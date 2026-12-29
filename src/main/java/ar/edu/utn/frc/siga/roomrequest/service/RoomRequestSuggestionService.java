@@ -7,7 +7,7 @@ import java.util.Collection;
 
 public interface RoomRequestSuggestionService {
 
-    RoomRequestSuggestionResponseDto suggest(Long itemId, Collection<Long> excludedClassroomIds, String actor);
+    RoomRequestSuggestionResponseDto suggest(Long itemId, Collection<Long> excludedClassroomIds, int limit, String actor);
 
     RoomRequestItemResponseDto confirm(Long itemId, String suggestionId, String reason, String actor);
 }

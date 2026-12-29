@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.space.service.impl;
 
+import ar.edu.utn.frc.siga.space.dto.response.ActivationImpactDto;
 import ar.edu.utn.frc.siga.audit.AuditOperation;
 import ar.edu.utn.frc.siga.space.dto.ClassroomFilter;
 import ar.edu.utn.frc.siga.space.dto.request.ClassroomDetailsUpdateDto;
@@ -96,8 +97,14 @@ public class ClassroomServiceImpl implements ClassroomService {
         Classroom entity = classroomMapper.toEntity(dto);
         entity.setBuilding(building);
         entity.setClassroomType(classroomType);
+        entity.setObservations(dto.observations());
+        PermissionMode mode = dto.permissionMode() == null ? PermissionMode.ALL
+                : normalizePermissionMode(dto.permissionMode(), dto.permissionTargets());
+        entity.setPermissionMode(mode);
 
         Classroom saved = classroomRepository.save(entity);
+        classroomFeatureWriter.applyResources(saved, dto.resources());
+        classroomFeatureWriter.applyPermissions(saved, mode, dto.permissionTargets());
         log.info("Aula creada: id={}, roomNumber={}", saved.getId(), saved.getRoomNumber());
         return classroomMapper.toDto(saved);
     }
@@ -271,7 +278,7 @@ public class ClassroomServiceImpl implements ClassroomService {
         log.debug("Eliminando (soft-delete) aula: id={}", id);
         Classroom classroom = scopedClassroom.requireActiveInScope(id, Permission.CLASSROOM_DELETE);
         classroomRepository.softDelete(classroom);
-        deactivationCoordinator.apply(DeactivationTarget.CLASSROOM, Set.of(id));
+        deactivationCoordinator.apply(DeactivationTarget.CLASSROOM, Set.of(id), 1);
         log.info("Aula eliminada: id={}", id);
     }
 
@@ -291,7 +298,8 @@ public class ClassroomServiceImpl implements ClassroomService {
                 .isPresent();
         if (taken) {
             log.warn("Operación sobre aula rechazada: roomNumber '{}' ya existe en el edificio {}", roomNumber, building.getId());
-            throw new SpaceDomainException("Ya existe un aula con el número " + roomNumber + " en el edificio.");
+            throw new SpaceDomainException("Ya existe un aula con el número " + roomNumber + " en el edificio.",
+                    "roomNumber", "Ya existe en " + building.getName());
         }
     }
 
@@ -300,14 +308,27 @@ public class ClassroomServiceImpl implements ClassroomService {
     @AuditOperation(value = "Baja de aula", subject = "Classroom")
     public DeactivationImpactDto deactivate(Long id) {
         Classroom classroom = scopedClassroom.requireAnyInScope(id, Permission.CLASSROOM_ACTIVATE);
+        int offered = classroom.isAvailable() ? 1 : 0;
         classroomRepository.softDelete(classroom);
-        return deactivationCoordinator.apply(DeactivationTarget.CLASSROOM, Set.of(id));
+        return deactivationCoordinator.apply(DeactivationTarget.CLASSROOM, Set.of(id), offered);
     }
 
     @Override
     public DeactivationImpactDto deactivationImpact(Long id) {
-        scopedClassroom.requireAnyInScope(id, Permission.CLASSROOM_ACTIVATE);
-        return deactivationCoordinator.preview(DeactivationTarget.CLASSROOM, Set.of(id));
+        Classroom classroom = scopedClassroom.requireAnyInScope(id, Permission.CLASSROOM_ACTIVATE);
+        return deactivationCoordinator.preview(DeactivationTarget.CLASSROOM, Set.of(id),
+                classroom.isAvailable() ? 1 : 0);
+    }
+
+    @Override
+    public ActivationImpactDto activationImpact(Long id) {
+        Classroom classroom = scopedClassroom.requireAnyInScope(id, Permission.CLASSROOM_ACTIVATE);
+        if (classroom.isAvailable()) {
+            return ActivationImpactDto.NOTHING;
+        }
+        boolean offered = classroom.getBuilding().isAvailable();
+        return new ActivationImpactDto(offered ? 1 : 0, offered ? 0 : 1,
+                deactivationCoordinator.countClassesWithoutRoom(Set.of(id)));
     }
 
     @Override

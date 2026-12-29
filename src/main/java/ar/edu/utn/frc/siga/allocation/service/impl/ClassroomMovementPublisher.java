@@ -14,12 +14,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import ar.edu.utn.frc.siga.allocation.repository.RoomChangeRepository;
+import ar.edu.utn.frc.siga.allocation.repository.RoomChangeRepository.Move;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Junta los cambios de aula de toda la transacción y publica un único {@link ClassroomMovements} antes del commit.
@@ -30,7 +34,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class ClassroomMovementPublisher {
 
+    private static final Set<AllocationSource> MADE_BY_PEOPLE = Set.of(AllocationSource.MANUAL, AllocationSource.AUTOMATIC);
+
     private final ApplicationEventPublisher eventPublisher;
+    private final RoomChangeRepository roomChangeRepository;
 
     void publish(AllocationSource source, String reason, List<Change> changes) {
         if (changes.isEmpty() || SystemScope.isActive()) return;
@@ -83,8 +90,16 @@ class ClassroomMovementPublisher {
     private void publishPending(Pending pending) {
         List<Change> merged = pending.mergedChanges();
         if (merged.isEmpty()) return;
+        Instant now = Instant.now();
+        if (MADE_BY_PEOPLE.contains(pending.source)) {
+            Set<Move> moves = merged.stream()
+                    .filter(change -> change.fromClassroomId() != null && change.toClassroomId() != null)
+                    .map(change -> new Move(change.eventId(), change.fromClassroomId(), change.toClassroomId()))
+                    .collect(Collectors.toSet());
+            roomChangeRepository.record(pending.operationId, pending.actor, now, moves);
+        }
         eventPublisher.publishEvent(new ClassroomMovements(pending.operationId, pending.actor, pending.source,
-                pending.reason, Instant.now(), merged));
+                pending.reason, now, merged));
     }
 
     private static final class Pending {

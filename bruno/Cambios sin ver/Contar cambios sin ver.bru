@@ -1,0 +1,22 @@
+meta {
+  name: Contar cambios sin ver
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/unseen-changes
+  body: none
+  auth: inherit
+}
+
+docs {
+  GET /v1/unseen-changes. Requiere sesión.
+  Respuesta: { "allocations": n|null, "events": n|null }, contados desde la última visita a
+  cada pantalla. Null si el usuario no puede verla (PERM_ALLOCATION_READ y PERM_CONFLICT_READ).
+  allocations: eventos con aula asignada, cambiada o liberada.
+  events: eventos creados, modificados o con cambio de aula.
+  Cada evento cuenta una vez, sin los cambios propios, hasta 100 (100 significa 100 o más).
+  Con alcance por edificio: cambios de aula que salen o entran, y eventos con aula ahí.
+  Quien nunca entró cuenta desde el despliegue, o desde el alta de su usuario si es posterior.
+}

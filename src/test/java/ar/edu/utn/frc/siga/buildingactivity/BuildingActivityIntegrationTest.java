@@ -106,8 +106,7 @@ class BuildingActivityIntegrationTest extends AbstractIntegrationTest {
         JsonNode activity = firstActivity(s.auxiliary());
         assertThat(activity.at("/building/id").asLong()).isEqualTo(s.building().getId());
         assertThat(activity.at("/source").asText()).isEqualTo("MANUAL");
-        JsonNode line = activity.at("/lines/0");
-        assertThat(line.at("/occurrenceId").asLong()).isEqualTo(s.occurrence().getId());
+        JsonNode line = activity;
         assertThat(line.at("/date").asText()).isEqualTo(s.date().toString());
         assertThat(line.at("/startTime").asText()).startsWith("08:00");
         assertThat(line.at("/endTime").asText()).startsWith("09:30");
@@ -130,76 +129,14 @@ class BuildingActivityIntegrationTest extends AbstractIntegrationTest {
         assertThat(unseenCount(mockMvc)).isEqualTo(actorBefore);
         assertThat(firstActivity(s.auxiliary()).at("/seen").asBoolean()).isFalse();
 
-        long lastSeenId = firstActivity(s.auxiliary()).at("/id").asLong();
+        long rowId = firstActivity(s.auxiliary()).at("/id").asLong();
         s.auxiliary().perform(post("/v1/building-activity/seen")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lastSeenId\":" + lastSeenId + "}"))
+                        .content("{\"ids\":[" + rowId + "]}"))
                 .andExpect(status().isNoContent());
 
         assertThat(unseenCount(s.auxiliary())).isZero();
         assertThat(firstActivity(s.auxiliary()).at("/seen").asBoolean()).isTrue();
-
-        s.auxiliary().perform(post("/v1/building-activity/seen")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lastSeenId\":1}"))
-                .andExpect(status().isNoContent());
-        assertThat(unseenCount(s.auxiliary())).isZero();
-    }
-
-    @Test
-    @DisplayName("POST /seen con un lastSeenId gigante da 204, se acota al maximo en alcance y la actividad posterior sigue contando")
-    void hugeLastSeenIdIsCappedAndLaterActivityStillCounts() throws Exception {
-        Building building = testData.edificio();
-        String email = "aux-" + IntegrationTestData.nextSeq() + "@frc.utn.edu.ar";
-        MockMvc auxiliary = mockMvcAsScoped(email, SystemRole.AUXILIAR_AULICO, ScopeType.BUILDING, building.getId());
-        long first = seedActivity(building, "B1", "otro@frc.utn.edu.ar", AllocationSource.MANUAL, "2026-10-10T10:00:00Z", 1);
-        assertThat(unseenCount(auxiliary)).isEqualTo(1);
-
-        auxiliary.perform(post("/v1/building-activity/seen")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lastSeenId\":9000000000000}"))
-                .andExpect(status().isNoContent());
-
-        assertThat(lastSeenIdOf(email)).isEqualTo(first);
-        assertThat(unseenCount(auxiliary)).isZero();
-        seedActivity(building, "B2", "otro@frc.utn.edu.ar", AllocationSource.MANUAL, "2026-10-11T10:00:00Z", 1);
-        assertThat(unseenCount(auxiliary)).isEqualTo(1);
-    }
-
-    @Test
-    @DisplayName("POST /seen con un lastSeenId gigante y sin actividad en alcance da 204 y no guarda marca de agua")
-    void hugeLastSeenIdWithoutActivityInScopeStoresNothing() throws Exception {
-        Building building = testData.edificio();
-        String email = "aux-" + IntegrationTestData.nextSeq() + "@frc.utn.edu.ar";
-        MockMvc auxiliary = mockMvcAsScoped(email, SystemRole.AUXILIAR_AULICO, ScopeType.BUILDING, building.getId());
-
-        auxiliary.perform(post("/v1/building-activity/seen")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lastSeenId\":9000000000000}"))
-                .andExpect(status().isNoContent());
-
-        assertThat(lastSeenIdOf(email)).isNull();
-        seedActivity(building, "B1", "otro@frc.utn.edu.ar", AllocationSource.MANUAL, "2026-10-10T10:00:00Z", 1);
-        assertThat(unseenCount(auxiliary)).isEqualTo(1);
-    }
-
-    @Test
-    @DisplayName("from y to son dias de Buenos Aires: una actividad de 2026-03-10T02:00Z cae el 9 y no el 10")
-    void dateFiltersUseTheLocalDay() throws Exception {
-        Building building = testData.edificio();
-        MockMvc auxiliary = auxiliaryOf(building);
-        seedActivity(building, "TZ", "otro@frc.utn.edu.ar", AllocationSource.MANUAL, "2026-03-10T02:00:00Z", 1);
-
-        assertThat(listBuildingNames(auxiliary, null, "from", "2026-03-10")).isEmpty();
-        assertThat(listBuildingNames(auxiliary, null, "from", "2026-03-09")).containsExactly("TZ");
-        assertThat(listBuildingNames(auxiliary, null, "to", "2026-03-09")).containsExactly("TZ");
-        assertThat(listBuildingNames(auxiliary, null, "to", "2026-03-08")).isEmpty();
-    }
-
-    private Long lastSeenIdOf(String email) {
-        List<Long> rows = jdbcTemplate.queryForList(
-                "select id_ultima_actividad from actividad_edificio_visto where usuario = ?", Long.class, email);
-        return rows.isEmpty() ? null : rows.getFirst();
     }
 
     @Test
@@ -213,10 +150,10 @@ class BuildingActivityIntegrationTest extends AbstractIntegrationTest {
         awaitActivities(s.building().getId(), 1);
 
         assertThat(unseenCount(otherAuxiliary)).isZero();
-        otherAuxiliary.perform(get("/v1/building-activity"))
+        otherAuxiliary.perform(get("/v1/building-activity").param("tab", "UPCOMING"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isEmpty());
-        otherAuxiliary.perform(get("/v1/building-activity").param("buildingId", s.building().getId().toString()))
+        otherAuxiliary.perform(get("/v1/building-activity").param("tab", "UPCOMING").param("buildingId", s.building().getId().toString()))
                 .andExpect(status().isForbidden());
     }
 
@@ -257,9 +194,7 @@ class BuildingActivityIntegrationTest extends AbstractIntegrationTest {
         await().during(Duration.ofSeconds(2)).atMost(TIMEOUT)
                 .untilAsserted(() -> assertThat(activitiesIn(s.building().getId())).isEqualTo(1));
         JsonNode activity = firstActivity(s.auxiliary());
-        assertThat(activity.at("/lines")).hasSize(1);
-        JsonNode line = activity.at("/lines/0");
-        assertThat(line.at("/occurrenceId").asLong()).isEqualTo(occurrenceId);
+        JsonNode line = activity;
         assertThat(line.at("/fromClassroom/id").asLong()).isEqualTo(s.from().getId());
         assertThat(line.at("/toClassroom/id").asLong()).isEqualTo(s.to().getId());
     }
@@ -281,9 +216,8 @@ class BuildingActivityIntegrationTest extends AbstractIntegrationTest {
         await().during(Duration.ofSeconds(2)).atMost(TIMEOUT)
                 .untilAsserted(() -> assertThat(activitiesIn(building.getId())).isEqualTo(2));
         JsonNode newest = firstActivity(auxiliary);
-        assertThat(newest.at("/lines")).hasSize(1);
-        assertThat(newest.at("/lines/0/fromClassroom/id").asLong()).isEqualTo(first.getId());
-        assertThat(newest.at("/lines/0/toClassroom/id").asLong()).isEqualTo(second.getId());
+        assertThat(newest.at("/fromClassroom/id").asLong()).isEqualTo(first.getId());
+        assertThat(newest.at("/toClassroom/id").asLong()).isEqualTo(second.getId());
     }
 
     @Test
@@ -304,9 +238,8 @@ class BuildingActivityIntegrationTest extends AbstractIntegrationTest {
         awaitActivities(building.getId(), 2);
         await().during(Duration.ofSeconds(2)).atMost(TIMEOUT)
                 .untilAsserted(() -> assertThat(activitiesIn(building.getId())).isEqualTo(2));
-        JsonNode newest = firstActivity(auxiliary);
         List<String> lines = new java.util.ArrayList<>();
-        newest.at("/lines").forEach(l -> lines.add(l.at("/fromClassroom/id").asText("-") + ">"
+        rows(auxiliary, "UPCOMING").forEach(l -> lines.add(l.at("/fromClassroom/id").asText("-") + ">"
                 + l.at("/toClassroom/id").asText("-")));
         assertThat(lines).contains(a1.getId() + ">" + b1.getId());
         assertThat(lines).anyMatch(l -> l.endsWith(">" + b2.getId()));
@@ -320,53 +253,41 @@ class BuildingActivityIntegrationTest extends AbstractIntegrationTest {
         MockMvc auxiliary = auxiliaryOf(building);
         MockMvc otherAuxiliary = auxiliaryOf(testData.edificio());
 
-        publishInTransaction(takenOver(building));
+        Classroom room = testData.aula(building);
+        publishInTransaction(takenOver(building, room.getId()));
         awaitActivities(building.getId(), 1);
 
-        JsonNode entry = firstActivity(auxiliary);
+        JsonNode entry = rows(auxiliary, "TAKEN_OVER").get(0);
         assertThat(entry.at("/type").asText()).isEqualTo("ROOM_REQUEST_TAKEN_OVER");
         assertThat(entry.at("/building/id").asLong()).isEqualTo(building.getId());
         assertThat(entry.at("/source").asText()).isEqualTo("MANUAL");
         assertThat(entry.at("/reason").asText()).isEqualTo("lo resuelve subsecretaría");
-        assertThat(entry.at("/lines")).isEmpty();
+        assertThat(entry.at("/eventLabel").asText()).isEqualTo("Física I · 1K1");
+        assertThat(entry.at("/date").asText()).isEqualTo("2027-03-15");
+        assertThat(entry.at("/toClassroom/id").asLong()).isEqualTo(room.getId());
+        assertThat(entry.at("/fromClassroom").isNull()).isTrue();
         assertThat(entry.at("/roomRequestItem/id").asLong()).isEqualTo(77L);
         assertThat(entry.at("/roomRequestItem/status").asText()).isEqualTo("IN_EVALUATION");
         assertThat(entry.at("/roomRequestItem/teacherName").asText()).isEqualTo("Ada Lovelace");
         assertThat(unseenCount(auxiliary)).isEqualTo(1);
         assertThat(unseenCount(otherAuxiliary)).isZero();
-        otherAuxiliary.perform(get("/v1/building-activity"))
+        otherAuxiliary.perform(get("/v1/building-activity").param("tab", "UPCOMING"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isEmpty());
 
         auxiliary.perform(post("/v1/building-activity/seen")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lastSeenId\":" + entry.at("/id").asLong() + "}"))
+                        .content("{\"ids\":[" + entry.at("/id").asLong() + "]}"))
                 .andExpect(status().isNoContent());
 
         assertThat(unseenCount(auxiliary)).isZero();
     }
 
     @Test
-    @DisplayName("type filtra entre retomados y cambios de aula, y los cambios de aula vienen como ALLOCATION_CHANGE")
-    void typeFilterSplitsTakeOverFromAllocationChange() throws Exception {
-        Scenario s = scenario();
-        reallocate(s);
-        awaitActivities(s.building().getId(), 1);
-        publishInTransaction(takenOver(s.building()));
-        awaitActivities(s.building().getId(), 2);
-
-        assertThat(listTypes(s.auxiliary(), null)).containsExactlyInAnyOrder("ALLOCATION_CHANGE", "ROOM_REQUEST_TAKEN_OVER");
-        assertThat(listTypes(s.auxiliary(), "ALLOCATION_CHANGE")).containsExactly("ALLOCATION_CHANGE");
-        assertThat(listTypes(s.auxiliary(), "ROOM_REQUEST_TAKEN_OVER")).containsExactly("ROOM_REQUEST_TAKEN_OVER");
-        s.auxiliary().perform(get("/v1/building-activity").param("type", "OTRO"))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     @DisplayName("el mismo retomado reentregado no duplica la entrada")
     void redeliveredTakeOverDoesNotDuplicate() throws Exception {
         Building building = testData.edificio();
-        RoomRequestItemTakenOver event = takenOver(building);
+        RoomRequestItemTakenOver event = takenOver(building, null);
 
         publishInTransaction(event);
         awaitActivities(building.getId(), 1);
@@ -376,114 +297,10 @@ class BuildingActivityIntegrationTest extends AbstractIntegrationTest {
                 .untilAsserted(() -> assertThat(activitiesIn(building.getId())).isEqualTo(1));
     }
 
-    private RoomRequestItemTakenOver takenOver(Building building) {
+    private RoomRequestItemTakenOver takenOver(Building building, Long toClassroomId) {
         return new RoomRequestItemTakenOver(UUID.randomUUID().toString(), 77L, building.getId(), building.getName(),
-                "IN_EVALUATION", "Ada Lovelace", "lo resuelve subsecretaría", "sub@frc.utn.edu.ar", Instant.now());
-    }
-
-    private List<String> listTypes(MockMvc client, String type) throws Exception {
-        var request = get("/v1/building-activity");
-        if (type != null) {
-            request.param("type", type);
-        }
-        String body = client.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        List<String> types = new java.util.ArrayList<>();
-        objectMapper.readTree(body).get("content").forEach(n -> types.add(n.at("/type").asText()));
-        return types;
-    }
-
-    @Test
-    @DisplayName("sort ordena por cada campo permitido, sin sort es occurredAt desc y un campo invalido da 400")
-    void sortsByAllowedFields() throws Exception {
-        Building building = testData.edificio();
-        MockMvc auxiliary = auxiliaryOf(building);
-        seedActivity(building, "B", "carlos@frc.utn.edu.ar", AllocationSource.MANUAL, "2026-10-10T10:00:00Z", 3);
-        seedActivity(building, "A", "ana.lopez@frc.utn.edu.ar", AllocationSource.AUTOMATIC, "2026-10-10T11:00:00Z", 1);
-        seedActivity(building, "C", "zoe@frc.utn.edu.ar", AllocationSource.MANUAL, "2026-10-10T12:00:00Z", 2);
-
-        assertThat(listBuildingNames(auxiliary, null)).containsExactly("C", "A", "B");
-        assertThat(listBuildingNames(auxiliary, "occurredAt,asc")).containsExactly("B", "A", "C");
-        assertThat(listBuildingNames(auxiliary, "buildingName,asc")).containsExactly("A", "B", "C");
-        assertThat(listBuildingNames(auxiliary, "actor,desc")).containsExactly("C", "B", "A");
-        assertThat(listBuildingNames(auxiliary, "lineCount,desc")).containsExactly("B", "C", "A");
-        assertThat(listBuildingNames(auxiliary, "lineCount,asc")).containsExactly("A", "C", "B");
-
-        auxiliary.perform(get("/v1/building-activity").param("sort", "lines,asc"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("lines")));
-    }
-
-    @Test
-    @DisplayName("source, seen y actor filtran y se combinan; el total de la pagina respeta el filtro")
-    void filtersBySourceSeenAndActor() throws Exception {
-        Building building = testData.edificio();
-        MockMvc auxiliary = auxiliaryOf(building);
-        seedActivity(building, "B", "carlos@frc.utn.edu.ar", AllocationSource.MANUAL, "2026-10-10T10:00:00Z", 3);
-        long middleId = seedActivity(building, "A", "Ana.Lopez@frc.utn.edu.ar", AllocationSource.AUTOMATIC,
-                "2026-10-10T11:00:00Z", 1);
-        seedActivity(building, "C", "zoe@frc.utn.edu.ar", AllocationSource.MANUAL, "2026-10-10T12:00:00Z", 2);
-
-        assertThat(listBuildingNames(auxiliary, null, "source", "AUTOMATIC")).containsExactly("A");
-        assertThat(listBuildingNames(auxiliary, null, "actor", "ANA.lo")).containsExactly("A");
-        assertThat(listBuildingNames(auxiliary, null, "actor", "%")).isEmpty();
-        assertThat(listBuildingNames(auxiliary, null, "source", "MANUAL", "actor", "zoe")).containsExactly("C");
-        assertThat(listBuildingNames(auxiliary, null, "seen", "true")).isEmpty();
-        assertThat(listBuildingNames(auxiliary, null, "seen", "false")).containsExactly("C", "A", "B");
-
-        auxiliary.perform(post("/v1/building-activity/seen")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lastSeenId\":" + middleId + "}"))
-                .andExpect(status().isNoContent());
-
-        assertThat(listBuildingNames(auxiliary, null, "seen", "true")).containsExactly("A", "B");
-        assertThat(listBuildingNames(auxiliary, null, "seen", "false")).containsExactly("C");
-        assertThat(listBuildingNames(auxiliary, null, "seen", "true", "source", "MANUAL")).containsExactly("B");
-        auxiliary.perform(get("/v1/building-activity").param("seen", "false").param("size", "1"))
-                .andExpect(jsonPath("$.page.totalElements").value(1));
-    }
-
-    @Test
-    @DisplayName("actorFullName trae nombre y apellido del usuario y es null si el actor no existe; actor no cambia")
-    void exposesActorFullName() throws Exception {
-        Building building = testData.edificio();
-        MockMvc auxiliary = auxiliaryOf(building);
-        String known = "known-" + IntegrationTestData.nextSeq() + "@frc.utn.edu.ar";
-        mockMvcAs(known, SystemRole.ADMINISTRADOR);
-        String unknown = "ghost-" + IntegrationTestData.nextSeq() + "@frc.utn.edu.ar";
-        seedActivity(building, "A", known, AllocationSource.MANUAL, "2026-10-10T10:00:00Z", 1);
-        seedActivity(building, "B", unknown, AllocationSource.MANUAL, "2026-10-10T11:00:00Z", 1);
-
-        String body = auxiliary.perform(get("/v1/building-activity").param("sort", "occurredAt,asc"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-
-        JsonNode content = objectMapper.readTree(body).get("content");
-        assertThat(content.get(0).get("actor").asText()).isEqualTo(known);
-        assertThat(content.get(0).get("actorFullName").asText()).isEqualTo("Fixture User");
-        assertThat(content.get(1).get("actor").asText()).isEqualTo(unknown);
-        assertThat(content.get(1).get("actorFullName").isNull()).isTrue();
-    }
-
-    private long seedActivity(Building building, String name, String actor, AllocationSource source, String occurredAt,
-                              int lineCount) {
-        String lines = "[" + String.join(",", java.util.Collections.nCopies(lineCount, "{\"occurrenceId\":1}")) + "]";
-        return jdbcTemplate.queryForObject(
-                "insert into actividad_edificio (id_edificio, nombre_edificio, operacion_id, usuario, origen, ocurrido_en, lineas)"
-                        + " values (?, ?, ?, ?, ?, ?::timestamptz, ?::jsonb) returning id_actividad_edificio",
-                Long.class, building.getId(), name, UUID.randomUUID().toString(), actor, source.name(), occurredAt, lines);
-    }
-
-    private List<String> listBuildingNames(MockMvc client, String sort, String... filters) throws Exception {
-        var request = get("/v1/building-activity");
-        if (sort != null) {
-            request.param("sort", sort);
-        }
-        for (int i = 0; i < filters.length; i += 2) {
-            request.param(filters[i], filters[i + 1]);
-        }
-        String body = client.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        List<String> names = new java.util.ArrayList<>();
-        objectMapper.readTree(body).get("content").forEach(n -> names.add(n.at("/building/name").asText()));
-        return names;
+                "IN_EVALUATION", "Ada Lovelace", "lo resuelve subsecretaría", "sub@frc.utn.edu.ar", Instant.now(), "Física I · 1K1",
+                LocalDate.of(2027, 3, 15), LocalTime.of(8, 0), LocalTime.of(9, 30), null, toClassroomId);
     }
 
     private RoomRequestItem seedFinalExamItem(int classroomCount) {
@@ -604,12 +421,16 @@ class BuildingActivityIntegrationTest extends AbstractIntegrationTest {
     }
 
     private JsonNode firstActivity(MockMvc client) throws Exception {
-        String body = client.perform(get("/v1/building-activity"))
+        return rows(client, "UPCOMING").get(0);
+    }
+
+    private JsonNode rows(MockMvc client, String tab) throws Exception {
+        String body = client.perform(get("/v1/building-activity").param("tab", tab))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         JsonNode content = objectMapper.readTree(body).get("content");
         assertThat(content).isNotEmpty();
-        return content.get(0);
+        return content;
     }
 
     private record Scenario(Building building, Classroom from, Classroom to, Occurrence occurrence, Long eventId,

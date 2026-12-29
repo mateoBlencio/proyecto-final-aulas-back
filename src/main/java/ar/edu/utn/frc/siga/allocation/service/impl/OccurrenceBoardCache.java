@@ -25,10 +25,12 @@ class OccurrenceBoardCache {
     static final int MAX_ENTRIES = 5;
 
     record Key(BuildingScope scope, LocalDate from, LocalDate to, boolean onlyFuture,
-               Set<OccurrenceIssueType> issues, String q, DayOfWeek dayOfWeek, String specialty) {
+               Set<OccurrenceIssueType> issues, String q, DayOfWeek dayOfWeek, Set<String> specialties, Long buildingId,
+               LocalDate roomChangesFrom, LocalDate roomChangesTo) {
 
         Key {
             issues = issues == null ? Set.of() : Set.copyOf(issues);
+            specialties = specialties == null ? Set.of() : Set.copyOf(specialties);
         }
     }
 

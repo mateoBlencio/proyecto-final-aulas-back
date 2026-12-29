@@ -12,12 +12,11 @@ post {
 
 body:json {
   {
-    "lastSeenId": 901
+    "ids": [901]
   }
 }
 
 docs {
   POST /v1/building-activity/seen. Permiso: PERM_BUILDING_ACTIVITY_READ. 204 sin cuerpo.
-  Marca como visto todo hasta lastSeenId inclusive. Un id menor al ya marcado se ignora
-  (la marca nunca retrocede).
+  { "ids": [..] } (hasta 200) o { "tab": "UPCOMING" }, nunca ambos (400). Lo que está fuera del alcance se ignora.
 }

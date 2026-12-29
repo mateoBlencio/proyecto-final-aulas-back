@@ -12,6 +12,6 @@ get {
 
 docs {
   GET /v1/building-activity/unseen-count. Permiso: PERM_BUILDING_ACTIVITY_READ.
-  Respuesta: { "count": n }. Movimientos del alcance del usuario con id mayor a su
-  última marca, sin contar los que hizo él.
+  Respuesta: { "count": n, "tabs": [{ "tab": "UPCOMING", "count": n }, ...] }. Renglones sin ver del alcance del
+  usuario; count es la suma de las pestañas. Lo que hizo él cuenta como visto.
 }

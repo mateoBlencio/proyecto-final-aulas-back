@@ -1,11 +1,20 @@
 package ar.edu.utn.frc.siga.auth.controller;
 
+import ar.edu.utn.frc.siga.auth.dto.request.ChooseAvatarRequest;
 import ar.edu.utn.frc.siga.auth.dto.request.ChangePasswordRequest;
 import ar.edu.utn.frc.siga.auth.dto.request.UpdateProfileRequest;
 import ar.edu.utn.frc.siga.auth.dto.response.MeResponseDto;
 import ar.edu.utn.frc.siga.auth.dto.response.TokenResponse;
+import ar.edu.utn.frc.siga.auth.exception.ProfilePhotoException;
 import ar.edu.utn.frc.siga.auth.security.SecurityUser;
 import ar.edu.utn.frc.siga.auth.service.AccountService;
+import ar.edu.utn.frc.siga.auth.service.UserPhotoService;
+import java.io.IOException;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
 
     private final AccountService accountService;
+    private final UserPhotoService userPhotoService;
 
     @GetMapping
     @Operation(summary = "Mi cuenta", description = "Asignaciones de rol y permisos efectivos con su alcance por edificio.")
@@ -41,6 +51,39 @@ public class AccountController {
     public ResponseEntity<MeResponseDto> updateProfile(@Valid @RequestBody UpdateProfileRequest request,
                                                        @AuthenticationPrincipal SecurityUser principal) {
         return ResponseEntity.ok(accountService.updateProfile(principal, request));
+    }
+
+    @PutMapping(path = "/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Subir mi foto de perfil",
+            description = "JPEG o PNG de hasta 2 MB en la parte 'file'. Se guarda como JPEG cuadrado de 256 px. "
+                    + "Reemplaza al avatar elegido.")
+    public ResponseEntity<MeResponseDto> replacePhoto(
+            @RequestPart(name = "file", required = false) MultipartFile file,
+            @AuthenticationPrincipal SecurityUser principal) throws IOException {
+        if (file == null) {
+            throw ProfilePhotoException.missingFile();
+        }
+        if (file.getSize() > UserPhotoService.MAX_BYTES) {
+            throw ProfilePhotoException.tooLarge();
+        }
+        userPhotoService.replace(principal.getEmail(), file.getBytes());
+        return ResponseEntity.ok(accountService.me(principal));
+    }
+
+    @PutMapping("/avatar")
+    @Operation(summary = "Elegir mi avatar",
+            description = "Guarda el estilo y la semilla con los que el cliente dibuja el avatar. Reemplaza a la foto subida.")
+    public ResponseEntity<MeResponseDto> chooseAvatar(@Valid @RequestBody ChooseAvatarRequest request,
+                                                      @AuthenticationPrincipal SecurityUser principal) {
+        userPhotoService.chooseAvatar(principal.getEmail(), request.style(), request.seed());
+        return ResponseEntity.ok(accountService.me(principal));
+    }
+
+    @DeleteMapping("/photo")
+    @Operation(summary = "Quitar mi foto de perfil o mi avatar", description = "Vuelve a las iniciales. 204 también si no había nada.")
+    public ResponseEntity<Void> removePhoto(@AuthenticationPrincipal SecurityUser principal) {
+        userPhotoService.remove(principal.getEmail());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/password")

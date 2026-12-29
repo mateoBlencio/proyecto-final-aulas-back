@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.ingest.service.impl;
 
+import ar.edu.utn.frc.siga.ingest.repository.ImportLogRepository;
 import ar.edu.utn.frc.siga.allocation.service.AllocationService;
 import ar.edu.utn.frc.siga.allocation.service.OccurrenceBoardService;
 import ar.edu.utn.frc.siga.ingest.dto.IngestResultDto;
@@ -17,7 +18,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.util.List;
+import java.util.Map;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -57,7 +60,7 @@ class IngestSourceSelectionTest {
         lenient().when(csvSource.supports(any())).thenReturn(false);
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         service = new IngestServiceImpl(List.of(excelSource, csvSource), batchProcessor, allocationService,
-                occurrenceBoardService, transactionManager);
+                occurrenceBoardService, mock(ImportLogRepository.class), transactionManager);
     }
 
     @Test
@@ -113,9 +116,10 @@ class IngestSourceSelectionTest {
     }
 
     private void stubBatch() {
-        IngestRowBatchProcessor.ResolvedBatch resolved = new IngestRowBatchProcessor.ResolvedBatch(List.of(), 0, List.of());
-        when(batchProcessor.resolve(any(), eq(2026))).thenReturn(resolved);
-        when(batchProcessor.write(resolved)).thenReturn(
-                new IngestRowBatchProcessor.BatchResult(0, 0, 0, List.of(), List.of(), List.of()));
+        when(batchProcessor.resolve(any(), eq(2026)))
+                .thenReturn(new IngestRowBatchProcessor.ResolvedBatch(List.of(), 0, List.of()));
+        when(batchProcessor.write(List.of()))
+                .thenReturn(new IngestRowBatchProcessor.WrittenBatch(0, Map.of(), List.of(), List.of()));
+        when(batchProcessor.reject(any(), any())).thenReturn(List.of());
     }
 }

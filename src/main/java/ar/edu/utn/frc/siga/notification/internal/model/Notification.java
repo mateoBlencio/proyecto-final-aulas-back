@@ -83,6 +83,9 @@ public class Notification extends TimestampedEntity {
     @Column(name = "cco", columnDefinition = "text")
     private String bcc;
 
+    @Column(name = "en_respuesta_a", columnDefinition = "text")
+    private String inReplyTo;
+
     @Column(name = "clave_idempotencia", nullable = false, length = 120)
     private String idempotencyKey;
 

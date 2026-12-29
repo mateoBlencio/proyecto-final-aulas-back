@@ -1,19 +1,24 @@
 package ar.edu.utn.frc.siga.dashboard;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ar.edu.utn.frc.siga.dashboard.repository.DashboardReadRepository;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequest;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestStatus;
 import ar.edu.utn.frc.siga.roomrequest.model.RoomRequestType;
 import ar.edu.utn.frc.siga.space.model.Building;
 import ar.edu.utn.frc.siga.space.model.Classroom;
 import ar.edu.utn.frc.siga.testsupport.IntegrationTestData;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
@@ -25,6 +30,9 @@ import tools.jackson.databind.JsonNode;
 @Import(IntegrationTestData.class)
 @DisplayName("Dashboard - GET /v1/dashboard/room-requests (integración)")
 class DashboardRoomRequestsApiIntegrationTest extends DashboardIntegrationSupport {
+
+    @Autowired
+    private DashboardReadRepository readRepository;
 
     private static final int THIS_YEAR = LocalDate.now().getYear();
 
@@ -63,6 +71,18 @@ class DashboardRoomRequestsApiIntegrationTest extends DashboardIntegrationSuppor
         assertThat(current.get("partial").asBoolean()).isTrue();
         assertThat(current.get("campus").get("pending").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(current.get("unassignedBuilding").get("pending").asLong()).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("DSH-RN-02: the creation of an open item is read at the instant it happened, not three hours later")
+    void creationInstantOfOpenItems() {
+        var sc = testData.materiaYComision();
+        RoomRequest request = testData.solicitudDeAula(RoomRequestType.ONE_TIME_ROOM_CHANGE, sc.subjectId());
+        testData.itemDePedido(request, sc.commissionId(), LocalDate.now().plusDays(30), RoomRequestStatus.NEW);
+        roomRequestRepository.save(request);
+
+        assertThat(readRepository.findOpenItems()).anySatisfy(open ->
+                assertThat(open.createdAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES)));
     }
 
     @Test

@@ -11,6 +11,6 @@ public class InvalidFileFormatException extends SigaAppException {
     private static final long serialVersionUID = 1L;
 
     public InvalidFileFormatException(String message) {
-        super(HttpStatus.BAD_REQUEST, "Invalid file format", message);
+        super(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid file format", message);
     }
 }

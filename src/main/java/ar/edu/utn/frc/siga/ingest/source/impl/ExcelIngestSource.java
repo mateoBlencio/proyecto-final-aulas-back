@@ -1,6 +1,5 @@
 package ar.edu.utn.frc.siga.ingest.source.impl;
 
-import ar.edu.utn.frc.siga.ingest.dto.RowDto;
 import ar.edu.utn.frc.siga.ingest.dto.ImportedRow;
 import ar.edu.utn.frc.siga.ingest.exception.InvalidFileFormatException;
 import ar.edu.utn.frc.siga.ingest.mapper.ExcelRowMapper;
@@ -45,13 +44,12 @@ public class ExcelIngestSource implements IngestSource {
                 if (ExcelRows.isEmpty(row, COLUMN_COUNT)) break;
 
                 int rowNum = rowIndex + 1;
-                RowDto dto = rowMapper.map(row, rowNum);
-                rows.add(new ImportedRow(rowNum, dto));
+                rows.add(rowMapper.map(row, rowNum));
             }
 
             return new ParsedContent(rows, year);
         } catch (IOException e) {
-            throw new InvalidFileFormatException("File is not a valid Excel file: " + e.getMessage());
+            throw new InvalidFileFormatException("El archivo no se puede leer como Excel");
         }
     }
 }

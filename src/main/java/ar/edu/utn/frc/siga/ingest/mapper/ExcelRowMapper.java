@@ -1,119 +1,186 @@
 package ar.edu.utn.frc.siga.ingest.mapper;
 
+import ar.edu.utn.frc.siga.academic.model.TermType;
+import ar.edu.utn.frc.siga.ingest.dto.ImportIssueDto;
+import ar.edu.utn.frc.siga.ingest.dto.ImportedRow;
+import ar.edu.utn.frc.siga.ingest.dto.IssueSeverity;
 import ar.edu.utn.frc.siga.ingest.dto.RowDto;
-import ar.edu.utn.frc.siga.ingest.exception.InvalidRowException;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.springframework.stereotype.Component;
 
+/** Lee las celdas de una fila y junta todos sus problemas, sin cortar en el primero. */
 @Component
 public class ExcelRowMapper {
 
     private static final DataFormatter DATA_FORMATTER = new DataFormatter();
 
-    public RowDto map(Row row, int rowNum) {
-        String courseCode = getStringCellValue(row, 0, "Curso", rowNum);
-        Integer commissionNumber = getNumericIntValue(row, 1, "Comisión", rowNum);
-        String roomNumber = getAulaValue(row, 2, rowNum);
-        String buildingName = getStringCellValue(row, 3, "Nombre Edificio", rowNum);
-        DayOfWeek dayOfWeek = parseDayOfWeek(getStringCellValue(row, 4, "Día", rowNum), rowNum);
-        String termType = getStringCellValue(row, 5, "Dictado", rowNum);
-        LocalTime startTime = parseHHMM(getNumericIntValue(row, 6, "Hora Comienzo", rowNum), "Hora Comienzo", rowNum);
-        LocalTime endTime = parseHHMM(getNumericIntValue(row, 7, "Hora Fin", rowNum), "Hora Fin", rowNum);
-        if (!endTime.isAfter(startTime)) {
-            throw new InvalidRowException(
-                "Column 'Hora Fin' must be after 'Hora Comienzo', row " + rowNum);
-        }
-        Integer durationMinutes = getOptionalNumericIntValue(row, 9, "Durac[min]", rowNum);
-        if (durationMinutes != null && durationMinutes <= 0) {
-            throw new InvalidRowException(
-                "Column 'Durac[min]' must be greater than zero, row " + rowNum);
-        }
-        Integer specialtyCode = getNumericIntValue(row, 11, "Especialidad", rowNum);
-        Integer studyPlanCode = getNumericIntValue(row, 12, "Plan", rowNum);
-        Integer subjectCode = getNumericIntValue(row, 13, "Materia", rowNum);
-        String subjectName = getStringCellValue(row, 14, "Nombre de materia", rowNum);
-        Integer enrolledCount = getNumericIntValue(row, 15, "Cantidad de Cursado", rowNum);
+    public ImportedRow map(Row row, int rowNum) {
+        Cells cells = new Cells(row, rowNum, new ArrayList<>());
 
-        return new RowDto(
+        String courseCode = cells.text(0, "Curso");
+        Integer commissionNumber = cells.integer(1, "Comisión");
+        String roomNumber = cells.wholeNumberOrText(2, "Aula");
+        String buildingName = cells.text(3, "Nombre Edificio");
+        DayOfWeek dayOfWeek = cells.dayOfWeek(4, "Día");
+        String termType = cells.termType(5, "Dictado");
+        LocalTime startTime = cells.time(6, "Hora Comienzo");
+        LocalTime endTime = cells.time(7, "Hora Fin");
+        if (startTime != null && endTime != null && !endTime.isAfter(startTime)) {
+            cells.error("Hora Fin", endTime.toString(), endTime.equals(startTime)
+                ? "Es igual a la hora de inicio" : "Es anterior a la hora de inicio");
+        }
+        Integer durationMinutes = cells.duration(9, "Durac[min]");
+        Integer specialtyCode = cells.integer(11, "Especialidad");
+        Integer studyPlanCode = cells.integer(12, "Plan");
+        Integer subjectCode = cells.integer(13, "Materia");
+        String subjectName = cells.text(14, "Nombre de materia");
+        Integer enrolledCount = cells.enrolled(15, "Cantidad de Cursado");
+
+        List<ImportIssueDto> issues = List.copyOf(cells.issues());
+        if (issues.stream().anyMatch(issue -> issue.severity() == IssueSeverity.ERROR)) {
+            return new ImportedRow(rowNum, null, issues);
+        }
+        return new ImportedRow(rowNum, new RowDto(
             courseCode, commissionNumber, roomNumber, buildingName,
             dayOfWeek, termType, startTime, endTime, durationMinutes,
-            specialtyCode, studyPlanCode, subjectCode, subjectName, enrolledCount
-        );
+            specialtyCode, studyPlanCode, subjectCode, subjectName, enrolledCount), issues);
     }
 
-    private DayOfWeek parseDayOfWeek(String day, int rowNum) {
-        return switch (day.trim()) {
-            case "Lunes" -> DayOfWeek.MONDAY;
-            case "Martes" -> DayOfWeek.TUESDAY;
-            case "Miércoles", "Miercoles" -> DayOfWeek.WEDNESDAY;
-            case "Jueves" -> DayOfWeek.THURSDAY;
-            case "Viernes" -> DayOfWeek.FRIDAY;
-            case "Sábado", "Sabado" -> DayOfWeek.SATURDAY;
-            case "Domingo" -> DayOfWeek.SUNDAY;
-            default -> throw new InvalidRowException(
-                "Unknown day of week: '" + day + "', row " + rowNum);
-        };
-    }
+    private record Cells(Row row, int rowNum, List<ImportIssueDto> issues) {
 
-    private LocalTime parseHHMM(int hhmm, String columnName, int rowNum) {
-        int hours = hhmm / 100;
-        int minutes = hhmm % 100;
-        if (hhmm < 0 || hours > 23 || minutes > 59) {
-            throw new InvalidRowException(
-                "Column '" + columnName + "' must be a valid time in HHMM format, got " + hhmm + ", row " + rowNum);
+        void error(String column, String value, String message) {
+            issues.add(ImportIssueDto.error(rowNum, column, value, message));
         }
-        return LocalTime.of(hours, minutes);
-    }
 
-    private Cell requireCell(Row row, int cellIndex, String columnName, int rowNum) {
-        Cell cell = row.getCell(cellIndex);
-        if (cell == null || cell.getCellType() == CellType.BLANK) {
-            throw new InvalidRowException(
-                "Column '" + columnName + "' is required but was blank, row " + rowNum);
+        String text(int index, String column) {
+            Cell cell = required(index, column);
+            return cell == null ? null : display(cell);
         }
-        return cell;
-    }
 
-    private String getStringCellValue(Row row, int cellIndex, String columnName, int rowNum) {
-        return DATA_FORMATTER.formatCellValue(requireCell(row, cellIndex, columnName, rowNum)).trim();
-    }
-
-    private Integer getNumericIntValue(Row row, int cellIndex, String columnName, int rowNum) {
-        return toInt(requireCell(row, cellIndex, columnName, rowNum), columnName, rowNum);
-    }
-
-    private Integer getOptionalNumericIntValue(Row row, int cellIndex, String columnName, int rowNum) {
-        Cell cell = row.getCell(cellIndex);
-        if (cell == null || cell.getCellType() == CellType.BLANK) {
-            return null;
+        String wholeNumberOrText(int index, String column) {
+            Cell cell = required(index, column);
+            if (cell == null) {
+                return null;
+            }
+            return typeOf(cell) == CellType.NUMERIC
+                ? String.valueOf((int) cell.getNumericCellValue()) : display(cell);
         }
-        return toInt(cell, columnName, rowNum);
-    }
 
-    /** Una fórmula vale por el tipo de su resultado cacheado: si no es numérica, POI lanzaría IllegalStateException. */
-    private int toInt(Cell cell, String columnName, int rowNum) {
-        CellType type = cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
-        if (type != CellType.NUMERIC) {
-            throw new InvalidRowException(
-                "Column '" + columnName + "' must be numeric, row " + rowNum);
+        Integer integer(int index, String column) {
+            Cell cell = required(index, column);
+            return cell == null ? null : toInt(cell, column);
         }
-        return (int) cell.getNumericCellValue();
-    }
 
-    private String getAulaValue(Row row, int cellIndex, int rowNum) {
-        Cell cell = row.getCell(cellIndex);
-        if (cell == null || cell.getCellType() == CellType.BLANK) {
-            throw new InvalidRowException(
-                "Column 'Aula' is required but was blank, row " + rowNum);
+        Integer duration(int index, String column) {
+            Cell cell = row.getCell(index);
+            if (isBlank(cell)) {
+                return null;
+            }
+            Integer minutes = toInt(cell, column);
+            if (minutes != null && minutes <= 0) {
+                error(column, minutes.toString(), "Tiene que ser mayor que 0");
+            }
+            return minutes;
         }
-        if (cell.getCellType() == CellType.NUMERIC) {
-            return String.valueOf((int) cell.getNumericCellValue());
+
+        Integer enrolled(int index, String column) {
+            Cell cell = row.getCell(index);
+            if (isBlank(cell)) {
+                issues.add(ImportIssueDto.warning(rowNum, column, null, "Vacío, se carga como 0"));
+                return 0;
+            }
+            Integer enrolled = toInt(cell, column);
+            if (enrolled != null && enrolled < 0) {
+                error(column, enrolled.toString(), "No puede ser negativo");
+            }
+            return enrolled;
         }
-        return DATA_FORMATTER.formatCellValue(cell).trim();
+
+        DayOfWeek dayOfWeek(int index, String column) {
+            String day = text(index, column);
+            if (day == null) {
+                return null;
+            }
+            return switch (day) {
+                case "Lunes" -> DayOfWeek.MONDAY;
+                case "Martes" -> DayOfWeek.TUESDAY;
+                case "Miércoles", "Miercoles" -> DayOfWeek.WEDNESDAY;
+                case "Jueves" -> DayOfWeek.THURSDAY;
+                case "Viernes" -> DayOfWeek.FRIDAY;
+                case "Sábado", "Sabado" -> DayOfWeek.SATURDAY;
+                case "Domingo" -> DayOfWeek.SUNDAY;
+                default -> {
+                    error(column, day, "No es un día de la semana");
+                    yield null;
+                }
+            };
+        }
+
+        String termType(int index, String column) {
+            String label = text(index, column);
+            if (label != null && TermType.fromLabel(label).isEmpty()) {
+                error(column, label, "No es un dictado conocido");
+            }
+            return label;
+        }
+
+        LocalTime time(int index, String column) {
+            Integer hhmm = integer(index, column);
+            if (hhmm == null) {
+                return null;
+            }
+            int hours = hhmm / 100;
+            int minutes = hhmm % 100;
+            if (hhmm < 0 || hours > 23 || minutes > 59) {
+                error(column, hhmm.toString(), "No es una hora válida: se escribe como 1830");
+                return null;
+            }
+            return LocalTime.of(hours, minutes);
+        }
+
+        private Cell required(int index, String column) {
+            Cell cell = row.getCell(index);
+            if (isBlank(cell)) {
+                error(column, null, "Falta el dato");
+                return null;
+            }
+            return cell;
+        }
+
+        private Integer toInt(Cell cell, String column) {
+            if (typeOf(cell) != CellType.NUMERIC) {
+                error(column, display(cell), "Tiene que ser un número");
+                return null;
+            }
+            return (int) cell.getNumericCellValue();
+        }
+
+        private static boolean isBlank(Cell cell) {
+            return cell == null || typeOf(cell) == CellType.BLANK || display(cell).isEmpty();
+        }
+
+        /** Una fórmula vale por el tipo de su resultado guardado: si no es numérico, POI lanzaría IllegalStateException. */
+        private static CellType typeOf(Cell cell) {
+            return cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
+        }
+
+        private static String display(Cell cell) {
+            if (cell.getCellType() == CellType.FORMULA) {
+                return switch (typeOf(cell)) {
+                    case STRING -> cell.getRichStringCellValue().getString().trim();
+                    case NUMERIC -> DATA_FORMATTER.formatRawCellContents(cell.getNumericCellValue(),
+                        cell.getCellStyle().getDataFormat(), cell.getCellStyle().getDataFormatString());
+                    default -> DATA_FORMATTER.formatCellValue(cell).trim();
+                };
+            }
+            return DATA_FORMATTER.formatCellValue(cell).trim();
+        }
     }
 }

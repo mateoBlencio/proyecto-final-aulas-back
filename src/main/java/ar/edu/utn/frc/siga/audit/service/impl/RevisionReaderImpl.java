@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.audit.service.impl;
 
+import ar.edu.utn.frc.siga.audit.AuditUser;
+import ar.edu.utn.frc.siga.audit.AuditUserNames;
 import ar.edu.utn.frc.siga.audit.dto.RevisionMetadata;
 import ar.edu.utn.frc.siga.audit.dto.response.RevisionDto;
 import ar.edu.utn.frc.siga.audit.model.RevisionKind;
@@ -14,14 +16,19 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
 public class RevisionReaderImpl implements RevisionReader {
 
     private final EntityManager entityManager;
+    private final AuditUserNames userNames;
 
     @Override
     public <E, S> List<RevisionDto<S>> read(Class<E> entityClass, String property, Object value, Function<E, S> toSnapshot) {
@@ -82,6 +89,11 @@ public class RevisionReaderImpl implements RevisionReader {
     }
 
     private <E, S> List<RevisionDto<S>> toRevisionDtos(List<?> results, Function<E, S> toSnapshot) {
+        Set<String> emails = results.stream()
+                .map(row -> ((SigaRevision) ((Object[]) row)[1]).getUsuario())
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<String, AuditUser> users = emails.isEmpty() ? Map.of() : userNames.users(emails);
         return results.stream()
                 .map(row -> {
                     Object[] tuple = (Object[]) row;
@@ -89,10 +101,13 @@ public class RevisionReaderImpl implements RevisionReader {
                     RevisionType revisionType = (RevisionType) tuple[2];
                     @SuppressWarnings("unchecked")
                     E entity = (E) tuple[0];
+                    AuditUser author = revision.getUsuario() == null ? null : users.get(revision.getUsuario());
                     return new RevisionDto<>(
                             revision.getId(),
                             revision.getFechaRevision(),
                             revision.getUsuario(),
+                            author == null ? null : author.fullName(),
+                            author,
                             toKind(revisionType),
                             revisionType == RevisionType.DEL ? null : toSnapshot.apply(entity),
                             entityManager.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(entity));

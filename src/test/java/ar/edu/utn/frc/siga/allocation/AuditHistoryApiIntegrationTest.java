@@ -27,7 +27,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -64,12 +66,16 @@ class AuditHistoryApiIntegrationTest extends AbstractIntegrationTest {
      * {@code SecurityContext} a mano para que la revisión de Envers registre el usuario.
      */
     private Occurrence seedOccurrence(LocalDate date) {
+        return seedOccurrence(date, USER);
+    }
+
+    private Occurrence seedOccurrence(LocalDate date, String user) {
         var sc = testData.materiaYComision();
         var dto = new CreateRecurringEventRequestDto(
                 30, START, DURATION, date.getDayOfWeek(), date, date, sc.subjectId(), sc.commissionId());
         Long eventId;
         SecurityContextHolder.getContext().setAuthentication(
-                new TestingAuthenticationToken(USER, "", "ROLE_ADMINISTRADOR"));
+                new TestingAuthenticationToken(user, "", "ROLE_ADMINISTRADOR"));
         try {
             eventId = academicEventService.createRecurringEvent(dto).id();
         } finally {
@@ -118,6 +124,15 @@ class AuditHistoryApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$", hasSize(3)))
                 .andExpect(jsonPath("$[0].kind").value("CREATED"))
                 .andExpect(jsonPath("$[0].user").value(USER))
+                .andExpect(jsonPath("$[0].userFullName").value("Fixture User"))
+                .andExpect(jsonPath("$[1].userFullName").value("Fixture User"))
+                .andExpect(jsonPath("$[0].author.fullName").value("Fixture User"))
+                .andExpect(jsonPath("$[0].author.id").isNumber())
+                .andExpect(jsonPath("$[0].author.photoVersion").value(nullValue()))
+                .andExpect(jsonPath("$[0].author.avatar").value(nullValue()))
+                .andExpect(jsonPath("$[2].author").value(nullValue()))
+                .andExpect(jsonPath("$[2].user").value(nullValue()))
+                .andExpect(jsonPath("$[2].userFullName").value(nullValue()))
                 .andExpect(jsonPath("$[0].snapshot.classroomId").value(aulaA.getId()))
                 .andExpect(jsonPath("$[0].snapshot.occurrenceId").value(occurrence.getId()))
                 .andExpect(jsonPath("$[0].snapshot.source").value("MANUAL"))
@@ -184,6 +199,18 @@ class AuditHistoryApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$[0].snapshot.durationMinutes").value(DURATION))
                 .andExpect(jsonPath("$[0].snapshot.subjectId").exists())
                 .andExpect(jsonPath("$[0].snapshot.commissionId").exists());
+    }
+
+    @Test
+    @DisplayName("userFullName es null si el usuario de la revisión ya no existe")
+    void history_unknownUser_hasNullFullName() throws Exception {
+        Occurrence occurrence = seedOccurrence(LocalDate.now().plusDays(26), "ya-no-existe@frc.utn.edu.ar");
+
+        mockMvc.perform(get("/v1/events/{id}/history", occurrence.getEvent().getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].user").value("ya-no-existe@frc.utn.edu.ar"))
+                .andExpect(jsonPath("$[0]", hasKey("userFullName")))
+                .andExpect(jsonPath("$[0].userFullName").value(nullValue()));
     }
 
     @Test
