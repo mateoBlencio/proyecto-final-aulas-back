@@ -16,10 +16,12 @@ public class CameraCountUnavailableException extends SigaAppException {
 
     public CameraCountUnavailableException(String detail) {
         super(HttpStatus.SERVICE_UNAVAILABLE, TITLE, detail);
+        withProperty("code", "CAMERA_COUNT_UNAVAILABLE");
     }
 
     public CameraCountUnavailableException(String detail, Throwable cause) {
         super(HttpStatus.SERVICE_UNAVAILABLE, TITLE, detail, cause);
+        withProperty("code", "CAMERA_COUNT_UNAVAILABLE");
     }
 
     public static CameraCountUnavailableException retryAfter(String detail, String retryAfter) {

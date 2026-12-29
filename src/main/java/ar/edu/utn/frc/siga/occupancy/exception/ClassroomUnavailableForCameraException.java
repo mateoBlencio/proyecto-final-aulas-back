@@ -13,5 +13,6 @@ public class ClassroomUnavailableForCameraException extends SigaAppException {
     public ClassroomUnavailableForCameraException(Long classroomId) {
         super(HttpStatus.CONFLICT, "Aula no disponible",
                 "El aula " + classroomId + " no está disponible: no se puede cargar ni editar su cámara.");
+        withProperty("code", "CLASSROOM_UNAVAILABLE_FOR_CAMERA");
     }
 }

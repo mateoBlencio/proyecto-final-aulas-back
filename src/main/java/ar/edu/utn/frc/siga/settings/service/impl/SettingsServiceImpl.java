@@ -87,7 +87,7 @@ public class SettingsServiceImpl implements SettingsService {
         return apply(items);
     }
 
-    /** Valida todo el lote (incluida la ventana horaria) antes de escribir la primera clave. */
+    /** Valida todo el lote (incluidos los pares relacionados) antes de escribir la primera clave. */
     private List<SettingResponseDto> apply(List<SettingUpdateItemDto> items) {
         List<Map.Entry<SettingKey, String>> validated = items.stream()
                 .map(item -> {
@@ -98,6 +98,7 @@ public class SettingsServiceImpl implements SettingsService {
         Map<SettingKey, String> pending = new HashMap<>();
         validated.forEach(entry -> pending.put(entry.getKey(), entry.getValue()));
         validateEventHours(pending);
+        validateMeasurementCuts(pending);
 
         return validated.stream()
                 .map(entry -> {
@@ -115,6 +116,20 @@ public class SettingsServiceImpl implements SettingsService {
         validator.validateEventHours(
                 pendingOrCurrentTime(pending, SettingKey.EVENTS_HOURS_START),
                 pendingOrCurrentTime(pending, SettingKey.EVENTS_HOURS_END));
+    }
+
+    private void validateMeasurementCuts(Map<SettingKey, String> pending) {
+        SettingKey two = SettingKey.OCCUPANCY_MEASUREMENT_TWO_SAMPLES_MAX_MINUTES;
+        SettingKey three = SettingKey.OCCUPANCY_MEASUREMENT_THREE_SAMPLES_MAX_MINUTES;
+        if (!pending.containsKey(two) && !pending.containsKey(three)) {
+            return;
+        }
+        validator.validateMeasurementCuts(pendingOrCurrentInt(pending, two), pendingOrCurrentInt(pending, three));
+    }
+
+    private int pendingOrCurrentInt(Map<SettingKey, String> pending, SettingKey key) {
+        String value = pending.get(key);
+        return value != null ? Integer.parseInt(value) : store.getInt(key);
     }
 
     private LocalTime pendingOrCurrentTime(Map<SettingKey, String> pending, SettingKey key) {
