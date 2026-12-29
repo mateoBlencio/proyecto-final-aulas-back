@@ -17,6 +17,6 @@ params:query {
 
 docs {
   Feriados con fecha entre from y to (inclusive), ordenados por fecha.
-  Permiso: PERM_ACADEMIC_READ. Respuesta: [{ date, description }].
+  Permiso: PERM_ACADEMIC_READ. Respuesta: [{ date, description, origin }], con origin SYSACAD o MANUAL.
   400 si falta un parámetro, tiene formato inválido o to < from.
 }

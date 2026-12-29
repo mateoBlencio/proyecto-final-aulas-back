@@ -4,6 +4,8 @@ import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -31,11 +33,16 @@ public class Holiday {
     @Column(name = "descripcion", length = 255)
     private String description;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origen", nullable = false, length = 20)
+    @Builder.Default
+    private HolidayOrigin origin = HolidayOrigin.SYSACAD;
+
     @NotAudited
-    @Column(name = "sincronizado_en", nullable = false)
+    @Column(name = "sincronizado_en")
     private Instant syncedAt;
 
-    /** Baja lógica: SysAcad dejó de listar este feriado futuro. Null mientras esté vigente. */
+    /** Baja lógica: SysAcad dejó de listar este feriado futuro o alguien quitó uno manual. Null mientras esté vigente. */
     @Column(name = "eliminado_en")
     private Instant deletedAt;
 }

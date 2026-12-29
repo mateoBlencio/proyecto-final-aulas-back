@@ -10,5 +10,10 @@ public enum TourSection {
     ACADEMIC,
     USERS,
     AUDIT,
-    SETTINGS
+    SETTINGS,
+    REALLOCATION,
+    SUGGESTIONS,
+    EVENT_FORM,
+    REQUEST_DETAIL,
+    MAILBOX
 }

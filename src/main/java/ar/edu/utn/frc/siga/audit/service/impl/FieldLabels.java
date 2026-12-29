@@ -21,7 +21,7 @@ public final class FieldLabels {
             Map.entry("inPerson", "Presencial"), Map.entry("deletedAt", "Fecha de baja"),
             Map.entry("code", "Código"), Map.entry("studyPlan", "Plan de estudio"), Map.entry("term", "Cursada"),
             Map.entry("occurrenceId", "Ocurrencia"), Map.entry("classroomId", "Aula"),
-            Map.entry("source", "Origen"), Map.entry("observation", "Observación"),
+            Map.entry("source", "Origen"), Map.entry("origin", "Origen"), Map.entry("observation", "Observación"),
             Map.entry("executedAt", "Fecha de ejecución"), Map.entry("retainedFromCycle", "Ciclo retenido desde"),
             Map.entry("cutoff", "Fecha de corte"), Map.entry("status", "Estado"),
             Map.entry("occurrenceRows", "Filas de ocurrencias"), Map.entry("allocationRows", "Filas de asignaciones"),

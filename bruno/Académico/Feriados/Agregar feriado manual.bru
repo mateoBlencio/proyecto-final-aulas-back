@@ -1,0 +1,24 @@
+meta {
+  name: Agregar feriado manual
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/v1/holidays
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "date": "2026-10-30",
+    "description": "Aniversario de la Facultad"
+  }
+}
+
+docs {
+  Agrega un feriado que SysAcad no informa. La sincronización no lo da de baja.
+  Permiso: PERM_ACADEMIC_PERIOD_UPDATE. 201 con { date, description, origin }.
+  400 si falta la fecha o el motivo; 409 si la fecha ya es feriado.
+}
