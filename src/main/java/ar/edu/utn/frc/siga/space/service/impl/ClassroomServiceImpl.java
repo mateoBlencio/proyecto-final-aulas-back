@@ -43,6 +43,7 @@ import ar.edu.utn.frc.siga.space.specification.ClassroomSpecification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -199,6 +200,11 @@ public class ClassroomServiceImpl implements ClassroomService {
                 .and(includeDeactivated ? Specification.<Classroom>unrestricted() : ClassroomSpecification.available());
         Pageable byRelevance = FuzzySearch.relevanceUnlessSorted(pageable, filter.q(),
                 Sort.by(Sort.Direction.ASC, "id"));
+        if (ClassroomListSort.needsSpecification(pageable.getSort())) {
+            return classroomListComposer.compose(scopedClassroom.findAll(
+                    spec.and(ClassroomListSort.toSpecification(pageable.getSort())), Permission.CLASSROOM_READ,
+                    PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())));
+        }
         Pageable effective = byRelevance.getSort().isSorted() ? ClassroomListSort.apply(pageable) : byRelevance;
         return classroomListComposer.compose(scopedClassroom.findAll(spec, Permission.CLASSROOM_READ, effective));
     }

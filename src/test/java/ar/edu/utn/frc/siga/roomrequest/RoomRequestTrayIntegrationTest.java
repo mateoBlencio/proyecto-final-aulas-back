@@ -162,6 +162,77 @@ class RoomRequestTrayIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("ordena por lo que muestran las columnas, sin distinguir tildes ni mayúsculas y con los vacíos al final")
+    void sortsByVisibleColumns() throws Exception {
+        String tag = "Orden" + IntegrationTestData.nextSeq();
+        long first = sortable(RoomRequestType.CONFERENCE, "zoe " + tag, null, null);
+        long second = sortable(RoomRequestType.PARTIAL_EXAM_IN_CLASS, "Álvaro " + tag, "álgebra", "2K1");
+        long third = sortable(RoomRequestType.ONE_TIME_ROOM_CHANGE, "Bruno " + tag, "Zoología", "1K9");
+        long fourth = sortable(RoomRequestType.FINAL_EXAM, "ángela " + tag, "Física", "10K1");
+
+        assertSorted(tag, "type", List.of(third, first, fourth, second), List.of(second, fourth, first, third));
+        assertSorted(tag, "teacher", List.of(second, fourth, third, first), List.of(first, third, fourth, second));
+        assertSorted(tag, "subject", List.of(second, fourth, third, first), List.of(third, fourth, second, first));
+        assertSorted(tag, "commission", List.of(fourth, third, second, first), List.of(second, third, fourth, first));
+    }
+
+    @Test
+    @DisplayName("SOL-RN-10: ordenar por estado sigue el texto visible, con lo vencido aparte de lo cancelado")
+    void sortsByVisibleStatus() throws Exception {
+        RoomRequestItem fresh = item(TODAY.plusDays(20), RoomRequestStatus.NEW);
+        RoomRequestItem evaluating = item(TODAY.plusDays(20), RoomRequestStatus.IN_EVALUATION);
+        RoomRequestItem expired = item(TODAY.minusDays(3), RoomRequestStatus.NEW);
+        expired.decide(RoomRequestStatus.CANCELLED, "SISTEMA", "Vencido", Instant.now());
+        RoomRequestItem cancelled = item(TODAY.plusDays(20), RoomRequestStatus.CANCELLED);
+        RoomRequestItem resolved = item(TODAY.plusDays(20), RoomRequestStatus.RESOLVED);
+        repository.save(request);
+
+        assertThat(ids(mockMvc, "sort", "status,asc")).containsExactly(cancelled.getId(), evaluating.getId(),
+                fresh.getId(), resolved.getId(), expired.getId());
+        assertThat(ids(mockMvc, "sort", "status,desc")).containsExactly(expired.getId(), resolved.getId(),
+                fresh.getId(), evaluating.getId(), cancelled.getId());
+    }
+
+    @Test
+    @DisplayName("un parcial fuera de horario sin comisión propia se ordena por la primera que muestra")
+    void sortsByActiveCommissionWhenTheItemHasNone() throws Exception {
+        LocalDate day = TODAY.plusDays(20);
+        testData.eventoRecurrente(academic.subjectId(), academic.commissionId(), day.getDayOfWeek(),
+                LocalTime.of(8, 0), 60, day.minusWeeks(1), day.plusWeeks(2), 20);
+        RoomRequestItem withoutAny = testData.itemDePedido(request, null, null, RoomRequestStatus.NEW);
+        RoomRequestItem shown = testData.itemDePedido(request, null, day, RoomRequestStatus.NEW);
+        repository.save(request);
+
+        assertThat(ids(mockMvc, "sort", "commission,asc")).containsExactly(shown.getId(), withoutAny.getId());
+        assertThat(ids(mockMvc, "sort", "commission,desc")).containsExactly(shown.getId(), withoutAny.getId());
+    }
+
+    private void assertSorted(String tag, String field, List<Long> ascending, List<Long> descending) throws Exception {
+        assertThat(sorted(tag, field + ",asc")).as(field + " asc").containsExactlyElementsOf(ascending);
+        assertThat(sorted(tag, field + ",desc")).as(field + " desc").containsExactlyElementsOf(descending);
+    }
+
+    private List<Long> sorted(String tag, String sort) throws Exception {
+        return objectMapper.readTree(mockMvc.perform(get(ITEMS).param("q", tag).param("sort", sort))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .get("content").valueStream().map(row -> row.get("itemId").asLong()).toList();
+    }
+
+    private long sortable(RoomRequestType type, String teacher, String subject, String course) {
+        IntegrationTestData.SubjectAndCommission own = subject == null ? null : testData.materiaYComision();
+        if (own != null) {
+            jdbc.update("UPDATE materia SET nombre = ? WHERE id_materia = ?", subject, own.subjectId());
+            jdbc.update("UPDATE comision SET codigo_curso = ? WHERE id_comision = ?", course, own.commissionId());
+        }
+        RoomRequest saved = testData.solicitudDeAula(type, own == null ? null : own.subjectId());
+        RoomRequestItem item = testData.itemDePedido(saved, own == null ? null : own.commissionId(),
+                TODAY.plusDays(20), RoomRequestStatus.NEW);
+        repository.saveAndFlush(saved);
+        jdbc.update("UPDATE solicitud_aula SET docente_nombre = ? WHERE id_solicitud = ?", teacher, saved.getId());
+        return item.getId();
+    }
+
+    @Test
     @DisplayName("tab con statuses, un sort desconocido y una búsqueda larga dan 400")
     void invalidParameters() throws Exception {
         mockMvc.perform(get(ITEMS).param("tab", "CLOSED").param("statuses", "NEW")).andExpect(status().isBadRequest());
