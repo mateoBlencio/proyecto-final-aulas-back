@@ -15,11 +15,13 @@ import ar.edu.utn.frc.siga.auth.service.RefreshTokenService;
 import ar.edu.utn.frc.siga.auth.service.RoleAssignmentService;
 import ar.edu.utn.frc.siga.auth.service.UserService;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
+import ar.edu.utn.frc.siga.common.model.AvatarStyle;
 import ar.edu.utn.frc.siga.common.util.Paging;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -71,6 +73,8 @@ public class UserServiceImpl implements UserService {
                 .enabled(true)
                 .firstName(dto.firstName())
                 .lastName(dto.lastName())
+                .avatarStyle(randomOf(AvatarStyle.offered()))
+                .avatarSeed(randomOf(AvatarStyle.SEEDS))
                 .build();
 
         User saved = userRepository.save(user);
@@ -203,5 +207,9 @@ public class UserServiceImpl implements UserService {
         return new UserResponseDto(base.id(), base.email(), base.firstName(), base.lastName(),
                 roleAssignmentComposer.composeAll(user.getRoleAssignments()), user.getPhotoVersion(),
                 user.getLastLoginAt(), user.getAvatar());
+    }
+
+    private static <T> T randomOf(List<T> options) {
+        return options.get(ThreadLocalRandom.current().nextInt(options.size()));
     }
 }
