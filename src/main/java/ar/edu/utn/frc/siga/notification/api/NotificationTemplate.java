@@ -11,6 +11,7 @@ public enum NotificationTemplate {
     ROOM_REQUEST_TAKEN_OVER,
     BUILDING_ACTIVITY,
     SYSACAD_ALERT,
+    MAILBOX_MESSAGE,
     PASSWORD_RESET(true, Duration.ofMinutes(30)),
     PASSWORD_CHANGED;
 

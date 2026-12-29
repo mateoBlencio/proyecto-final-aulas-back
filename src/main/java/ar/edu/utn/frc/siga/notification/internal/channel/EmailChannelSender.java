@@ -60,6 +60,7 @@ public class EmailChannelSender implements ChannelSender {
             helper.setSubject(stripHeaderInjection(message.subject()));
             helper.setText(message.body(), true);
             setReplyTo(mimeMessage, message.replyTo());
+            setThread(mimeMessage, message.inReplyTo());
             InternetAddress[] cc = validAddresses(message.cc(), "CC");
             if (cc.length > 0) {
                 helper.setCc(cc);
@@ -108,6 +109,14 @@ public class EmailChannelSender implements ChannelSender {
         InternetAddress[] addresses = validAddresses(replyTo, "Reply-To");
         if (addresses.length > 0) {
             mimeMessage.setReplyTo(addresses);
+        }
+    }
+
+    private static void setThread(MimeMessage mimeMessage, String inReplyTo) throws MessagingException {
+        if (inReplyTo != null && !inReplyTo.isBlank()) {
+            String messageId = stripHeaderInjection(inReplyTo);
+            mimeMessage.setHeader("In-Reply-To", messageId);
+            mimeMessage.setHeader("References", messageId);
         }
     }
 

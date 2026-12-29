@@ -1,0 +1,17 @@
+meta {
+  name: Listar conversaciones
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/mailbox/threads?folder=INBOX&page=0&size=25
+  body: none
+  auth: inherit
+}
+
+docs {
+  GET /v1/mailbox/threads. Permiso: PERM_MAILBOX_USE (Administrador).
+  folder: INBOX o SENT. q busca en asunto, nombre y correo. size hasta 50.
+  reception: AVAILABLE, NOT_CONFIGURED o UNAVAILABLE.
+}

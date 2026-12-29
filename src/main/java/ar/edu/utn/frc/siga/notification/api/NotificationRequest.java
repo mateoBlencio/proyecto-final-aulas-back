@@ -14,7 +14,15 @@ public record NotificationRequest(
         String idempotencyKey,
         List<String> replyTo,
         List<String> cc,
-        List<String> bcc) {
+        List<String> bcc,
+        String inReplyTo,
+        String requestedBy) {
+
+    public NotificationRequest(NotificationTemplate template, List<NotificationRecipient> recipients,
+                               Map<String, Object> model, String idempotencyKey, List<String> replyTo,
+                               List<String> cc, List<String> bcc) {
+        this(template, recipients, model, idempotencyKey, replyTo, cc, bcc, null, null);
+    }
 
     public NotificationRequest(NotificationTemplate template, List<NotificationRecipient> recipients,
                                Map<String, Object> model, String idempotencyKey) {

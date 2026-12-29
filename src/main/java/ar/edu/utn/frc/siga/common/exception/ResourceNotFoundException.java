@@ -31,7 +31,8 @@ public class ResourceNotFoundException extends SigaAppException {
             Map.entry("ClassroomType", "el tipo de aula"),
             Map.entry("ResourceType", "el tipo de recurso"),
             Map.entry("Building", "el edificio"),
-            Map.entry("RoomRequestItem", "el pedido de aula"));
+            Map.entry("RoomRequestItem", "el pedido de aula"),
+            Map.entry("MailThread", "la conversación"));
 
     public ResourceNotFoundException(String message) {
         super(HttpStatus.NOT_FOUND, "Recurso no encontrado", message);

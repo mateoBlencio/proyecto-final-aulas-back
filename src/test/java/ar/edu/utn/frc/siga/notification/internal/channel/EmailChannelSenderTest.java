@@ -73,6 +73,19 @@ class EmailChannelSenderTest {
     }
 
     @Test
+    void answersInsideTheThreadOfTheReceivedMail() throws Exception {
+        MimeMessage mimeMessage = new MimeMessage(Session.getDefaultInstance(new Properties()));
+        when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
+        RenderedNotification message = new RenderedNotification("Re: Aula", "<p>cuerpo</p>", List.of(), List.of(),
+                List.of(), "<m1@x>\r\nBcc: externo@mail.com");
+
+        sender.send(message, new NotificationRecipient(null, "docente@frc.utn.edu.ar"));
+
+        assertThat(mimeMessage.getHeader("In-Reply-To")).containsExactly("<m1@x>Bcc: externo@mail.com");
+        assertThat(mimeMessage.getHeader("Bcc")).isNull();
+    }
+
+    @Test
     void failureMessageCarriesTheSmtpCause() {
         when(mailSender.createMimeMessage())
                 .thenReturn(new MimeMessage(Session.getDefaultInstance(new Properties())));

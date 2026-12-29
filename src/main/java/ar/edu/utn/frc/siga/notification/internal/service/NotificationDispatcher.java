@@ -55,7 +55,7 @@ class NotificationDispatcher {
             sender.get().send(
                     new RenderedNotification(notification.getSubject(), notification.getBody(),
                             splitAddresses(notification.getReplyTo()), splitAddresses(notification.getCc()),
-                            splitAddresses(notification.getBcc())),
+                            splitAddresses(notification.getBcc()), notification.getInReplyTo()),
                     new NotificationRecipient(notification.getRecipientName(), notification.getRecipient()));
             notification.markSent(Instant.now());
         } catch (RuntimeException e) {

@@ -1,0 +1,256 @@
+package ar.edu.utn.frc.siga.mailbox.internal;
+
+import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
+import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
+import ar.edu.utn.frc.siga.mailbox.dto.MailReception;
+import ar.edu.utn.frc.siga.mailbox.dto.request.NewMailRequestDto;
+import ar.edu.utn.frc.siga.mailbox.dto.response.MailMessageDto;
+import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadDto;
+import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadSummaryDto;
+import ar.edu.utn.frc.siga.mailbox.dto.response.MailboxDto;
+import ar.edu.utn.frc.siga.mailbox.exception.MailNotSentException;
+import ar.edu.utn.frc.siga.mailbox.exception.MailboxUnavailableException;
+import ar.edu.utn.frc.siga.notification.api.NotificationRequest;
+import ar.edu.utn.frc.siga.notification.api.NotificationResult;
+import ar.edu.utn.frc.siga.notification.api.NotificationSender;
+import ar.edu.utn.frc.siga.notification.api.NotificationTemplate;
+import ar.edu.utn.frc.siga.notification.api.SentMail;
+import ar.edu.utn.frc.siga.notification.api.SentMailQuery;
+import ar.edu.utn.frc.siga.notification.api.SentMailStatus;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@DisplayName("SOL-RN-11: casilla de correo de Solicitudes")
+class MailboxServiceImplTest {
+
+    private static final Instant NOW = Instant.parse("2026-09-10T12:00:00Z");
+    private static final String SUBJECT = "Propuesta de aula — Química — pedido #214";
+
+    private final FakeInbox inbox = new FakeInbox();
+    private final SentMailQuery sentMails = mock(SentMailQuery.class);
+    private final NotificationSender sender = mock(NotificationSender.class);
+    private MailboxServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        MailboxProperties properties = new MailboxProperties();
+        properties.setAddress("casilla@frc.utn.edu.ar");
+        service = new MailboxServiceImpl(inbox, sentMails, sender, properties, Clock.fixed(NOW, ZoneOffset.UTC));
+        when(sentMails.findSince(any(), any())).thenReturn(List.of(
+                sent(1, SUBJECT, "graciela@frc.utn.edu.ar", "2026-09-09T10:00:00Z")));
+        when(sentMails.bodies(any())).thenReturn(Map.of(1L, "Le proponemos el aula 201."));
+        when(sender.send(any())).thenReturn(new NotificationResult(1, 0));
+    }
+
+    @Test
+    @DisplayName("junta la propuesta enviada y la respuesta del docente en una conversación, con su pedido")
+    void joinsProposalAndReply() {
+        inbox.receive(1, "Re: " + SUBJECT, "Graciela@frc.utn.edu.ar", "2026-09-09T14:00:00Z", false, "No me alcanza.");
+
+        MailThreadSummaryDto thread = only(list(MailFolder.INBOX));
+
+        assertThat(thread.itemId()).isEqualTo(214L);
+        assertThat(thread.messageCount()).isEqualTo(2);
+        assertThat(thread.unread()).isTrue();
+        assertThat(thread.awaitsReply()).isTrue();
+        assertThat(thread.preview()).isEqualTo("No me alcanza.");
+        assertThat(service.thread(thread.id()).messages()).extracting(MailMessageDto::body)
+                .containsExactly("Le proponemos el aula 201.", "No me alcanza.");
+    }
+
+    @Test
+    @DisplayName("un correo sin número de pedido en el asunto no se vincula a ninguno")
+    void doesNotGuessTheRequest() {
+        inbox.receive(1, "Consulta por el pedido 214", "otro@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "Hola");
+
+        assertThat(only(list(MailFolder.INBOX)).itemId()).isNull();
+    }
+
+    @Test
+    @DisplayName("Recibidos trae solo conversaciones con un correo entrante; Enviados, las que tienen uno saliente")
+    void foldersSplitByDirection() {
+        inbox.receive(1, "Consulta", "otro@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "Hola");
+
+        assertThat(list(MailFolder.INBOX).threads()).extracting(MailThreadSummaryDto::subject).containsExactly("Consulta");
+        assertThat(list(MailFolder.SENT).threads()).extracting(MailThreadSummaryDto::subject).containsExactly(SUBJECT);
+    }
+
+    @Test
+    @DisplayName("busca en asunto, nombre y correo, sin distinguir tildes ni mayúsculas")
+    void searches() {
+        inbox.receive(1, "Consulta por una charla", "otro@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "Hola");
+        inbox.receive(2, "Re: " + SUBJECT, "graciela@frc.utn.edu.ar", "2026-09-09T15:00:00Z", true, "Hola");
+
+        assertThat(service.list(MailFolder.INBOX, "QUIMICA", 0, 25).threads()).hasSize(1);
+        assertThat(service.list(MailFolder.INBOX, "otro@", 0, 25).threads()).hasSize(1);
+        assertThat(service.list(MailFolder.INBOX, "nada", 0, 25).threads()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("ordena por el último correo y pagina")
+    void sortsAndPaginates() {
+        inbox.receive(1, "Vieja", "a@frc.utn.edu.ar", "2026-09-01T14:00:00Z", true, "1");
+        inbox.receive(2, "Nueva", "b@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "2");
+
+        MailboxDto first = service.list(MailFolder.INBOX, null, 0, 1);
+
+        assertThat(first.threads()).extracting(MailThreadSummaryDto::subject).containsExactly("Nueva");
+        assertThat(first.totalThreads()).isEqualTo(2);
+        assertThat(service.list(MailFolder.INBOX, null, 1, 1).threads())
+                .extracting(MailThreadSummaryDto::subject).containsExactly("Vieja");
+    }
+
+    @Test
+    @DisplayName("sin recepción configurada muestra lo enviado y lo avisa")
+    void worksWithoutReception() {
+        inbox.configured = false;
+
+        assertThat(list(MailFolder.INBOX).reception()).isEqualTo(MailReception.NOT_CONFIGURED);
+        assertThat(list(MailFolder.SENT).threads()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("si la casilla no responde, lo enviado sigue a la vista y no se reintenta en cada pedido")
+    void survivesAnOutage() {
+        inbox.failing = true;
+
+        assertThat(list(MailFolder.SENT).reception()).isEqualTo(MailReception.UNAVAILABLE);
+        assertThat(list(MailFolder.SENT).threads()).hasSize(1);
+        assertThat(inbox.reads).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("marcar como leída avisa a la casilla y se ve en el listado siguiente")
+    void marksSeen() {
+        inbox.receive(1, "Consulta", "otro@frc.utn.edu.ar", "2026-09-09T14:00:00Z", false, "Hola");
+        String id = only(list(MailFolder.INBOX)).id();
+
+        service.markSeen(id, true);
+
+        assertThat(only(list(MailFolder.INBOX)).unread()).isFalse();
+        assertThat(list(MailFolder.INBOX).unreadThreads()).isZero();
+    }
+
+    @Test
+    @DisplayName("responder encola el correo al docente, en el mismo hilo y con el autor")
+    void replies() {
+        inbox.receive(1, "Re: " + SUBJECT, "graciela@frc.utn.edu.ar", "2026-09-09T14:00:00Z", false, "No me alcanza.");
+        String id = only(list(MailFolder.INBOX)).id();
+
+        service.reply(id, "Le buscamos otra.\nSaludos", "admin@frc.utn.edu.ar");
+
+        ArgumentCaptor<NotificationRequest> request = ArgumentCaptor.forClass(NotificationRequest.class);
+        verify(sender).send(request.capture());
+        assertThat(request.getValue().template()).isEqualTo(NotificationTemplate.MAILBOX_MESSAGE);
+        assertThat(request.getValue().recipients().getFirst().email()).isEqualTo("graciela@frc.utn.edu.ar");
+        assertThat(request.getValue().model()).containsEntry("asunto", "Re: " + SUBJECT)
+                .containsEntry("lineas", List.of("Le buscamos otra.", "Saludos"));
+        assertThat(request.getValue().inReplyTo()).isEqualTo("<m1@x>");
+        assertThat(request.getValue().requestedBy()).isEqualTo("admin@frc.utn.edu.ar");
+    }
+
+    @Test
+    @DisplayName("con los envíos apagados avisa que el correo no salió")
+    void tellsWhenNothingWasQueued() {
+        when(sender.send(any())).thenReturn(new NotificationResult(0, 1));
+
+        assertThatThrownBy(() -> service.send(
+                new NewMailRequestDto("docente@frc.utn.edu.ar", "Aviso", "Texto"), "admin@frc.utn.edu.ar"))
+                .isInstanceOf(MailNotSentException.class);
+    }
+
+    @Test
+    @DisplayName("una conversación que no existe responde 404 y no envía nada")
+    void unknownThread() {
+        assertThatThrownBy(() -> service.reply("nada", "Hola", "admin@frc.utn.edu.ar"))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(sender, never()).send(any());
+    }
+
+    @Test
+    @DisplayName("el detalle informa si el envío quedó pendiente o falló, y quién lo escribió")
+    void showsDelivery() {
+        when(sentMails.findSince(any(), any())).thenReturn(List.of(new SentMail(1L, NotificationTemplate.MAILBOX_MESSAGE,
+                "Docente", "docente@frc.utn.edu.ar", "Aviso", NOW, SentMailStatus.FAILED, "admin@frc.utn.edu.ar")));
+
+        MailThreadDto thread = service.thread(only(list(MailFolder.SENT)).id());
+
+        assertThat(thread.messages().getFirst().delivery()).isEqualTo(SentMailStatus.FAILED);
+        assertThat(thread.messages().getFirst().authorEmail()).isEqualTo("admin@frc.utn.edu.ar");
+    }
+
+    private MailboxDto list(MailFolder folder) {
+        return service.list(folder, null, 0, 25);
+    }
+
+    private static MailThreadSummaryDto only(MailboxDto mailbox) {
+        assertThat(mailbox.threads()).hasSize(1);
+        return mailbox.threads().getFirst();
+    }
+
+    private static SentMail sent(long id, String subject, String email, String at) {
+        return new SentMail(id, NotificationTemplate.ROOM_REQUEST_RESOLVED, "Graciela Montoya", email, subject,
+                Instant.parse(at), SentMailStatus.SENT, null);
+    }
+
+    private static final class FakeInbox implements InboxReader {
+        private final List<StoredMail> mails = new ArrayList<>();
+        private final Map<MailKey, MailContent> contents = new HashMap<>();
+        private boolean configured = true;
+        private boolean failing;
+        private int reads;
+
+        void receive(long uid, String subject, String email, String at, boolean seen, String text) {
+            MailKey key = new MailKey("INBOX", uid);
+            mails.add(new StoredMail(key, "<m" + uid + "@x>", false, "Docente", email, subject, Instant.parse(at), seen));
+            contents.put(key, new MailContent(text, List.of()));
+        }
+
+        @Override
+        public boolean isConfigured() {
+            return configured;
+        }
+
+        @Override
+        public List<StoredMail> recent() {
+            reads++;
+            if (failing) {
+                throw new MailboxUnavailableException(null);
+            }
+            return List.copyOf(mails);
+        }
+
+        @Override
+        public Map<MailKey, MailContent> contents(Collection<MailKey> keys) {
+            Map<MailKey, MailContent> found = new HashMap<>(contents);
+            found.keySet().retainAll(keys);
+            return found;
+        }
+
+        @Override
+        public void markSeen(Collection<MailKey> keys, boolean seen) {
+            mails.replaceAll(m -> keys.contains(m.key())
+                    ? new StoredMail(m.key(), m.messageId(), m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), seen)
+                    : m);
+        }
+    }
+}

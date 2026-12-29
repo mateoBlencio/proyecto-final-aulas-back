@@ -147,6 +147,8 @@ class NotificationSenderImpl implements NotificationSender {
                 .replyTo(replyTo)
                 .cc(resolveCc(request))
                 .bcc(resolveBcc(request))
+                .inReplyTo(request.inReplyTo())
+                .requestedBy(request.requestedBy())
                 .idempotencyKey(request.idempotencyKey())
                 .nextAttemptAt(Instant.now())
                 .build();

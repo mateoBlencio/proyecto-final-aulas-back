@@ -1,0 +1,19 @@
+meta {
+  name: Responder
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/v1/mailbox/threads/{{threadId}}/replies
+  body: json
+  auth: inherit
+}
+
+body:json {
+  { "body": "Le buscamos otra aula." }
+}
+
+docs {
+  POST /v1/mailbox/threads/{id}/replies. Permiso: PERM_MAILBOX_USE. 409 si el envío está deshabilitado.
+}

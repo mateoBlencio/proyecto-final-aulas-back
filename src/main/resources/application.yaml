@@ -310,6 +310,16 @@ siga:
       enabled: ${MAIL_ENABLED:false}
       from: ${MAIL_FROM:no-reply@frc.utn.edu.ar}
       reply-to: ${MAIL_REPLY_TO:}
+  mailbox:
+    address: ${MAIL_REPLY_TO:${MAIL_FROM:}}
+    lookback: 180d
+    max-messages: 300
+    imap:
+      host: ${MAIL_IMAP_HOST:}
+      port: ${MAIL_IMAP_PORT:993}
+      username: ${MAIL_USERNAME:}
+      password: ${MAIL_PASSWORD:}
+      sent-folder: ${MAIL_IMAP_SENT_FOLDER:}
 
 logging:
   level:

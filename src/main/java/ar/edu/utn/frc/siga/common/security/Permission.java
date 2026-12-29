@@ -38,6 +38,7 @@ public enum Permission {
 
     ROOM_REQUEST_READ(ScopeType.GLOBAL),
     ROOM_REQUEST_WRITE(ScopeType.GLOBAL),
+    MAILBOX_USE(ScopeType.GLOBAL),
 
     CAMERA_COUNT_RUN(ScopeType.GLOBAL),
 

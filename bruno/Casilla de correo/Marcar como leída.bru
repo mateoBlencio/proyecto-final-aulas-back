@@ -1,0 +1,15 @@
+meta {
+  name: Marcar como leída
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/v1/mailbox/threads/{{threadId}}/seen?seen=true
+  body: none
+  auth: inherit
+}
+
+docs {
+  PUT /v1/mailbox/threads/{id}/seen. Permiso: PERM_MAILBOX_USE. 204 sin cuerpo.
+}

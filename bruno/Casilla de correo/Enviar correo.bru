@@ -1,0 +1,19 @@
+meta {
+  name: Enviar correo
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/v1/mailbox/messages
+  body: json
+  auth: inherit
+}
+
+body:json {
+  { "to": "docente@example.com", "subject": "Aviso", "body": "Texto" }
+}
+
+docs {
+  POST /v1/mailbox/messages. Permiso: PERM_MAILBOX_USE. 409 si el envío está deshabilitado.
+}
