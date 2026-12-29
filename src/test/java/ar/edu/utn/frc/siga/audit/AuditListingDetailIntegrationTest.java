@@ -99,6 +99,26 @@ class AuditListingDetailIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("AUD-RN-02: una entrada cuya fila de auditoría falta sale sin detalle y no rompe el listado")
+    void entryWithoutItsAuditRowHasNoDetail() throws Exception {
+        long operationUser = createUser(uniqueEmail(), false);
+        int operation = lastRevisionOfUser(operationUser);
+        long looseUser = createUser(uniqueEmail(), false);
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
+                userRepository.findById(looseUser).orElseThrow().setFirstName("Cambiado"));
+        int loose = lastRevisionOfUser(looseUser);
+        jdbcTemplate.update("DELETE FROM usuario_aud WHERE rev IN (?, ?)", operation, loose);
+
+        for (int revision : new int[] {operation, loose}) {
+            JsonNode entry = entryOfRevision(revision);
+            assertThat(entry.get("recordCount").isNull() ? 1 : entry.get("recordCount").asInt()).isEqualTo(1);
+            assertThat(entry.get("recordLabel").isNull()).isTrue();
+            assertThat(entry.get("changes").isNull()).isTrue();
+        }
+        jdbcTemplate.update("DELETE FROM revinfo_resumen WHERE rev IN (?, ?)", operation, loose);
+    }
+
+    @Test
     @DisplayName("un cambio suelto trae changes en el listado")
     void looseChangeCarriesDetail() throws Exception {
         long id = createUser(uniqueEmail(), false);
