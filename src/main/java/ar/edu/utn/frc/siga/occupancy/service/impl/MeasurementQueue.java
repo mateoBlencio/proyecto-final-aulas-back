@@ -2,6 +2,7 @@ package ar.edu.utn.frc.siga.occupancy.service.impl;
 
 import ar.edu.utn.frc.siga.occupancy.model.CameraMeasurement;
 import ar.edu.utn.frc.siga.occupancy.model.ClassroomCamera;
+import ar.edu.utn.frc.siga.occupancy.model.MeasurementFailure;
 import ar.edu.utn.frc.siga.occupancy.model.MeasurementStatus;
 import ar.edu.utn.frc.siga.occupancy.repository.CameraMeasurementRepository;
 import ar.edu.utn.frc.siga.occupancy.repository.ClassroomCameraRepository;
@@ -9,6 +10,7 @@ import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Counted;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Permanent;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Retryable;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.ServiceDown;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Unavailable;
 import ar.edu.utn.frc.siga.settings.api.SettingsReader;
 import ar.edu.utn.frc.siga.settings.model.SettingKey;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +32,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 class MeasurementQueue {
 
-    record TakenMeasurement(Long id, Long classroomId, Instant takenAt, Instant scheduledAt, String encryptedUrl) {
+    record TakenMeasurement(Long id, Long classroomId, Instant takenAt, Instant scheduledAt, String encryptedUrl,
+                            boolean lastCallUnavailable) {
 
         @Override
         public String toString() {
@@ -87,7 +90,8 @@ class MeasurementQueue {
         measurement.start(takenAt);
         measurementRepository.saveAndFlush(measurement);
         return new Taken(new TakenMeasurement(measurement.getId(), measurement.getClassroomId(), takenAt,
-                measurement.getScheduledAt(), camera.get().getEncryptedUrl()));
+                measurement.getScheduledAt(), camera.get().getEncryptedUrl(),
+                measurement.getFailure() == MeasurementFailure.SERVICE_UNAVAILABLE));
     }
 
     @Transactional
@@ -117,18 +121,15 @@ class MeasurementQueue {
                     .ifPresentOrElse(at -> measurement.retry(at, retryable.failure()),
                             () -> measurement.lose(retryable.failure()));
             case Permanent permanent -> measurement.lose(permanent.failure());
+            case Unavailable ignored -> measurement.releaseUnavailable();
             case ServiceDown ignored -> measurement.release();
         }
     }
 
     private void expireClosedSegments(Instant now) {
-        List<CameraMeasurement> closed = measurementRepository
-                .findByStatusAndSegmentEndLessThanEqual(MeasurementStatus.PENDING, now);
-        if (closed.isEmpty()) {
-            return;
+        int closed = measurementRepository.expireClosedSegments(now);
+        if (closed > 0) {
+            log.info("Mediciones de cámara perdidas por tramo cerrado: {}", closed);
         }
-        closed.forEach(CameraMeasurement::expire);
-        measurementRepository.saveAllAndFlush(closed);
-        log.info("Mediciones de cámara perdidas por tramo cerrado: {}", closed.size());
     }
 }

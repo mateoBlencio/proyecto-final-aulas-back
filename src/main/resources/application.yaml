@@ -249,9 +249,10 @@ siga:
         default-value: "180"
         min: "1"
         max: "1440"
+      # Con menos de 3 el servicio de conteo siempre responde sin_senal (muestras_minimas).
       - key: occupancy.measurement.samples
         default-value: "5"
-        min: "1"
+        min: "3"
         max: "10"
       - key: occupancy.measurement.retryMinutes
         default-value: "5"

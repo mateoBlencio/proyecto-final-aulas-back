@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -26,7 +27,8 @@ import java.time.Instant;
 public class CameraMeasurement extends TimestampedEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "medicion_camara_seq")
+    @SequenceGenerator(name = "medicion_camara_seq", sequenceName = "medicion_camara_id_medicion_seq", allocationSize = 50)
     @Column(name = "id_medicion")
     private Long id;
 
@@ -125,17 +127,15 @@ public class CameraMeasurement extends TimestampedEntity {
         this.failure = failure;
     }
 
-    /** El tramo cerró sin medición: conserva el último fallo de reintento, si lo hubo. */
-    public void expire() {
-        this.status = MeasurementStatus.LOST;
-        if (this.failure == null) {
-            this.failure = MeasurementFailure.EXPIRED;
-        }
-    }
-
     public void release() {
         this.status = MeasurementStatus.PENDING;
         this.takenAt = null;
+    }
+
+    /** Vuelve a la cola sin gastar intento, pero recuerda el 503 para reconocer el segundo seguido. */
+    public void releaseUnavailable() {
+        release();
+        this.failure = MeasurementFailure.SERVICE_UNAVAILABLE;
     }
 
     public void releaseExpiredLease() {

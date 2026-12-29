@@ -56,6 +56,12 @@ public class OccurrenceServiceImpl implements OccurrenceService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<OccurrenceSlotDto> findVisibleSlots(Collection<Long> occurrenceIds) {
+        return visible(findSlots(occurrenceIds));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, OccurrenceAuditRefDto> findAuditRefs(Collection<Long> occurrenceIds) {
         List<OccurrenceRepository.OccurrenceDate> rows = Chunks.query(occurrenceIds, AUDIT_REFS_CHUNK_SIZE,
                 occurrenceRepository::findDatesByIdIn);

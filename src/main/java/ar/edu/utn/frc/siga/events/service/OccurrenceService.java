@@ -20,6 +20,9 @@ public interface OccurrenceService {
 
     List<OccurrenceSlotDto> findSlots(Collection<Long> occurrenceIds);
 
+    /** Como {@code findSlots} pero excluye las ocurrencias suspendidas. */
+    List<OccurrenceSlotDto> findVisibleSlots(Collection<Long> occurrenceIds);
+
     /** Fecha, evento y etiqueta del evento de cada ocurrencia por id (para etiquetas de auditoría). */
     Map<Long, OccurrenceAuditRefDto> findAuditRefs(Collection<Long> occurrenceIds);
 

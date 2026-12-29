@@ -15,6 +15,9 @@ sealed interface MeasurementOutcome {
     /** Reintentar no lo arregla: la medición se pierde. */
     record Permanent(MeasurementFailure failure) implements MeasurementOutcome {}
 
-    /** El servicio de conteo no está disponible: la medición vuelve a la cola sin gastar intento. */
+    /** Primer 503 de la medición: puede ser el servicio caído, vuelve a la cola sin gastar intento. */
+    record Unavailable() implements MeasurementOutcome {}
+
+    /** El servicio rechazó la API key: la medición vuelve a la cola sin gastar intento. */
     record ServiceDown() implements MeasurementOutcome {}
 }

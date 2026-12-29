@@ -43,7 +43,7 @@ public final class SettingsCatalogFixture {
                 definition("occupancy.measurement.marginMinutes", "20", "0", "120"),
                 definition("occupancy.measurement.twoSamplesMaxMinutes", "120", "1", "1440"),
                 definition("occupancy.measurement.threeSamplesMaxMinutes", "180", "1", "1440"),
-                definition("occupancy.measurement.samples", "5", "1", "10"),
+                definition("occupancy.measurement.samples", "5", "3", "10"),
                 definition("occupancy.measurement.retryMinutes", "5", "1", "60")));
         return properties;
     }

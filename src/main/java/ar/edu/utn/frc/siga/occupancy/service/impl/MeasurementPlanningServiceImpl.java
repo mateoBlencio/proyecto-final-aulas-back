@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.occupancy.service.impl;
 
+import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
+import ar.edu.utn.frc.siga.academic.service.HolidayService;
 import ar.edu.utn.frc.siga.allocation.service.AllocationService;
 import ar.edu.utn.frc.siga.common.util.Zones;
 import ar.edu.utn.frc.siga.events.dto.response.OccurrenceSlotDto;
@@ -44,6 +46,7 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
     private final CameraMeasurementRepository measurementRepository;
     private final OccurrenceService occurrenceService;
     private final AllocationService allocationService;
+    private final HolidayService holidayService;
     private final SettingsReader settingsReader;
     private final OccupancyProperties properties;
     private final Clock clock;
@@ -105,8 +108,13 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
 
     private List<DesiredMeasurement> desired(Predicate<Long> classroomFilter, Instant now) {
         LocalDate today = now.atZone(Zones.LOCAL).toLocalDate();
-        List<OccurrenceSlotDto> slots = occurrenceService
-                .findSlotsBetween(today, today.plusDays(properties.getPlanning().getHorizonDays() - 1L));
+        LocalDate lastDay = today.plusDays(properties.getPlanning().getHorizonDays() - 1L);
+        Set<LocalDate> holidays = holidayService.findBetween(today, lastDay).stream()
+                .map(HolidayResponseDto::date)
+                .collect(Collectors.toSet());
+        List<OccurrenceSlotDto> slots = occurrenceService.findSlotsBetween(today, lastDay).stream()
+                .filter(slot -> !holidays.contains(slot.date()))
+                .toList();
         if (slots.isEmpty()) {
             return List.of();
         }

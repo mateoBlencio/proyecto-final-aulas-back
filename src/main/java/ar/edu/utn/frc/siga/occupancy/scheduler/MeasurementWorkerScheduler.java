@@ -3,14 +3,14 @@ package ar.edu.utn.frc.siga.occupancy.scheduler;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementWorker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnExpression("${siga.occupancy.worker.enabled:false} and ${siga.camera-count.enabled:false}")
+@ConditionalOnProperty(name = {"siga.occupancy.worker.enabled", "siga.camera-count.enabled"}, havingValue = "true")
 public class MeasurementWorkerScheduler {
 
     private final MeasurementWorker worker;

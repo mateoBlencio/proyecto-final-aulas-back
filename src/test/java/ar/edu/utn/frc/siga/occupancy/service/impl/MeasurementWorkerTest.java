@@ -8,11 +8,13 @@ import ar.edu.utn.frc.siga.cameracount.exception.InvalidCameraUrlException;
 import ar.edu.utn.frc.siga.cameracount.model.CameraCountStatus;
 import ar.edu.utn.frc.siga.cameracount.service.CameraCountService;
 import ar.edu.utn.frc.siga.occupancy.config.OccupancyProperties;
+import ar.edu.utn.frc.siga.occupancy.exception.CameraEncryptionUnavailableException;
 import ar.edu.utn.frc.siga.occupancy.model.MeasurementFailure;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Counted;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Permanent;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Retryable;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.ServiceDown;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Unavailable;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Empty;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Taken;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.TakenMeasurement;
@@ -96,7 +98,7 @@ class MeasurementWorkerTest {
     }
 
     private static TakenMeasurement taken(long id) {
-        return new TakenMeasurement(id, 5L, T0, T0.minusSeconds(40), "v1:cifrada");
+        return new TakenMeasurement(id, 5L, T0, T0.minusSeconds(40), "v1:cifrada", false);
     }
 
     private void oneMeasurementThenNone(TakenMeasurement taken) {
@@ -139,7 +141,7 @@ class MeasurementWorkerTest {
     }
 
     @Test
-    @DisplayName("servicio no disponible con Retry-After 300: ServiceDown, corta el ciclo y no toma nada hasta 300 s después")
+    @DisplayName("servicio no disponible con Retry-After 300: Unavailable, corta el ciclo y no toma nada hasta 300 s después")
     void unavailableWithRetryAfterPausesTheWorker() {
         when(queue.takeNext(any())).thenReturn(new Taken(taken(1)));
         when(countService.count(anyString(), anyInt(), anyString()))
@@ -147,7 +149,7 @@ class MeasurementWorkerTest {
 
         worker.runCycle();
 
-        assertThat(completedOutcome()).isEqualTo(new ServiceDown());
+        assertThat(completedOutcome()).isEqualTo(new Unavailable());
         verify(queue, times(1)).takeNext(any());
 
         clock.advanceSeconds(299);
@@ -157,6 +159,20 @@ class MeasurementWorkerTest {
         clock.advanceSeconds(2);
         worker.runCycle();
         verify(queue, times(2)).takeNext(any());
+    }
+
+    @Test
+    @DisplayName("segundo 503 seguido de la misma medición: se le atribuye a la cámara y sigue con la próxima sin pausar")
+    void secondUnavailableInARowIsBlamedOnTheCamera() {
+        TakenMeasurement slow = new TakenMeasurement(1L, 5L, T0, T0.minusSeconds(40), "v1:cifrada", true);
+        when(queue.takeNext(any())).thenReturn(new Taken(slow), new Taken(taken(2)), new Empty());
+        when(countService.count(RTSP, 7, "1")).thenThrow(new CameraCountUnavailableException("saturado"));
+        when(countService.count(RTSP, 7, "2")).thenReturn(response(CameraCountStatus.OK, 12));
+
+        worker.runCycle();
+
+        verify(queue).complete(eq(slow), eq(new Retryable(MeasurementFailure.SERVICE_UNAVAILABLE)), any());
+        verify(queue).complete(eq(taken(2)), any(Counted.class), any());
     }
 
     @Test
@@ -253,6 +269,18 @@ class MeasurementWorkerTest {
     }
 
     @Test
+    @DisplayName("sin CAMERA_URL_KEY: Permanent(URL_UNREADABLE) y sigue con la próxima, sin cortar el ciclo")
+    void missingKeyIsPermanentAndContinues() {
+        when(queue.takeNext(any())).thenReturn(new Taken(taken(1)), new Taken(taken(2)), new Empty());
+        when(cipher.decrypt(eq(5L), anyString())).thenThrow(new CameraEncryptionUnavailableException());
+
+        worker.runCycle();
+
+        verify(queue, times(2)).complete(any(), eq(new Permanent(MeasurementFailure.URL_UNREADABLE)), any());
+        verify(countService, never()).count(anyString(), anyInt(), anyString());
+    }
+
+    @Test
     @DisplayName("antes de tomar libera las tomas vencidas con el lease de 5 minutos")
     void releasesExpiredLeasesFirst() {
         when(queue.takeNext(any())).thenReturn(new Empty());
@@ -286,7 +314,7 @@ class MeasurementWorkerTest {
     @Test
     @DisplayName("el log del descifrado fallido nombra el aula y no el texto cifrado")
     void undecryptableLogNamesOnlyTheClassroom(CapturedOutput output) {
-        oneMeasurementThenNone(new TakenMeasurement(1L, 5L, T0, T0, "v1:texto-cifrado-123"));
+        oneMeasurementThenNone(new TakenMeasurement(1L, 5L, T0, T0, "v1:texto-cifrado-123", false));
         when(cipher.decrypt(eq(5L), anyString())).thenThrow(new IllegalStateException("No se pudo descifrar"));
 
         worker.runCycle();

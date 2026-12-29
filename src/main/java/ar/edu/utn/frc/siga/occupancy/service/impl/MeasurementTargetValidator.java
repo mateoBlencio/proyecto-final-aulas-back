@@ -31,16 +31,11 @@ class MeasurementTargetValidator {
         if (!measurement.getClassroomId().equals(classrooms.get(occurrenceId))) {
             return false;
         }
-        List<OccurrenceSlotDto> slots = occurrenceService.findSlots(List.of(occurrenceId));
+        List<OccurrenceSlotDto> slots = occurrenceService.findVisibleSlots(List.of(occurrenceId));
         if (slots.isEmpty()) {
             return false;
         }
         OccurrenceSlotDto slot = slots.get(0);
-        List<Long> visible = occurrenceService.findVisibleSlotsByEvents(List.of(slot.eventId()), slot.date())
-                .stream().map(OccurrenceSlotDto::occurrenceId).toList();
-        if (!visible.contains(occurrenceId)) {
-            return false;
-        }
         Instant start = slot.date().atTime(slot.startTime()).atZone(Zones.LOCAL).toInstant();
         Instant end = slot.date().atTime(slot.endTime()).atZone(Zones.LOCAL).toInstant();
         return !measurement.getWindowStart().isBefore(start) && !measurement.getWindowEnd().isAfter(end);

@@ -48,6 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -245,6 +246,30 @@ class MeasurementWorkerIntegrationTest extends AbstractIntegrationTest {
         assertThat(row.get("tomada_en")).isNull();
         assertThat(row(second).get("estado")).isEqualTo("PENDING");
         verify(cameraCountService, times(1)).count(anyString(), anyInt(), anyString());
+    }
+
+    @Test
+    @DisplayName("4b: una cámara que siempre da 503 frena un ciclo; en el siguiente se reprograma y la otra aula se mide")
+    void slowCameraDoesNotBlockTheOthers() throws Exception {
+        Classroom slowRoom = classroomWithCamera();
+        Classroom okRoom = classroomWithCamera();
+        long slow = dueRow(allocatedClass(slowRoom), slowRoom, 1);
+        long other = insert(allocatedClass(okRoom), okRoom, 1, "PENDING", 0, 20, null);
+        when(cameraCountService.count(anyString(), anyInt(), eq(String.valueOf(slow))))
+                .thenThrow(new CameraCountUnavailableException("saturado"));
+        when(cameraCountService.count(anyString(), anyInt(), eq(String.valueOf(other)))).thenReturn(ok(4));
+
+        worker.runCycle();
+        assertThat(row(other).get("estado")).isEqualTo("PENDING");
+        worker.resume();
+        worker.runCycle();
+
+        assertThat(row(other).get("estado")).isEqualTo("MEASURED");
+        Map<String, Object> row = row(slow);
+        assertThat(row.get("estado")).isEqualTo("PENDING");
+        assertThat(row.get("motivo_fallo")).isEqualTo("SERVICE_UNAVAILABLE");
+        assertThat(((Number) row.get("intentos")).intValue()).isEqualTo(1);
+        assertThat(instant(row.get("programada_para"))).isAfter(Instant.now().plus(4, ChronoUnit.MINUTES));
     }
 
     @Test

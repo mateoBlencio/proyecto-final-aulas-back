@@ -10,6 +10,7 @@ import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Counted;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Permanent;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Retryable;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.ServiceDown;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Unavailable;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Empty;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Skipped;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.TakeResult;
@@ -74,7 +75,7 @@ class MeasurementQueueTest {
     }
 
     private static TakenMeasurement taken() {
-        return new TakenMeasurement(7L, 5L, NOW, NOW, SECRET);
+        return new TakenMeasurement(7L, 5L, NOW, NOW, SECRET, false);
     }
 
     private void givenInProgressRow(CameraMeasurement row, boolean current) {
@@ -204,6 +205,20 @@ class MeasurementQueueTest {
     }
 
     @Test
+    @DisplayName("Unavailable vuelve a PENDING sin sumar intentos y deja anotado el 503")
+    void unavailableReleasesAndRemembersIt() {
+        CameraMeasurement row = inProgress();
+        givenInProgressRow(row, true);
+
+        queue.complete(taken(), new Unavailable(), NOW);
+
+        assertThat(row.getStatus()).isEqualTo(MeasurementStatus.PENDING);
+        assertThat(row.getAttempts()).isZero();
+        assertThat(row.getScheduledAt()).isEqualTo(NOW);
+        assertThat(row.getFailure()).isEqualTo(MeasurementFailure.SERVICE_UNAVAILABLE);
+    }
+
+    @Test
     @DisplayName("complete con el validador en falso descarta la fila y no guarda el resultado")
     void staleTargetDiscardsTheResult() {
         CameraMeasurement row = inProgress();
@@ -218,35 +233,16 @@ class MeasurementQueueTest {
     @Test
     @DisplayName("takeNext toma el lock y vence los tramos cerrados antes de buscar la próxima")
     void takeNextExpiresClosedSegmentsFirst() {
-        CameraMeasurement closed = row(1L, MeasurementStatus.PENDING, null, NOW.minusSeconds(1));
-        when(measurementRepository.findByStatusAndSegmentEndLessThanEqual(MeasurementStatus.PENDING, NOW))
-                .thenReturn(List.of(closed));
+        when(measurementRepository.expireClosedSegments(NOW)).thenReturn(1);
         when(measurementRepository.findNextDueForUpdate(NOW)).thenReturn(Optional.empty());
 
         TakeResult result = queue.takeNext(NOW);
 
         assertThat(result).isInstanceOf(Empty.class);
-        assertThat(closed.getStatus()).isEqualTo(MeasurementStatus.LOST);
-        assertThat(closed.getFailure()).isEqualTo(MeasurementFailure.EXPIRED);
         InOrder order = inOrder(measurementRepository);
         order.verify(measurementRepository).lockPlanning();
-        order.verify(measurementRepository).saveAllAndFlush(List.of(closed));
+        order.verify(measurementRepository).expireClosedSegments(NOW);
         order.verify(measurementRepository).findNextDueForUpdate(NOW);
-    }
-
-    @Test
-    @DisplayName("una vencida que ya había fallado conserva su motivo en vez de EXPIRED")
-    void expiredRowKeepsItsLastFailure() {
-        CameraMeasurement closed = row(1L, MeasurementStatus.PENDING, null, NOW.minusSeconds(1));
-        closed.retry(NOW.minusSeconds(10), MeasurementFailure.NO_SIGNAL);
-        when(measurementRepository.findByStatusAndSegmentEndLessThanEqual(MeasurementStatus.PENDING, NOW))
-                .thenReturn(List.of(closed));
-        when(measurementRepository.findNextDueForUpdate(NOW)).thenReturn(Optional.empty());
-
-        queue.takeNext(NOW);
-
-        assertThat(closed.getStatus()).isEqualTo(MeasurementStatus.LOST);
-        assertThat(closed.getFailure()).isEqualTo(MeasurementFailure.NO_SIGNAL);
     }
 
     @Test

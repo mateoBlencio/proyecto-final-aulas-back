@@ -7,11 +7,13 @@ import ar.edu.utn.frc.siga.cameracount.exception.CameraCountUnavailableException
 import ar.edu.utn.frc.siga.cameracount.exception.InvalidCameraUrlException;
 import ar.edu.utn.frc.siga.cameracount.service.CameraCountService;
 import ar.edu.utn.frc.siga.occupancy.config.OccupancyProperties;
+import ar.edu.utn.frc.siga.occupancy.exception.CameraEncryptionUnavailableException;
 import ar.edu.utn.frc.siga.occupancy.model.MeasurementFailure;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Counted;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Permanent;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Retryable;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.ServiceDown;
+import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementOutcome.Unavailable;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Empty;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Skipped;
 import ar.edu.utn.frc.siga.occupancy.service.impl.MeasurementQueue.Taken;
@@ -77,7 +79,7 @@ public class MeasurementWorker {
         String url;
         try {
             url = cipher.decrypt(taken.classroomId(), taken.encryptedUrl());
-        } catch (IllegalStateException e) {
+        } catch (IllegalStateException | CameraEncryptionUnavailableException e) {
             log.warn("No se pudo descifrar la URL de la cámara del aula {}", taken.classroomId());
             queue.complete(taken, new Permanent(MeasurementFailure.URL_UNREADABLE), clock.instant());
             return false;
@@ -94,11 +96,19 @@ public class MeasurementWorker {
             outcome = new ServiceDown();
             paused = true;
         } catch (CameraCountUnavailableException e) {
-            Duration pause = unavailablePause(e);
-            log.warn("Servicio de conteo no disponible: el worker de mediciones se pausa {} s", pause.toSeconds());
-            pause(pause);
-            outcome = new ServiceDown();
-            paused = true;
+            // El servicio también da 503 si una cámara tarda demasiado: el segundo seguido se le atribuye a ella,
+            // sin pausar, para que no frene a las demás aulas.
+            if (taken.lastCallUnavailable()) {
+                log.warn("Segundo 503 seguido o más de la medición {} (aula {}): se reprograma sin pausar",
+                        taken.id(), taken.classroomId());
+                outcome = new Retryable(MeasurementFailure.SERVICE_UNAVAILABLE);
+            } else {
+                Duration pause = unavailablePause(e);
+                log.warn("Servicio de conteo no disponible: el worker de mediciones se pausa {} s", pause.toSeconds());
+                pause(pause);
+                outcome = new Unavailable();
+                paused = true;
+            }
         } catch (InvalidCameraUrlException e) {
             log.warn("El servicio de conteo rechazó la URL de la cámara del aula {}", taken.classroomId());
             outcome = new Permanent(MeasurementFailure.INVALID_URL);

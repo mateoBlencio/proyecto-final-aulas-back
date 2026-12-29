@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.occupancy.service.impl;
 
+import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
+import ar.edu.utn.frc.siga.academic.service.HolidayService;
 import ar.edu.utn.frc.siga.allocation.service.AllocationService;
 import ar.edu.utn.frc.siga.events.dto.response.OccurrenceSlotDto;
 import ar.edu.utn.frc.siga.events.model.OccurrenceStatus;
@@ -56,6 +58,8 @@ class MeasurementPlanningServiceImplTest {
     @Mock
     private AllocationService allocationService;
     @Mock
+    private HolidayService holidayService;
+    @Mock
     private SettingsReader settingsReader;
 
     private MeasurementPlanningServiceImpl service;
@@ -76,7 +80,7 @@ class MeasurementPlanningServiceImplTest {
             }
         };
         service = new MeasurementPlanningServiceImpl(cameraRepository, measurementRepository, occurrenceService,
-                allocationService, settingsReader, properties, Clock.fixed(NOW, ZoneOffset.UTC), lowest);
+                allocationService, holidayService, settingsReader, properties, Clock.fixed(NOW, ZoneOffset.UTC), lowest);
         lenient().when(settingsReader.getInt(SettingKey.OCCUPANCY_MEASUREMENT_MARGIN_MINUTES)).thenReturn(20);
         lenient().when(settingsReader.getInt(SettingKey.OCCUPANCY_MEASUREMENT_TWO_SAMPLES_MAX_MINUTES))
                 .thenReturn(120);
@@ -131,7 +135,7 @@ class MeasurementPlanningServiceImplTest {
         OccupancyProperties properties = new OccupancyProperties();
         properties.getPlanning().setHorizonDays(1);
         MeasurementPlanningServiceImpl lateService = new MeasurementPlanningServiceImpl(cameraRepository,
-                measurementRepository, occurrenceService, allocationService, settingsReader, properties,
+                measurementRepository, occurrenceService, allocationService, holidayService, settingsReader, properties,
                 Clock.fixed(Instant.parse("2026-12-28T01:00:00Z"), ZoneOffset.UTC), RandomGenerator.getDefault());
         when(cameraRepository.findAllClassroomIds()).thenReturn(Set.of(5L));
         when(occurrenceService.findSlotsBetween(any(), any())).thenReturn(List.of());
@@ -203,6 +207,30 @@ class MeasurementPlanningServiceImplTest {
         service.planHorizon();
 
         assertThat(created()).extracting(CameraMeasurement::getOccurrenceId).containsOnly(10L);
+    }
+
+    @Test
+    @DisplayName("en un feriado no se crean mediciones y se descartan las que ya estaban; el día hábil se planifica")
+    void holidaysAreNotMeasured() {
+        CameraMeasurement planned = CameraMeasurement.builder().occurrenceId(10L).classOccurrenceId(10L)
+                .classroomId(5L).segment(1).segmentCount(1)
+                .windowStart(Instant.parse("2026-12-29T11:20:00Z")).windowEnd(Instant.parse("2026-12-29T11:20:00Z"))
+                .scheduledAt(Instant.parse("2026-12-29T11:20:00Z")).status(MeasurementStatus.PENDING).build();
+        when(cameraRepository.findAllClassroomIds()).thenReturn(Set.of(5L));
+        when(holidayService.findBetween(TODAY, TODAY.plusDays(1)))
+                .thenReturn(List.of(new HolidayResponseDto(TODAY.plusDays(1), "Feriado")));
+        when(occurrenceService.findSlotsBetween(any(), any())).thenReturn(List.of(
+                slot(10L, TODAY.plusDays(1), LocalTime.of(8, 0), 40, null),
+                slot(11L, TODAY, LocalTime.of(18, 0), 40, null)));
+        when(allocationService.findClassroomIdsByOccurrences(anyCollection()))
+                .thenReturn(Map.of(10L, 5L, 11L, 5L));
+        when(measurementRepository.findByStatusAndScheduledAtAfter(MeasurementStatus.PENDING, NOW))
+                .thenReturn(List.of(planned));
+
+        service.planHorizon();
+
+        assertThat(planned.getStatus()).isEqualTo(MeasurementStatus.DISCARDED);
+        assertThat(created()).extracting(CameraMeasurement::getOccurrenceId).containsOnly(11L);
     }
 
     @Test
