@@ -35,7 +35,9 @@ class SettingKeyTest {
     @CsvSource({
             "OCCUPANCY_MEASUREMENT_MARGIN_MINUTES, occupancy.measurement.marginMinutes",
             "OCCUPANCY_MEASUREMENT_TWO_SAMPLES_MAX_MINUTES, occupancy.measurement.twoSamplesMaxMinutes",
-            "OCCUPANCY_MEASUREMENT_THREE_SAMPLES_MAX_MINUTES, occupancy.measurement.threeSamplesMaxMinutes"})
+            "OCCUPANCY_MEASUREMENT_THREE_SAMPLES_MAX_MINUTES, occupancy.measurement.threeSamplesMaxMinutes",
+            "OCCUPANCY_MEASUREMENT_SAMPLES, occupancy.measurement.samples",
+            "OCCUPANCY_MEASUREMENT_RETRY_MINUTES, occupancy.measurement.retryMinutes"})
     @DisplayName("las claves de medición de asistencia son INT, SAFE y de la categoría occupancy")
     void measurementKeysAreSafeIntsInOccupancy(SettingKey key, String expectedKey) {
         assertThat(key.getKey()).isEqualTo(expectedKey);

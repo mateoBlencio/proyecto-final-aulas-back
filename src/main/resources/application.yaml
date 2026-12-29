@@ -13,11 +13,11 @@ spring:
         max-page-size: 200
         default-page-size: 20
 
-  # Hay 8 @Scheduled: con el pool por defecto (1 hilo) una tarea lenta atrasa a las demás.
+  # Hay 10 @Scheduled: con el pool por defecto (1 hilo) una tarea lenta atrasa a las demás.
   task:
     scheduling:
       pool:
-        size: 4
+        size: 5
 
   datasource:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
@@ -249,6 +249,15 @@ siga:
         default-value: "180"
         min: "1"
         max: "1440"
+      # Con menos de 3 el servicio de conteo siempre responde sin_senal (muestras_minimas).
+      - key: occupancy.measurement.samples
+        default-value: "5"
+        min: "3"
+        max: "10"
+      - key: occupancy.measurement.retryMinutes
+        default-value: "5"
+        min: "1"
+        max: "60"
   optimizer:
     parallel-solver-count: AUTO
     environment-mode: NO_ASSERT
@@ -325,6 +334,12 @@ siga:
       enabled: ${OCCUPANCY_PLANNING_ENABLED:true}
       interval: PT10M
       horizon-days: 2
+    worker:
+      enabled: ${OCCUPANCY_WORKER_ENABLED:false}
+      interval: PT15S
+      lease: PT5M
+      unavailable-pause: PT2M
+      unauthorized-pause: PT10M
   notifications:
     max-attempts: 5
     retry-interval: PT1M

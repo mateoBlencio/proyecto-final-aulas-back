@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.occupancy.service.impl;
 
+import ar.edu.utn.frc.siga.academic.dto.response.HolidayResponseDto;
+import ar.edu.utn.frc.siga.academic.service.HolidayService;
 import ar.edu.utn.frc.siga.allocation.service.AllocationService;
 import ar.edu.utn.frc.siga.common.util.Zones;
 import ar.edu.utn.frc.siga.events.dto.response.OccurrenceSlotDto;
@@ -44,6 +46,7 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
     private final CameraMeasurementRepository measurementRepository;
     private final OccurrenceService occurrenceService;
     private final AllocationService allocationService;
+    private final HolidayService holidayService;
     private final SettingsReader settingsReader;
     private final OccupancyProperties properties;
     private final Clock clock;
@@ -67,7 +70,7 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
                 .forEach(row -> existing.put(row.getId(), row));
         Set<Long> desiredOccurrences = desiredOccurrenceIds(desired);
         if (!desiredOccurrences.isEmpty()) {
-            measurementRepository.findByStatusAndOccurrenceIdIn(MeasurementStatus.PENDING, desiredOccurrences)
+            measurementRepository.findByStatusNotAndOccurrenceIdIn(MeasurementStatus.DISCARDED, desiredOccurrences)
                     .forEach(row -> existing.put(row.getId(), row));
         }
         apply(desired, existing.values(), now);
@@ -79,9 +82,18 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
         measurementRepository.lockPlanning();
         Instant now = clock.instant();
         List<DesiredMeasurement> desired = desired(classroomId::equals, now);
-        List<CameraMeasurement> existing = measurementRepository
-                .findByStatusAndClassroomId(MeasurementStatus.PENDING, classroomId);
-        apply(desired, existing, now);
+        Map<Long, CameraMeasurement> existing = new LinkedHashMap<>();
+        measurementRepository.findByStatusAndClassroomId(MeasurementStatus.PENDING, classroomId)
+                .forEach(row -> existing.put(row.getId(), row));
+        Set<Long> desiredOccurrences = desiredOccurrenceIds(desired);
+        if (!desiredOccurrences.isEmpty()) {
+            // Solo las del aula: las de otra aula entrarían al diff como "par no deseado" y se descartarían.
+            measurementRepository.findByStatusNotAndOccurrenceIdIn(MeasurementStatus.DISCARDED, desiredOccurrences)
+                    .stream()
+                    .filter(row -> classroomId.equals(row.getClassroomId()))
+                    .forEach(row -> existing.put(row.getId(), row));
+        }
+        apply(desired, existing.values(), now);
     }
 
     @Override
@@ -96,8 +108,13 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
 
     private List<DesiredMeasurement> desired(Predicate<Long> classroomFilter, Instant now) {
         LocalDate today = now.atZone(Zones.LOCAL).toLocalDate();
-        List<OccurrenceSlotDto> slots = occurrenceService
-                .findSlotsBetween(today, today.plusDays(properties.getPlanning().getHorizonDays() - 1L));
+        LocalDate lastDay = today.plusDays(properties.getPlanning().getHorizonDays() - 1L);
+        Set<LocalDate> holidays = holidayService.findBetween(today, lastDay).stream()
+                .map(HolidayResponseDto::date)
+                .collect(Collectors.toSet());
+        List<OccurrenceSlotDto> slots = occurrenceService.findSlotsBetween(today, lastDay).stream()
+                .filter(slot -> !holidays.contains(slot.date()))
+                .toList();
         if (slots.isEmpty()) {
             return List.of();
         }
@@ -130,7 +147,7 @@ class MeasurementPlanningServiceImpl implements MeasurementPlanningService {
     private void apply(Collection<DesiredMeasurement> desired, Collection<CameraMeasurement> existing, Instant now) {
         MeasurementPlanDiff.Result result = MeasurementPlanDiff.diff(desired, existing, now);
         result.toDiscard().forEach(CameraMeasurement::discard);
-        // Flush antes de insertar: el índice único de pendientes no admite el tramo viejo y el nuevo a la vez.
+        // Flush antes de insertar: el índice único de tramos no admite el tramo viejo y el nuevo a la vez.
         measurementRepository.saveAllAndFlush(result.toDiscard());
         measurementRepository.saveAll(result.toCreate());
         if (!result.toCreate().isEmpty() || !result.toDiscard().isEmpty()) {

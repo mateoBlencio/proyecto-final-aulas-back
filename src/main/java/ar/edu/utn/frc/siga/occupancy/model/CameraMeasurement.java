@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -26,7 +27,8 @@ import java.time.Instant;
 public class CameraMeasurement extends TimestampedEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "medicion_camara_seq")
+    @SequenceGenerator(name = "medicion_camara_seq", sequenceName = "medicion_camara_id_medicion_seq", allocationSize = 50)
     @Column(name = "id_medicion")
     private Long id;
 
@@ -69,8 +71,77 @@ public class CameraMeasurement extends TimestampedEntity {
     @Column(name = "cantidad")
     private Integer count;
 
+    @Column(name = "fin_tramo", nullable = false)
+    private Instant segmentEnd;
+
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    @Column(name = "intentos", nullable = false)
+    private int attempts;
+
+    @Column(name = "estimado")
+    private Double estimate;
+
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    @Column(name = "muestras_ok")
+    private Integer samplesOk;
+
+    @Column(name = "modelo", length = 100)
+    private String model;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "motivo_fallo", length = 30)
+    private MeasurementFailure failure;
+
     public void discard() {
         this.status = MeasurementStatus.DISCARDED;
+    }
+
+    public void start(Instant now) {
+        this.status = MeasurementStatus.IN_PROGRESS;
+        this.takenAt = now;
+    }
+
+    public void measure(int people, Double estimate, int samplesOk, String model, Instant measuredAt) {
+        this.status = MeasurementStatus.MEASURED;
+        this.count = people;
+        this.estimate = estimate;
+        this.samplesOk = samplesOk;
+        this.model = model;
+        this.measuredAt = measuredAt;
+        this.failure = null;
+    }
+
+    public void retry(Instant at, MeasurementFailure failure) {
+        this.status = MeasurementStatus.PENDING;
+        this.scheduledAt = at;
+        this.attempts++;
+        this.takenAt = null;
+        this.failure = failure;
+    }
+
+    public void lose(MeasurementFailure failure) {
+        this.status = MeasurementStatus.LOST;
+        if (failure.spendsAttempt()) {
+            this.attempts++;
+        }
+        this.failure = failure;
+    }
+
+    public void release() {
+        this.status = MeasurementStatus.PENDING;
+        this.takenAt = null;
+    }
+
+    /** Vuelve a la cola sin gastar intento, pero recuerda el 503 para reconocer el segundo seguido. */
+    public void releaseUnavailable() {
+        release();
+        this.failure = MeasurementFailure.SERVICE_UNAVAILABLE;
+    }
+
+    public void releaseExpiredLease() {
+        this.status = MeasurementStatus.PENDING;
+        this.takenAt = null;
+        this.attempts++;
     }
 
     public boolean hasSignature(Instant windowStart, Instant windowEnd, int segmentCount) {

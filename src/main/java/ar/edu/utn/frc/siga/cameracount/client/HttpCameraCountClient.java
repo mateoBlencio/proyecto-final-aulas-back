@@ -8,6 +8,7 @@ import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountHealthResponseDto
 import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountResponseDto;
 import ar.edu.utn.frc.siga.cameracount.dto.response.CameraProbeResponseDto;
 import ar.edu.utn.frc.siga.cameracount.exception.CameraCountFailedException;
+import ar.edu.utn.frc.siga.cameracount.exception.CameraCountUnauthorizedException;
 import ar.edu.utn.frc.siga.cameracount.exception.CameraCountUnavailableException;
 import ar.edu.utn.frc.siga.cameracount.exception.InvalidCameraUrlException;
 import ar.edu.utn.frc.siga.cameracount.model.CameraCountStatus;
@@ -127,7 +128,7 @@ public class HttpCameraCountClient {
             }
             case 401 -> {
                 log.error("El servicio de conteo rechazó la API key (401): revisar siga.camera-count.api-key");
-                yield new CameraCountFailedException("El servicio de conteo por cámaras rechazó las credenciales del backend");
+                yield new CameraCountUnauthorizedException("El servicio de conteo por cámaras rechazó las credenciales del backend");
             }
             default -> {
                 log.warn("El servicio de conteo respondió {} ({})", status, target);

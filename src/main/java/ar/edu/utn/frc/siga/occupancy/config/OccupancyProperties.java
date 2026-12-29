@@ -6,6 +6,7 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
 import java.util.Base64;
 
 @Slf4j
@@ -24,11 +25,24 @@ public class OccupancyProperties {
 
     private Planning planning = new Planning();
 
+    private Worker worker = new Worker();
+
     @Getter
     @Setter
     public static class Planning {
 
         private int horizonDays = 2;
+    }
+
+    @Getter
+    @Setter
+    public static class Worker {
+
+        private Duration lease = Duration.ofMinutes(5);
+
+        private Duration unavailablePause = Duration.ofMinutes(2);
+
+        private Duration unauthorizedPause = Duration.ofMinutes(10);
     }
 
     // Se valida acá y no con Bean Validation: el reporte de error de binding imprime el valor rechazado.

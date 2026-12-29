@@ -173,4 +173,43 @@ class MeasurementScheduleCalculatorTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("D = 120, N = 20: el fin de cada tramo es inicio + 60 e inicio + 100")
+    void segmentEndsFollowTheSegmentBoundaries() {
+        List<PlannedSlot> slots = MeasurementScheduleCalculator.plan(START, 120, RULES, new RecordingRandom(Pick.LOW));
+
+        assertThat(slots).extracting(PlannedSlot::segmentEnd)
+                .containsExactly(START.plus(60, ChronoUnit.MINUTES), START.plus(100, ChronoUnit.MINUTES));
+    }
+
+    @Test
+    @DisplayName("D = 40, N = 20 (ventana de un punto): el tramo termina con la clase")
+    void singlePointWindowSegmentEndsWhenTheClassEnds() {
+        List<PlannedSlot> slots = MeasurementScheduleCalculator.plan(START, 40, RULES, new RecordingRandom(Pick.LOW));
+
+        assertThat(slots.getFirst().segmentEnd()).isEqualTo(START.plus(40, ChronoUnit.MINUTES));
+    }
+
+    @Test
+    @DisplayName("con 200 semillas el sorteo cae antes del fin de su tramo, que empieza donde termina el anterior y el último cierra la ventana")
+    void segmentEndsAreContiguousAndCloseTheWindow() {
+        for (int seed = 0; seed < 200; seed++) {
+            for (int duration = 42; duration <= 345; duration++) {
+                List<PlannedSlot> slots = MeasurementScheduleCalculator.plan(START, duration, RULES,
+                        new Random(seed));
+
+                for (int i = 0; i < slots.size(); i++) {
+                    PlannedSlot slot = slots.get(i);
+                    assertThat(slot.scheduledAt()).as("seed %d, D %d, tramo %d", seed, duration, i + 1)
+                            .isBefore(slot.segmentEnd());
+                    if (i > 0) {
+                        assertThat(slot.scheduledAt()).isAfterOrEqualTo(slots.get(i - 1).segmentEnd());
+                        assertThat(slots.get(i - 1).segmentEnd()).isBefore(slot.segmentEnd());
+                    }
+                }
+                assertThat(slots.getLast().segmentEnd()).isEqualTo(slots.getLast().windowEnd());
+            }
+        }
+    }
 }

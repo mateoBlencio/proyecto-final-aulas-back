@@ -107,7 +107,13 @@ public enum SettingKey {
             "Asistencia: duración máxima con 2 mediciones"),
     OCCUPANCY_MEASUREMENT_THREE_SAMPLES_MAX_MINUTES(
             "occupancy.measurement.threeSamplesMaxMinutes", SettingType.INT, RiskLevel.SAFE, "occupancy", null,
-            "Asistencia: duración máxima con 3 mediciones");
+            "Asistencia: duración máxima con 3 mediciones"),
+    OCCUPANCY_MEASUREMENT_SAMPLES(
+            "occupancy.measurement.samples", SettingType.INT, RiskLevel.SAFE, "occupancy", null,
+            "Asistencia: fotogramas por medición"),
+    OCCUPANCY_MEASUREMENT_RETRY_MINUTES(
+            "occupancy.measurement.retryMinutes", SettingType.INT, RiskLevel.SAFE, "occupancy", null,
+            "Asistencia: minutos entre reintentos de una medición");
 
     private final String key;
     private final SettingType type;
