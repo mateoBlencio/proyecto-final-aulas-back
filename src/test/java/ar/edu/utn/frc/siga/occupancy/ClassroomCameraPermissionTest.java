@@ -62,7 +62,9 @@ class ClassroomCameraPermissionTest {
             "findByClassroomId, CLASSROOM_CAMERA_READ",
             "add, CLASSROOM_CAMERA_MANAGE",
             "replace, CLASSROOM_CAMERA_MANAGE",
-            "delete, CLASSROOM_CAMERA_MANAGE"
+            "delete, CLASSROOM_CAMERA_MANAGE",
+            "count, CLASSROOM_CAMERA_MANAGE",
+            "serviceHealth, CLASSROOM_CAMERA_MANAGE"
     })
     @DisplayName("cada endpoint exige su permiso")
     void endpointRequiresPermission(String methodName, Permission permission) {
@@ -73,5 +75,11 @@ class ClassroomCameraPermissionTest {
 
         assertThat(method.getAnnotation(PreAuthorize.class).value())
                 .isEqualTo("hasAuthority('" + Authorities.of(permission) + "')");
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("el permiso CAMERA_COUNT_RUN no vuelve")
+    void cameraCountRunPermissionIsGone() {
+        assertThat(Arrays.stream(Permission.values()).map(Permission::name)).doesNotContain("CAMERA_COUNT_RUN");
     }
 }

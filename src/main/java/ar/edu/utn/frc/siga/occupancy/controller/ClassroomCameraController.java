@@ -1,6 +1,8 @@
 package ar.edu.utn.frc.siga.occupancy.controller;
 
+import ar.edu.utn.frc.siga.cameracount.dto.response.CameraCountHealthResponseDto;
 import ar.edu.utn.frc.siga.occupancy.dto.request.ClassroomCameraRequestDto;
+import ar.edu.utn.frc.siga.occupancy.dto.response.ClassroomCameraCountResponseDto;
 import ar.edu.utn.frc.siga.occupancy.dto.response.ClassroomCameraResponseDto;
 import ar.edu.utn.frc.siga.occupancy.service.ClassroomCameraService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -75,5 +77,26 @@ public class ClassroomCameraController {
     public ResponseEntity<Void> delete(@PathVariable Long classroomId) {
         cameraService.delete(classroomId);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(CAMERA_PATH + "/count")
+    @PreAuthorize("hasAuthority('PERM_CLASSROOM_CAMERA_MANAGE')")
+    @Operation(summary = "Contar personas con la cámara del aula",
+               description = "Cuenta personas con la cámara guardada del aula y no guarda el resultado. Tarda unos "
+                       + "25 s y hasta 90 s. 404 si el aula no existe o no tiene cámara, 403 fuera del alcance, 409 "
+                       + "si la URL guardada no se puede descifrar, 422 si el servicio rechaza la URL, 503 si el "
+                       + "servicio está ocupado, caído o deshabilitado (con Retry-After si lo informa), 502 ante "
+                       + "otro error del servicio.")
+    public ResponseEntity<ClassroomCameraCountResponseDto> count(@PathVariable Long classroomId) {
+        return ResponseEntity.ok(cameraService.count(classroomId));
+    }
+
+    @GetMapping("/classroom-cameras/service-health")
+    @PreAuthorize("hasAuthority('PERM_CLASSROOM_CAMERA_MANAGE')")
+    @Operation(summary = "Estado del servicio de conteo",
+               description = "ready=false mientras el servicio carga el modelo (hasta 2 minutos después de un "
+                       + "reinicio). Responde 503 si el servicio no responde o está deshabilitado en el entorno.")
+    public ResponseEntity<CameraCountHealthResponseDto> serviceHealth() {
+        return ResponseEntity.ok(cameraService.serviceHealth());
     }
 }
