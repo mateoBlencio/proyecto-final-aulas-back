@@ -12,7 +12,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers(disabledWithoutDocker = true)
-@DisplayName("Migración V87 de renglones de Movimientos (integración)")
+@DisplayName("Migración V92 de renglones de Movimientos (integración)")
 class BuildingActivityRowsMigrationIntegrationTest {
 
     @Container
@@ -23,7 +23,7 @@ class BuildingActivityRowsMigrationIntegrationTest {
     void splitsExistingActivities() {
         var dataSource = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-        Flyway.configure().dataSource(dataSource).target("86").load().migrate();
+        Flyway.configure().dataSource(dataSource).target("91").load().migrate();
         jdbc.update("INSERT INTO usuario (correo, password_hash, nombre, apellido) VALUES ('marco@frc.utn.edu.ar', 'x', 'M', 'M'), "
                 + "('nunca@frc.utn.edu.ar', 'x', 'N', 'N')");
         jdbc.update("INSERT INTO edificio (id_edificio, nombre, codigo_edificio) VALUES (1, 'Central', 1)");
@@ -32,7 +32,7 @@ class BuildingActivityRowsMigrationIntegrationTest {
         activity(jdbc, 3, "ROOM_REQUEST_TAKEN_OVER", "[]");
         jdbc.update("INSERT INTO actividad_edificio_visto (usuario, id_ultima_actividad) VALUES ('marco@frc.utn.edu.ar', 1)");
 
-        Flyway.configure().dataSource(dataSource).target("87").load().migrate();
+        Flyway.configure().dataSource(dataSource).target("92").load().migrate();
 
         assertThat(jdbc.queryForList("SELECT r.id_actividad_edificio || ' ' || c.id_ocurrencia || ' ' || c.vigente "
                 + "FROM actividad_edificio_clase c JOIN actividad_edificio_renglon r USING (id_renglon) ORDER BY 1", String.class))

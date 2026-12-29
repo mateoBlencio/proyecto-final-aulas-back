@@ -269,7 +269,7 @@ class SysacadScheduleApiIntegrationTest extends AbstractIntegrationTest {
                 + "fecha_revision = '2095-10-13 11:20:00' WHERE rev = (SELECT min(rev) FROM evento_academico_aud "
                 + "WHERE id_evento_academico = ?)", eventId);
 
-        String migration = new ClassPathResource("db/migration/V89__ultimo_envio_e_importacion.sql")
+        String migration = new ClassPathResource("db/migration/V94__ultimo_envio_e_importacion.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         for (String statement : migration.replaceAll("(?m)^--.*$", "").split(";")) {
             if (statement.strip().startsWith("UPDATE") || statement.strip().startsWith("INSERT")) {

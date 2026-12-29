@@ -107,8 +107,8 @@ public class AllocationController {
     @GetMapping("/search")
     @Operation(summary = "Buscar asignaciones en el período académico",
                description = "Busca en el período académico activo que contiene 'date' (si hay más de uno, del menor "
-                       + "inicio al mayor fin). 'q' (mínimo 2 caracteres sin espacios de borde) se busca como "
-                       + "subcadena, sin mayúsculas ni tildes, en materia, código de comisión, número de aula y "
+                       + "inicio al mayor fin). 'q' (mínimo 2 caracteres sin espacios de borde) se busca por "
+                       + "palabras: cada una tiene que estar, sin mayúsculas ni tildes, en materia, código de comisión, número de aula y "
                        + "especialidad. Solo ocurrencias asignadas y no liberadas. 'limit' (1 a 50, default 20) "
                        + "corta eventos, no ocurrencias. Orden: eventos con fecha desde 'date' primero, por la más "
                        + "cercana; después los ya terminados, por la última fecha descendente. Cada evento trae "
@@ -166,7 +166,7 @@ public class AllocationController {
                        + "horario-aula (OVERLAP) y asignaciones en aulas que no habilitan la materia (NOT_PERMITTED). "
                        + "Mismos defaults de rango que antes: 'from' hoy, 'to' fin del período académico activo "
                        + "(o +6 meses). Excluye ocurrencias ya pasadas salvo 'includePast=true'. "
-                       + "Solo para UNALLOCATED: 'q' (contiene, sin mayúsculas ni tildes, sobre materia, código de "
+                       + "Solo para UNALLOCATED: 'q' (cada palabra, sin mayúsculas ni tildes, sobre materia, código de "
                        + "comisión y especialidad), 'dayOfWeek' (día que dicta el evento; en únicos, el día de su "
                        + "fecha) y 'specialty' (nombre exacto de la especialidad) filtran antes de paginar. "
                        + "'sort=campo,asc|desc' acepta subject, dayOfWeek, startTime, enrolled y commissionCode "
@@ -409,7 +409,7 @@ public class AllocationController {
                description = "Devuelve, paginadas, las ocurrencias en estado ROOM_RELEASED con su evento, motivo, "
                        + "nota y aula anterior. Filtros opcionales: 'reason', rango 'from'/'to' (mismos defaults "
                        + "que /conflicts: 'from' hoy, 'to' fin del período académico activo o +6 meses), "
-                       + "'q' (contiene, sin mayúsculas ni tildes, sobre materia, código de comisión y "
+                       + "'q' (cada palabra, sin mayúsculas ni tildes, sobre materia, código de comisión y "
                        + "especialidad), 'dayOfWeek' (día de la fecha de la ocurrencia) y 'specialty' (nombre "
                        + "exacto). Una fila por evento, motivo, nota y aula anterior, con la lista 'dates' "
                        + "(occurrenceId + fecha) de sus ocurrencias liberadas. 'sort=campo,asc|desc' acepta "
