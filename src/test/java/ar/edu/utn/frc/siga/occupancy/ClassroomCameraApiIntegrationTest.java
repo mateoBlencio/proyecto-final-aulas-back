@@ -382,19 +382,17 @@ class ClassroomCameraApiIntegrationTest extends AbstractIntegrationTest {
                 String.class))
                 .containsExactlyInAnyOrder("id_aula", "rev", "revtype", "conexion_verificada", "url_actualizada_en");
 
-        String label = "Cámara del Aula " + classroom.getRoomNumber() + ", " + building.getName();
-        JsonNode listing = objectMapper.readTree(perform(mockMvc,
-                get("/v1/audit").param("entityType", "Cámara de aula").param("size", "200"), 200));
+        JsonNode history = objectMapper.readTree(
+                perform(mockMvc, get("/v1/audit/entities/{type}/{id}", "Cámara de aula", id), 200));
+        assertThat(history.get("content")).hasSize(3);
         List<String> descriptions = new ArrayList<>();
-        listing.get("content").forEach(entry -> {
-            if (!label.equals(entry.path("recordLabel").asText())) {
-                return;
-            }
+        history.get("content").forEach(entry -> {
             assertThat(entry.get("user").asText()).isEqualTo("integration-test@frc.utn.edu.ar");
             assertThat(entry.get("date").asText()).isNotBlank();
+            assertThat(entry.get("recordLabel").asText())
+                    .isEqualTo("Cámara del Aula " + classroom.getRoomNumber() + ", " + building.getName());
             descriptions.add(entry.get("description").asText());
         });
-        assertThat(descriptions).hasSize(3);
         assertThat(descriptions.get(0)).startsWith("Baja de cámara de aula");
         assertThat(descriptions.get(1)).startsWith("Edición de cámara de aula");
         assertThat(descriptions.get(2)).startsWith("Alta de cámara de aula");

@@ -229,14 +229,14 @@ public class AuditLogQueryRepository {
 
     public long countChanges(AuditLogCriteria criteria, ChangeScope scope) {
         MapSqlParameterSource params = new MapSqlParameterSource();
-        String sql = "SELECT COUNT(*) FROM (" + unionBranches(criteria, params, target -> scopeRestriction(scope, params)) + ") c";
+        String sql = "SELECT COUNT(*) FROM (" + unionBranches(criteria, params, target -> scopeRestriction(scope, target, params)) + ") c";
         Long total = jdbc.queryForObject(sql, params, Long.class);
         return total == null ? 0 : total;
     }
 
     public List<AuditChangeRow> findChanges(AuditLogCriteria criteria, ChangeScope scope, Pageable pageable) {
         MapSqlParameterSource params = new MapSqlParameterSource();
-        String sql = "SELECT c.* FROM (" + unionBranches(criteria, params, target -> scopeRestriction(scope, params)) + ") c "
+        String sql = "SELECT c.* FROM (" + unionBranches(criteria, params, target -> scopeRestriction(scope, target, params)) + ") c "
                 + "ORDER BY c.rev DESC, c.entity_idx, c.record_id LIMIT :limit OFFSET :offset";
         params.addValue("limit", pageable.getPageSize());
         params.addValue("offset", pageable.getOffset());
@@ -290,10 +290,18 @@ public class AuditLogQueryRepository {
                 .collect(Collectors.joining(" UNION ALL "));
     }
 
-    private static String scopeRestriction(ChangeScope scope, MapSqlParameterSource params) {
+    private static String scopeRestriction(ChangeScope scope, AuditedEntity target, MapSqlParameterSource params) {
         if (scope.operationId() != null) {
             params.addValue("scopeOperationId", scope.operationId());
             return "r.operacion_id = :scopeOperationId";
+        }
+        if (scope.entity() != null) {
+            // Only the branch of the scoped entity can match; the others use their own id column, which may not exist here.
+            if (!target.equals(scope.entity())) {
+                return "FALSE";
+            }
+            params.addValue("scopeRecordId", scope.recordId());
+            return "x." + target.idColumn() + " = :scopeRecordId";
         }
         params.addValue("scopeRevision", scope.revision());
         return "r." + REV + " = :scopeRevision";
