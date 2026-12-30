@@ -74,7 +74,8 @@ class ImapInboxReader implements InboxReader {
         return withStore(store -> {
             Map<MailKey, MailContent> contents = new HashMap<>();
             for (Map.Entry<String, List<MailKey>> group : byFolder(keys).entrySet()) {
-                try (Folder folder = open(store.getFolder(group.getKey()), Folder.READ_ONLY)) {
+                try (OpenFolder opened = open(store.getFolder(group.getKey()), Folder.READ_ONLY)) {
+                    Folder folder = opened.folder();
                     for (MailKey key : group.getValue()) {
                         Message message = ((UIDFolder) folder).getMessageByUID(key.uid());
                         if (message != null) {
@@ -94,7 +95,8 @@ class ImapInboxReader implements InboxReader {
         }
         withStore(store -> {
             for (Map.Entry<String, List<MailKey>> group : byFolder(keys).entrySet()) {
-                try (Folder folder = open(store.getFolder(group.getKey()), Folder.READ_WRITE)) {
+                try (OpenFolder opened = open(store.getFolder(group.getKey()), Folder.READ_WRITE)) {
+                    Folder folder = opened.folder();
                     long[] uids = group.getValue().stream().mapToLong(MailKey::uid).toArray();
                     Message[] messages = Arrays.stream(((UIDFolder) folder).getMessagesByUID(uids))
                             .filter(message -> message != null).toArray(Message[]::new);
@@ -106,7 +108,8 @@ class ImapInboxReader implements InboxReader {
     }
 
     private List<StoredMail> readFolder(Folder source, boolean outgoing) throws MessagingException {
-        try (Folder folder = open(source, Folder.READ_ONLY)) {
+        try (OpenFolder opened = open(source, Folder.READ_ONLY)) {
+            Folder folder = opened.folder();
             int total = folder.getMessageCount();
             if (total == 0) {
                 return List.of();
@@ -162,9 +165,18 @@ class ImapInboxReader implements InboxReader {
                 .filter(folder -> SENT_NAMES.contains(folder.getName().toLowerCase(Locale.ROOT))).findFirst();
     }
 
-    private static Folder open(Folder folder, int mode) throws MessagingException {
+    private static OpenFolder open(Folder folder, int mode) throws MessagingException {
         folder.open(mode);
-        return folder;
+        return new OpenFolder(folder);
+    }
+
+    /** {@code Folder.close()} elimina los correos que otro programa dejó marcados para borrar; {@code close(false)} no. */
+    private record OpenFolder(Folder folder) implements AutoCloseable {
+
+        @Override
+        public void close() throws MessagingException {
+            folder.close(false);
+        }
     }
 
     private static Map<String, List<MailKey>> byFolder(Collection<MailKey> keys) {
