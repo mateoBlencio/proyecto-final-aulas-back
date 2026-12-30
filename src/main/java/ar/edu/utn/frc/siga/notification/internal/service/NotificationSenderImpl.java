@@ -10,6 +10,8 @@ import ar.edu.utn.frc.siga.notification.internal.config.NotificationProperties;
 import ar.edu.utn.frc.siga.notification.internal.model.Notification;
 import ar.edu.utn.frc.siga.notification.internal.render.NotificationRenderer;
 import ar.edu.utn.frc.siga.notification.internal.render.RenderedNotification;
+import ar.edu.utn.frc.siga.notification.internal.model.NotificationFile;
+import ar.edu.utn.frc.siga.notification.internal.repository.NotificationFileRepository;
 import ar.edu.utn.frc.siga.notification.internal.repository.NotificationRepository;
 import ar.edu.utn.frc.siga.settings.api.SettingsReader;
 import ar.edu.utn.frc.siga.settings.model.SettingKey;
@@ -40,6 +42,7 @@ class NotificationSenderImpl implements NotificationSender {
     private final ChannelRegistry channelRegistry;
     private final NotificationRenderer renderer;
     private final NotificationRepository repository;
+    private final NotificationFileRepository fileRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final NotificationProperties properties;
 
@@ -77,6 +80,8 @@ class NotificationSenderImpl implements NotificationSender {
                     continue;
                 }
                 Notification notification = repository.save(newNotification(request, channel, recipient, rendered, replyTo));
+                fileRepository.saveAll(request.attachments().stream().map(file -> new NotificationFile(
+                        notification.getId(), file.name(), file.contentType(), file.content())).toList());
                 queuedIds.add(notification.getId());
             }
         }

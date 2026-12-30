@@ -1,0 +1,15 @@
+meta {
+  name: Listar respuestas predefinidas
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/v1/mailbox/canned-replies
+  body: none
+  auth: inherit
+}
+
+docs {
+  GET /v1/mailbox/canned-replies. Permiso: PERM_MAILBOX_USE. Compartidas.
+}

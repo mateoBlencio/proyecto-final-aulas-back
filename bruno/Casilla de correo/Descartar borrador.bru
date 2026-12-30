@@ -1,0 +1,15 @@
+meta {
+  name: Descartar borrador
+  type: http
+  seq: 9
+}
+
+delete {
+  url: {{baseUrl}}/v1/mailbox/drafts/1
+  body: none
+  auth: inherit
+}
+
+docs {
+  DELETE /v1/mailbox/drafts/{id}. 204 sin cuerpo.
+}

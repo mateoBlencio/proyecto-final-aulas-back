@@ -5,7 +5,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 10MB
-      max-request-size: 10MB
+      max-request-size: 11MB
 
   data:
     web:
@@ -357,6 +357,9 @@ siga:
       username: ${MAIL_USERNAME:}
       password: ${MAIL_PASSWORD:}
       sent-folder: ${MAIL_IMAP_SENT_FOLDER:}
+      spam-folder: ${MAIL_IMAP_SPAM_FOLDER:}
+      archive-folder: ${MAIL_IMAP_ARCHIVE_FOLDER:}
+      trash-folder: ${MAIL_IMAP_TRASH_FOLDER:}
 
 logging:
   level:

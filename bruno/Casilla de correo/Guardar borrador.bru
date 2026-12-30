@@ -1,0 +1,19 @@
+meta {
+  name: Guardar borrador
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/v1/mailbox/drafts
+  body: json
+  auth: inherit
+}
+
+body:json {
+  { "to": "docente@example.com", "cc": [], "bcc": [], "subject": "Aviso", "body": "<p>Texto</p>" }
+}
+
+docs {
+  POST /v1/mailbox/drafts. Permiso: PERM_MAILBOX_USE. Los archivos no se guardan.
+}

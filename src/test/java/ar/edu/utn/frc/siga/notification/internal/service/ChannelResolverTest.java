@@ -12,6 +12,7 @@ import ar.edu.utn.frc.siga.notification.internal.model.Notification;
 import ar.edu.utn.frc.siga.notification.internal.model.NotificationStatus;
 import ar.edu.utn.frc.siga.notification.internal.render.NotificationRenderer;
 import ar.edu.utn.frc.siga.notification.internal.render.RenderedNotification;
+import ar.edu.utn.frc.siga.notification.internal.repository.NotificationFileRepository;
 import ar.edu.utn.frc.siga.notification.internal.repository.NotificationRepository;
 import ar.edu.utn.frc.siga.settings.api.SettingsReader;
 import ar.edu.utn.frc.siga.settings.model.SettingKey;
@@ -45,6 +46,8 @@ class ChannelResolverTest {
     @Mock
     private NotificationRepository repository;
     @Mock
+    private NotificationFileRepository fileRepository;
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private final NotificationProperties properties = new NotificationProperties();
@@ -64,7 +67,7 @@ class ChannelResolverTest {
     void notificationsDisabledSkipsEveryPairWithoutTouchingRepository() {
         when(settingsReader.getBoolean(SettingKey.NOTIFICATIONS_ENABLED)).thenReturn(false);
         NotificationSenderImpl sender = new NotificationSenderImpl(
-                settingsReader, new ChannelRegistry(List.of()), renderer, repository, eventPublisher, properties);
+                settingsReader, new ChannelRegistry(List.of()), renderer, repository, fileRepository, eventPublisher, properties);
 
         NotificationResult result = sender.send(request);
 
@@ -79,7 +82,7 @@ class ChannelResolverTest {
         when(renderer.render(request.template(), request.model()))
                 .thenReturn(new RenderedNotification("Aula confirmada", "<p>cuerpo</p>", List.of()));
         NotificationSenderImpl sender = new NotificationSenderImpl(
-                settingsReader, new ChannelRegistry(List.of()), renderer, repository, eventPublisher, properties);
+                settingsReader, new ChannelRegistry(List.of()), renderer, repository, fileRepository, eventPublisher, properties);
 
         NotificationResult result = sender.send(request);
 
@@ -270,7 +273,7 @@ class ChannelResolverTest {
         ChannelSender email = org.mockito.Mockito.mock(ChannelSender.class);
         when(email.channel()).thenReturn(NotificationChannel.EMAIL);
         NotificationSenderImpl sender = new NotificationSenderImpl(
-                settingsReader, new ChannelRegistry(List.of(email)), renderer, repository, eventPublisher, properties);
+                settingsReader, new ChannelRegistry(List.of(email)), renderer, repository, fileRepository, eventPublisher, properties);
 
         sender.send(request);
 
@@ -298,7 +301,7 @@ class ChannelResolverTest {
         ChannelSender email = org.mockito.Mockito.mock(ChannelSender.class);
         when(email.channel()).thenReturn(NotificationChannel.EMAIL);
         NotificationSenderImpl sender = new NotificationSenderImpl(
-                settingsReader, new ChannelRegistry(List.of(email)), renderer, repository, eventPublisher, properties);
+                settingsReader, new ChannelRegistry(List.of(email)), renderer, repository, fileRepository, eventPublisher, properties);
 
         sender.send(toSend);
 
@@ -315,7 +318,7 @@ class ChannelResolverTest {
         ChannelSender email = org.mockito.Mockito.mock(ChannelSender.class);
         when(email.channel()).thenReturn(NotificationChannel.EMAIL);
         NotificationSenderImpl sender = new NotificationSenderImpl(
-                settingsReader, new ChannelRegistry(List.of(email)), renderer, repository, eventPublisher, properties);
+                settingsReader, new ChannelRegistry(List.of(email)), renderer, repository, fileRepository, eventPublisher, properties);
 
         sender.send(new NotificationRequest(request.template(), request.recipients(), request.model(),
                 request.idempotencyKey(), replyTo));

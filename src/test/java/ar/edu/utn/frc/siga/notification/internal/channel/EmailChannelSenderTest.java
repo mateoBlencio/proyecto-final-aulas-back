@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.notification.internal.channel;
 
+import ar.edu.utn.frc.siga.notification.api.NotificationAttachment;
 import ar.edu.utn.frc.siga.notification.api.NotificationRecipient;
 import ar.edu.utn.frc.siga.notification.internal.config.NotificationProperties;
 import ar.edu.utn.frc.siga.notification.internal.render.RenderedNotification;
@@ -83,6 +84,23 @@ class EmailChannelSenderTest {
 
         assertThat(mimeMessage.getHeader("In-Reply-To")).containsExactly("<m1@x>Bcc: externo@mail.com");
         assertThat(mimeMessage.getHeader("Bcc")).isNull();
+    }
+
+    @Test
+    void attachesFilesNextToTheInlineLogo() throws Exception {
+        MimeMessage mimeMessage = new MimeMessage(Session.getDefaultInstance(new Properties()));
+        when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
+        RenderedNotification message = new RenderedNotification("Aula", "<img src=\"cid:logoSiga\">", List.of(), List.of(),
+                List.of(), null, List.of(new NotificationAttachment("ñandú.pdf", "application/pdf", new byte[]{1, 2})));
+
+        sender.send(message, new NotificationRecipient(null, "docente@frc.utn.edu.ar"));
+        mimeMessage.saveChanges();
+
+        MimeMultipart mixed = (MimeMultipart) mimeMessage.getContent();
+        assertThat(mixed.getContentType()).startsWith("multipart/mixed");
+        assertThat(mixed.getCount()).isEqualTo(2);
+        assertThat(jakarta.mail.internet.MimeUtility.decodeText(mixed.getBodyPart(1).getFileName())).isEqualTo("ñandú.pdf");
+        assertThat(mixed.getBodyPart(1).getInputStream().readAllBytes()).containsExactly(1, 2);
     }
 
     @Test

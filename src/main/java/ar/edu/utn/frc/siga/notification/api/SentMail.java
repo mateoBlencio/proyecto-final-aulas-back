@@ -6,5 +6,5 @@ import java.time.Instant;
 
 @NamedInterface("api")
 public record SentMail(Long id, NotificationTemplate template, String recipientName, String recipient, String subject,
-                       Instant at, SentMailStatus status, String requestedBy) {
+                       Instant at, SentMailStatus status, String requestedBy, boolean attachments) {
 }

@@ -1,0 +1,19 @@
+meta {
+  name: Editar respuesta predefinida
+  type: http
+  seq: 12
+}
+
+put {
+  url: {{baseUrl}}/v1/mailbox/canned-replies/1
+  body: json
+  auth: inherit
+}
+
+body:json {
+  { "name": "Acuse de recibo", "body": "<p>Recibimos su pedido.</p>" }
+}
+
+docs {
+  PUT /v1/mailbox/canned-replies/{id}. 409 si el nombre ya existe.
+}

@@ -16,7 +16,14 @@ public record NotificationRequest(
         List<String> cc,
         List<String> bcc,
         String inReplyTo,
-        String requestedBy) {
+        String requestedBy,
+        List<NotificationAttachment> attachments) {
+
+    public NotificationRequest(NotificationTemplate template, List<NotificationRecipient> recipients,
+                               Map<String, Object> model, String idempotencyKey, List<String> replyTo,
+                               List<String> cc, List<String> bcc, String inReplyTo, String requestedBy) {
+        this(template, recipients, model, idempotencyKey, replyTo, cc, bcc, inReplyTo, requestedBy, List.of());
+    }
 
     public NotificationRequest(NotificationTemplate template, List<NotificationRecipient> recipients,
                                Map<String, Object> model, String idempotencyKey, List<String> replyTo,

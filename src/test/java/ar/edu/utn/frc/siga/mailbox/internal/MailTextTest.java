@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
+import ar.edu.utn.frc.siga.mailbox.dto.response.MailAttachmentDto;
 import jakarta.activation.DataHandler;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeBodyPart;
@@ -37,7 +38,7 @@ class MailTextTest {
         MailContent content = MailText.contentOf(message);
 
         assertThat(content.text()).isEqualTo("No me sirve el aula.");
-        assertThat(content.attachments()).containsExactly("inscriptos.csv");
+        assertThat(content.attachments()).extracting(MailAttachmentDto::name).containsExactly("inscriptos.csv");
     }
 
     @Test
@@ -88,7 +89,7 @@ class MailTextTest {
         MailContent content = MailText.contentOf(message);
 
         assertThat(content.html().html()).contains("<p>Hola</p>", "src=\"data:image/png;base64,iVBORw==\"");
-        assertThat(content.attachments()).containsExactly("plano.png");
+        assertThat(content.attachments()).extracting(MailAttachmentDto::name).containsExactly("plano.png");
     }
 
     @Test
@@ -116,7 +117,7 @@ class MailTextTest {
         MailContent content = MailText.contentOf(message);
 
         assertThat(content.html()).isNull();
-        assertThat(content.attachments()).containsExactly("plano.png");
+        assertThat(content.attachments()).extracting(MailAttachmentDto::name).containsExactly("plano.png");
     }
 
     private static MimeBodyPart html(String content) throws Exception {

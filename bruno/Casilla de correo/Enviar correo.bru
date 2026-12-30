@@ -6,14 +6,15 @@ meta {
 
 post {
   url: {{baseUrl}}/v1/mailbox/messages
-  body: json
+  body: multipartForm
   auth: inherit
 }
 
-body:json {
-  { "to": "docente@example.com", "subject": "Aviso", "body": "Texto" }
+body:multipart-form {
+  mail: {"to":"docente@example.com","cc":[],"bcc":[],"subject":"Aviso","body":"<p>Texto</p>"} @contentType(application/json)
+  ~files: @file()
 }
 
 docs {
-  POST /v1/mailbox/messages. Permiso: PERM_MAILBOX_USE. 409 si el envío está deshabilitado.
+  POST /v1/mailbox/messages. Permiso: PERM_MAILBOX_USE. threadId responde, forwarded reenvía, draftId descarta ese borrador. Adjuntos: 10 MB en total. 409 si el envío está deshabilitado.
 }

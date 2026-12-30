@@ -1,0 +1,20 @@
+meta {
+  name: Aplicar un cambio
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/mailbox/threads/actions
+  body: json
+  auth: inherit
+}
+
+body:json {
+  { "ids": ["{{threadId}}"], "action": "READ" }
+}
+
+docs {
+  POST /v1/mailbox/threads/actions. Permiso: PERM_MAILBOX_USE. 204 sin cuerpo.
+  action: READ, UNREAD, STAR, UNSTAR, ARCHIVE, SPAM, TRASH o RESTORE. 404 si no queda ninguna de las conversaciones pedidas.
+}

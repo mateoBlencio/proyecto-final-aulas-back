@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.notification.internal.channel;
 
+import ar.edu.utn.frc.siga.notification.api.NotificationAttachment;
 import ar.edu.utn.frc.siga.notification.api.NotificationChannel;
 import ar.edu.utn.frc.siga.notification.api.NotificationRecipient;
 import ar.edu.utn.frc.siga.notification.internal.config.EmailAddressFormat;
@@ -11,6 +12,7 @@ import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -54,7 +56,9 @@ public class EmailChannelSender implements ChannelSender {
         MimeMessage mimeMessage = mailSender.createMimeMessage();
         try {
             MimeMessageHelper helper =
-                    new MimeMessageHelper(mimeMessage, MimeMessageHelper.MULTIPART_MODE_RELATED, "UTF-8");
+                    new MimeMessageHelper(mimeMessage, message.attachments().isEmpty()
+                            ? MimeMessageHelper.MULTIPART_MODE_RELATED
+                            : MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED, "UTF-8");
             helper.setFrom(properties.getEmail().getFrom());
             helper.setTo(address);
             helper.setSubject(stripHeaderInjection(message.subject()));
@@ -73,6 +77,10 @@ public class EmailChannelSender implements ChannelSender {
                 if (message.body().contains("cid:" + image.getKey())) {
                     helper.addInline(image.getKey(), new ClassPathResource(image.getValue()));
                 }
+            }
+            for (NotificationAttachment file : message.attachments()) {
+                helper.addAttachment(stripHeaderInjection(file.name()), new ByteArrayResource(file.content()),
+                        file.contentType());
             }
         } catch (MessagingException e) {
             throw new IllegalStateException("No se pudo armar el mail para " + mask(address), e);
