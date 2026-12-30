@@ -1,5 +1,6 @@
 package ar.edu.utn.frc.siga.notification.internal.service;
 
+import ar.edu.utn.frc.siga.notification.api.NotificationAttachment;
 import ar.edu.utn.frc.siga.notification.api.NotificationRecipient;
 import ar.edu.utn.frc.siga.notification.api.NotificationTemplate;
 import ar.edu.utn.frc.siga.notification.internal.channel.ChannelRegistry;
@@ -8,6 +9,7 @@ import ar.edu.utn.frc.siga.notification.internal.config.NotificationProperties;
 import ar.edu.utn.frc.siga.notification.internal.model.Notification;
 import ar.edu.utn.frc.siga.notification.internal.model.NotificationStatus;
 import ar.edu.utn.frc.siga.notification.internal.render.RenderedNotification;
+import ar.edu.utn.frc.siga.notification.internal.repository.NotificationFileRepository;
 import ar.edu.utn.frc.siga.notification.internal.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +30,7 @@ class NotificationDispatcher {
     private static final Duration MAX_BACKOFF = Duration.ofHours(1);
 
     private final NotificationRepository repository;
+    private final NotificationFileRepository fileRepository;
     private final ChannelRegistry channelRegistry;
     private final NotificationProperties properties;
 
@@ -55,7 +58,7 @@ class NotificationDispatcher {
             sender.get().send(
                     new RenderedNotification(notification.getSubject(), notification.getBody(),
                             splitAddresses(notification.getReplyTo()), splitAddresses(notification.getCc()),
-                            splitAddresses(notification.getBcc()), notification.getInReplyTo()),
+                            splitAddresses(notification.getBcc()), notification.getInReplyTo(), files(id)),
                     new NotificationRecipient(notification.getRecipientName(), notification.getRecipient()));
             notification.markSent(Instant.now());
         } catch (RuntimeException e) {
@@ -64,6 +67,11 @@ class NotificationDispatcher {
             log.warn("Fallo al enviar la notificación {} (intento {}): {}",
                     id, notification.getAttempts(), e.getMessage());
         }
+    }
+
+    private List<NotificationAttachment> files(Long id) {
+        return fileRepository.findByNotificationIdOrderById(id).stream()
+                .map(file -> new NotificationAttachment(file.getName(), file.getContentType(), file.getContent())).toList();
     }
 
     private static boolean isExpired(Notification notification) {

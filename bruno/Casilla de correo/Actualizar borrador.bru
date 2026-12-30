@@ -1,0 +1,19 @@
+meta {
+  name: Actualizar borrador
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{baseUrl}}/v1/mailbox/drafts/1
+  body: json
+  auth: inherit
+}
+
+body:json {
+  { "to": "docente@example.com", "cc": [], "bcc": [], "subject": "Aviso", "body": "<p>Texto</p>" }
+}
+
+docs {
+  PUT /v1/mailbox/drafts/{id}. 404 si es de otra persona.
+}

@@ -7,6 +7,7 @@ import ar.edu.utn.frc.siga.notification.internal.config.NotificationProperties;
 import ar.edu.utn.frc.siga.notification.internal.model.Notification;
 import ar.edu.utn.frc.siga.notification.internal.model.NotificationStatus;
 import ar.edu.utn.frc.siga.notification.internal.render.RenderedNotification;
+import ar.edu.utn.frc.siga.notification.internal.repository.NotificationFileRepository;
 import ar.edu.utn.frc.siga.notification.internal.repository.NotificationRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +36,8 @@ class NotificationDispatcherTest {
 
     @Mock
     private NotificationRepository repository;
+    @Mock
+    private NotificationFileRepository fileRepository;
     @Mock
     private ChannelSender channelSender;
 
@@ -190,7 +193,7 @@ class NotificationDispatcherTest {
 
     private NotificationDispatcher newDispatcher() {
         when(channelSender.channel()).thenReturn(NotificationChannel.EMAIL);
-        return new NotificationDispatcher(repository, new ChannelRegistry(List.of(channelSender)), new NotificationProperties());
+        return new NotificationDispatcher(repository, fileRepository, new ChannelRegistry(List.of(channelSender)), new NotificationProperties());
     }
 
     private List<RenderedNotification> sentMessages(int times) {

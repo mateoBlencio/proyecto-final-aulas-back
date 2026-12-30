@@ -5,9 +5,9 @@ import ar.edu.utn.frc.siga.mailbox.dto.MailFilter;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import ar.edu.utn.frc.siga.mailbox.dto.request.MailThreadActionRequestDto;
 import ar.edu.utn.frc.siga.mailbox.dto.request.NewMailRequestDto;
-import ar.edu.utn.frc.siga.mailbox.dto.request.ReplyRequestDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailboxDto;
+import ar.edu.utn.frc.siga.mailbox.internal.MailFile;
 import ar.edu.utn.frc.siga.mailbox.internal.MailboxService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,7 +17,10 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,10 +29,16 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Slf4j
 @RestController
@@ -88,20 +97,34 @@ public class MailboxController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/threads/{id}/replies")
-    @Operation(summary = "Responder una conversación", description = "409 si el envío de correos está deshabilitado.")
-    public ResponseEntity<MailThreadDto> replyMailThread(@PathVariable String id, @Valid @RequestBody ReplyRequestDto dto,
-                                                         Principal principal) {
-        MailThreadDto thread = mailboxService.reply(id, dto.body(), principal.getName());
-        log.info("Respuesta encolada desde la casilla: thread={}", id);
-        return ResponseEntity.status(HttpStatus.CREATED).body(thread);
+    @GetMapping("/threads/{id}/attachments")
+    @Operation(summary = "Descargar un adjunto",
+               description = "index es la posición en attachments del correo. 409 si supera los 25 MB.")
+    public ResponseEntity<byte[]> downloadMailAttachment(@PathVariable String id, @RequestParam String messageId,
+                                                         @RequestParam @Min(0) int index) {
+        MailFile file = mailboxService.attachment(id, messageId, index);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(file.name(), StandardCharsets.UTF_8).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(file.content());
     }
 
-    @PostMapping("/messages")
-    @Operation(summary = "Enviar un correo nuevo", description = "409 si el envío de correos está deshabilitado.")
-    public ResponseEntity<MailThreadDto> sendMail(@Valid @RequestBody NewMailRequestDto dto, Principal principal) {
-        MailThreadDto thread = mailboxService.send(dto, principal.getName());
-        log.info("Correo nuevo encolado desde la casilla: thread={}", thread.id());
+    @PostMapping(path = "/messages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Enviar, responder o reenviar un correo",
+               description = "threadId responde dentro de esa conversación; forwarded agrega el correo original. body admite "
+                       + "negrita, cursiva, listas y enlaces: el resto del HTML se descarta. Los adjuntos suman hasta 10 MB. "
+                       + "draftId descarta ese borrador al enviar. 409 si el envío de correos está deshabilitado.")
+    public ResponseEntity<MailThreadDto> sendMail(@Valid @RequestPart("mail") NewMailRequestDto dto,
+                                                  @RequestPart(name = "files", required = false) List<MultipartFile> files,
+                                                  Principal principal) throws IOException {
+        List<MailFile> attached = new ArrayList<>();
+        for (MultipartFile file : files == null ? List.<MultipartFile>of() : files) {
+            attached.add(MailFile.uploaded(file.getOriginalFilename(), file.getContentType(), file.getBytes()));
+        }
+        MailThreadDto thread = mailboxService.send(dto, attached, principal.getName());
+        log.info("Correo encolado desde la casilla: thread={}, adjuntos={}", thread.id(), attached.size());
         return ResponseEntity.status(HttpStatus.CREATED).body(thread);
     }
 }

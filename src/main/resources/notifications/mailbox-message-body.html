@@ -45,7 +45,12 @@
 
           <tr>
             <td id="mensaje" class="px-32" style="padding:28px 32px 0 32px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;color:#191919;">
-              <th:block th:each="linea : ${lineas}"><span th:text="${linea}">Texto</span><br /></th:block>
+              <th:block th:utext="${contenido}">Texto</th:block>
+            </td>
+          </tr>
+          <tr th:if="${citado}">
+            <td id="citado" class="px-32" style="padding:20px 32px 0 32px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#4b5563;">
+              <th:block th:each="linea : ${citado}"><span th:text="${linea}">Texto</span><br /></th:block>
             </td>
           </tr>
           <tr>

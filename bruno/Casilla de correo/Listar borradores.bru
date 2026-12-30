@@ -1,0 +1,15 @@
+meta {
+  name: Listar borradores
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/v1/mailbox/drafts
+  body: none
+  auth: inherit
+}
+
+docs {
+  GET /v1/mailbox/drafts. Permiso: PERM_MAILBOX_USE. Solo los propios.
+}

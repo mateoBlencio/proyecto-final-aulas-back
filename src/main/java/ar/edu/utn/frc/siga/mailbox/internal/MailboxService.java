@@ -17,7 +17,7 @@ public interface MailboxService {
 
     void apply(List<String> ids, MailThreadAction action);
 
-    MailThreadDto reply(String id, String body, String authorEmail);
+    MailFile attachment(String id, String messageId, int index);
 
-    MailThreadDto send(NewMailRequestDto mail, String authorEmail);
+    MailThreadDto send(NewMailRequestDto mail, List<MailFile> files, String authorEmail);
 }

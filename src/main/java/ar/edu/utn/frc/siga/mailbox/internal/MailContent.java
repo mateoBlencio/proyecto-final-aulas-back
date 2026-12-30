@@ -1,10 +1,12 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
+import ar.edu.utn.frc.siga.mailbox.dto.response.MailAttachmentDto;
+
 import java.util.List;
 
-record MailContent(String text, List<String> attachments, MailHtml.Rendered html) {
+record MailContent(String text, List<MailAttachmentDto> attachments, MailHtml.Rendered html) {
 
-    MailContent(String text, List<String> attachments) {
+    MailContent(String text, List<MailAttachmentDto> attachments) {
         this(text, attachments, null);
     }
 

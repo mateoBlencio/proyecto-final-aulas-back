@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 record MailThread(MailThreadKey key, List<Entry> entries) {
 
@@ -26,7 +27,7 @@ record MailThread(MailThreadKey key, List<Entry> entries) {
         }
 
         boolean withAttachments() {
-            return stored != null && stored.attachments();
+            return stored == null ? sent.attachments() : stored.attachments();
         }
 
         MailArea area() {
@@ -105,11 +106,19 @@ record MailThread(MailThreadKey key, List<Entry> entries) {
     boolean matches(MailFilter filter) {
         return (!filter.unread() || unread())
                 && (!filter.awaitsReply() || awaitsReply())
-                && (!filter.withAttachments() || entries.stream().anyMatch(Entry::withAttachments))
+                && (!filter.withAttachments() || withAttachments())
                 && (!filter.withRequest() || key.itemId() != null)
                 && entries.stream().map(Entry::day).anyMatch(day ->
                         (filter.from() == null || !day.isBefore(filter.from()))
                                 && (filter.to() == null || !day.isAfter(filter.to())));
+    }
+
+    boolean withAttachments() {
+        return entries.stream().anyMatch(Entry::withAttachments);
+    }
+
+    Optional<Entry> entry(String messageId) {
+        return entries.stream().filter(entry -> entry.id().equals(messageId)).findFirst();
     }
 
     boolean starred() {

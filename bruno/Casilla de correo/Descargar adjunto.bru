@@ -1,0 +1,15 @@
+meta {
+  name: Descargar adjunto
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/v1/mailbox/threads/{{threadId}}/attachments?messageId=INBOX-1&index=0
+  body: none
+  auth: inherit
+}
+
+docs {
+  GET /v1/mailbox/threads/{id}/attachments. Permiso: PERM_MAILBOX_USE. index es la posición en attachments.
+}

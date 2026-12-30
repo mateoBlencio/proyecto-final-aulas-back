@@ -38,12 +38,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 class ImapInboxReader implements InboxReader {
+
+    private static final int FETCH_BYTES = 1_000_000;
 
     private final MailboxProperties properties;
     private final Clock clock;
@@ -97,6 +100,16 @@ class ImapInboxReader implements InboxReader {
                 }
             }
             return contents;
+        });
+    }
+
+    @Override
+    public Optional<MailFile> attachment(MailKey key, int index) {
+        return withStore(store -> {
+            try (OpenFolder opened = open(store.getFolder(key.folder()), Folder.READ_ONLY)) {
+                Message message = ((UIDFolder) opened.folder()).getMessageByUID(key.uid());
+                return message == null ? Optional.empty() : MailText.attachment(message, index);
+            }
         });
     }
 
@@ -238,7 +251,24 @@ class ImapInboxReader implements InboxReader {
                 ((IMAPMessage) message).getMessageID(), outgoing, counterpart.getPersonal(), counterpart.getAddress(),
                 message.getSubject() == null ? "" : message.getSubject(), date.toInstant(),
                 outgoing || message.isSet(Flags.Flag.SEEN), message.isSet(Flags.Flag.FLAGGED),
-                MailText.hasAttachments(message)));
+                MailText.hasAttachments(message), copies(message, counterpart)));
+    }
+
+    private List<String> copies(Message message, InternetAddress counterpart) throws MessagingException {
+        return Stream.of(Message.RecipientType.TO, Message.RecipientType.CC).flatMap(type -> addresses(message, type))
+                .filter(address -> !isOwn(address) && !address.equalsIgnoreCase(counterpart.getAddress()))
+                .distinct().toList();
+    }
+
+    private static Stream<String> addresses(Message message, Message.RecipientType type) {
+        try {
+            Address[] addresses = message.getRecipients(type);
+            return addresses == null ? Stream.empty() : Arrays.stream(addresses)
+                    .filter(InternetAddress.class::isInstance).map(address -> ((InternetAddress) address).getAddress())
+                    .filter(Objects::nonNull);
+        } catch (MessagingException e) {
+            return Stream.empty();
+        }
     }
 
     private boolean isOwn(String address) {
@@ -286,6 +316,7 @@ class ImapInboxReader implements InboxReader {
         session.put(prefix + "connectiontimeout", String.valueOf(imap.getConnectTimeout().toMillis()));
         session.put(prefix + "timeout", String.valueOf(imap.getReadTimeout().toMillis()));
         session.put(prefix + "peek", "true");
+        session.put(prefix + "fetchsize", String.valueOf(FETCH_BYTES));
         session.put(prefix + "ssl.checkserveridentity", "true");
         return session;
     }

@@ -1,5 +1,12 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
+import ar.edu.utn.frc.siga.mailbox.dto.request.ForwardedMailDto;
+import ar.edu.utn.frc.siga.mailbox.dto.response.MailAttachmentDto;
+import ar.edu.utn.frc.siga.mailbox.exception.MailAttachmentsTooLargeException;
+import ar.edu.utn.frc.siga.notification.api.NotificationAttachment;
+import ar.edu.utn.frc.siga.notification.api.SentMailContent;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import java.util.Optional;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFilter;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
@@ -43,6 +50,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,16 +63,18 @@ class MailboxServiceImplTest {
     private final FakeInbox inbox = new FakeInbox();
     private final SentMailQuery sentMails = mock(SentMailQuery.class);
     private final NotificationSender sender = mock(NotificationSender.class);
+    private final MailDraftService drafts = mock(MailDraftService.class);
     private MailboxServiceImpl service;
 
     @BeforeEach
     void setUp() {
         MailboxProperties properties = new MailboxProperties();
         properties.setAddress("casilla@frc.utn.edu.ar");
-        service = new MailboxServiceImpl(inbox, sentMails, sender, properties, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new MailboxServiceImpl(inbox, sentMails, sender, drafts, properties, Clock.fixed(NOW, ZoneOffset.UTC));
         when(sentMails.findSince(any(), any())).thenReturn(List.of(
                 sent(1, SUBJECT, "graciela@frc.utn.edu.ar", "2026-09-09T10:00:00Z")));
-        when(sentMails.bodies(any())).thenReturn(Map.of(1L, "Le proponemos el aula 201."));
+        when(sentMails.contents(any())).thenReturn(Map.of(1L,
+                new SentMailContent("Le proponemos el aula 201.", null, null, List.of(), List.of())));
         when(sender.send(any())).thenReturn(new NotificationResult(1, 0));
     }
 
@@ -163,14 +173,15 @@ class MailboxServiceImplTest {
         inbox.receive(1, "Re: " + SUBJECT, "graciela@frc.utn.edu.ar", "2026-09-09T14:00:00Z", false, "No me alcanza.");
         String id = only(list(MailFolder.INBOX)).id();
 
-        service.reply(id, "Le buscamos otra.\nSaludos", "admin@frc.utn.edu.ar");
+        service.send(mail(id, null, "graciela@frc.utn.edu.ar", "Re: " + SUBJECT, "<p>Le buscamos <strong>otra</strong>.</p>"),
+                List.of(), "admin@frc.utn.edu.ar");
 
         ArgumentCaptor<NotificationRequest> request = ArgumentCaptor.forClass(NotificationRequest.class);
         verify(sender).send(request.capture());
         assertThat(request.getValue().template()).isEqualTo(NotificationTemplate.MAILBOX_MESSAGE);
         assertThat(request.getValue().recipients().getFirst().email()).isEqualTo("graciela@frc.utn.edu.ar");
         assertThat(request.getValue().model()).containsEntry("asunto", "Re: " + SUBJECT)
-                .containsEntry("lineas", List.of("Le buscamos otra.", "Saludos"));
+                .containsEntry("contenido", "<p style=\"margin:0 0 12px 0;\">Le buscamos <strong>otra</strong>.</p>");
         assertThat(request.getValue().inReplyTo()).isEqualTo("<m1@x>");
         assertThat(request.getValue().requestedBy()).isEqualTo("admin@frc.utn.edu.ar");
     }
@@ -181,14 +192,15 @@ class MailboxServiceImplTest {
         when(sender.send(any())).thenReturn(new NotificationResult(0, 1));
 
         assertThatThrownBy(() -> service.send(
-                new NewMailRequestDto("docente@frc.utn.edu.ar", "Aviso", "Texto"), "admin@frc.utn.edu.ar"))
+                mail(null, null, "docente@frc.utn.edu.ar", "Aviso", "Texto"), List.of(), "admin@frc.utn.edu.ar"))
                 .isInstanceOf(MailNotSentException.class);
     }
 
     @Test
     @DisplayName("una conversación que no existe responde 404 y no envía nada")
     void unknownThread() {
-        assertThatThrownBy(() -> service.reply("nada", "Hola", "admin@frc.utn.edu.ar"))
+        assertThatThrownBy(() -> service.send(
+                mail("nada", null, "x@example.com", "Hola", "Hola"), List.of(), "admin@frc.utn.edu.ar"))
                 .isInstanceOf(ResourceNotFoundException.class);
         verify(sender, never()).send(any());
     }
@@ -197,7 +209,7 @@ class MailboxServiceImplTest {
     @DisplayName("el detalle informa si el envío quedó pendiente o falló, y quién lo escribió")
     void showsDelivery() {
         when(sentMails.findSince(any(), any())).thenReturn(List.of(new SentMail(1L, NotificationTemplate.MAILBOX_MESSAGE,
-                "Docente", "docente@frc.utn.edu.ar", "Aviso", NOW, SentMailStatus.FAILED, "admin@frc.utn.edu.ar")));
+                "Docente", "docente@frc.utn.edu.ar", "Aviso", NOW, SentMailStatus.FAILED, "admin@frc.utn.edu.ar", false)));
 
         MailThreadDto thread = service.thread(only(list(MailFolder.SENT)).id());
 
@@ -251,7 +263,8 @@ class MailboxServiceImplTest {
         inbox.receive(MailFolder.SPAM, 1, "Premio", "x@example.com", "2026-09-09T14:00:00Z", false, "Clic");
         String id = only(list(MailFolder.SPAM)).id();
 
-        assertThatThrownBy(() -> service.reply(id, "Hola", "admin@frc.utn.edu.ar")).isInstanceOf(MailNotAnswerableException.class);
+        assertThatThrownBy(() -> service.send(
+                mail(id, null, "x@example.com", "Hola", "Hola"), List.of(), "admin@frc.utn.edu.ar")).isInstanceOf(MailNotAnswerableException.class);
         verify(sender, never()).send(any());
     }
 
@@ -301,7 +314,8 @@ class MailboxServiceImplTest {
         assertThat(list(MailFolder.INBOX).threads()).isEmpty();
         assertThat(only(list(MailFolder.SENT)).messageCount()).isEqualTo(1);
         String trashed = only(list(MailFolder.TRASH)).id();
-        assertThatThrownBy(() -> service.reply(trashed, "Hola", "admin@frc.utn.edu.ar"))
+        assertThatThrownBy(() -> service.send(
+                mail(trashed, null, "x@example.com", "Hola", "Hola"), List.of(), "admin@frc.utn.edu.ar"))
                 .isInstanceOf(MailNotAnswerableException.class);
 
         service.apply(List.of(trashed), MailThreadAction.RESTORE);
@@ -356,6 +370,84 @@ class MailboxServiceImplTest {
                 .totalThreads()).isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("envía copias y archivos, y descarta el borrador recién cuando el correo quedó en cola")
+    void sendsCopiesAndFiles() {
+        NewMailRequestDto mail = new NewMailRequestDto(null, null, 7L, "docente@frc.utn.edu.ar",
+                List.of("cc@frc.utn.edu.ar"), List.of("cco@frc.utn.edu.ar"), "Propuesta de aula — Química — pedido #214", "Hola");
+        when(sentMails.findSince(any(), any())).thenReturn(List.of(
+                sent(1, SUBJECT, "docente@frc.utn.edu.ar", "2026-09-09T10:00:00Z")));
+
+        service.send(mail, List.of(new MailFile("aulas.pdf", "application/pdf", new byte[]{1})), "admin@frc.utn.edu.ar");
+
+        NotificationRequest request = sentRequest();
+        assertThat(request.cc()).containsExactly("cc@frc.utn.edu.ar");
+        assertThat(request.bcc()).containsExactly("cco@frc.utn.edu.ar");
+        assertThat(request.attachments()).extracting(NotificationAttachment::name).containsExactly("aulas.pdf");
+        verify(drafts).delete(7L, "admin@frc.utn.edu.ar");
+
+        when(sender.send(any())).thenReturn(new NotificationResult(0, 1));
+        assertThatThrownBy(() -> service.send(mail, List.of(), "admin@frc.utn.edu.ar"))
+                .isInstanceOf(MailNotSentException.class);
+        verify(drafts, times(1)).delete(any(), any());
+    }
+
+    @Test
+    @DisplayName("reenviar agrega el correo original y, si se pide, sus adjuntos")
+    void forwards() {
+        inbox.receive(1, "Planilla", "otro@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "Va el adjunto");
+        MailThreadDto thread = service.thread(only(list(MailFolder.INBOX)).id());
+        ForwardedMailDto original = new ForwardedMailDto(thread.id(), thread.messages().getFirst().id(), true);
+        when(sentMails.findSince(any(), any())).thenReturn(List.of(
+                sent(1, "Rv: Planilla", "docente@frc.utn.edu.ar", "2026-09-09T10:00:00Z")));
+
+        service.send(mail(null, original, "docente@frc.utn.edu.ar", "Rv: Planilla", "Te lo paso"), List.of(),
+                "admin@frc.utn.edu.ar");
+
+        NotificationRequest request = sentRequest();
+        assertThat(request.attachments()).extracting(NotificationAttachment::name).containsExactly("lista.pdf");
+        assertThat(request.inReplyTo()).isNull();
+        assertThat((List<?>) request.model().get("citado")).asInstanceOf(InstanceOfAssertFactories.list(String.class))
+                .contains("De: Docente <otro@frc.utn.edu.ar>", "Fecha: 9 de septiembre de 2026, 11:00", "Va el adjunto");
+    }
+
+    @Test
+    @DisplayName("más de 10 MB en total no se envía")
+    void rejectsTooMuch() {
+        MailFile half = new MailFile("a.zip", "application/zip", new byte[6 * 1024 * 1024]);
+
+        assertThatThrownBy(() -> service.send(mail(null, null, "docente@frc.utn.edu.ar", "Aviso", "Texto"),
+                List.of(half, half), "admin@frc.utn.edu.ar")).isInstanceOf(MailAttachmentsTooLargeException.class);
+        verify(sender, never()).send(any());
+    }
+
+    @Test
+    @DisplayName("un adjunto solo se baja desde un correo de esa conversación")
+    void downloadsOwnAttachments() {
+        inbox.receive(1, "Planilla", "otro@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "Va el adjunto");
+        inbox.receive(2, "Privado", "x@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "Otro adjunto");
+        MailThreadSummaryDto thread = list(MailFolder.INBOX).threads().stream()
+                .filter(t -> t.subject().equals("Planilla")).findFirst().orElseThrow();
+
+        assertThat(thread.withAttachments()).isTrue();
+        assertThat(service.attachment(thread.id(), "INBOX-1", 0).name()).isEqualTo("lista.pdf");
+        assertThatThrownBy(() -> service.attachment(thread.id(), "INBOX-2", 0))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.attachment(thread.id(), "INBOX-1", 1))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    private NotificationRequest sentRequest() {
+        ArgumentCaptor<NotificationRequest> request = ArgumentCaptor.forClass(NotificationRequest.class);
+        verify(sender).send(request.capture());
+        return request.getValue();
+    }
+
+    private static NewMailRequestDto mail(String threadId, ForwardedMailDto forwarded, String to, String subject,
+                                          String body) {
+        return new NewMailRequestDto(threadId, forwarded, null, to, null, null, subject, body);
+    }
+
     private List<String> subjects(MailFilter filter) {
         return service.list(MailFolder.INBOX, null, filter, 0, 25).threads().stream()
                 .map(MailThreadSummaryDto::subject).toList();
@@ -372,7 +464,7 @@ class MailboxServiceImplTest {
 
     private static SentMail sent(long id, String subject, String email, String at) {
         return new SentMail(id, NotificationTemplate.ROOM_REQUEST_RESOLVED, "Graciela Montoya", email, subject,
-                Instant.parse(at), SentMailStatus.SENT, null);
+                Instant.parse(at), SentMailStatus.SENT, null, false);
     }
 
     private static final class FakeInbox implements InboxReader {
@@ -389,8 +481,9 @@ class MailboxServiceImplTest {
 
         void receive(MailFolder place, long uid, String subject, String email, String at, boolean seen, String text) {
             MailKey key = new MailKey(place.name(), uid);
-            mails.add(new StoredMail(place, key, "<m" + uid + "@x>", false, "Docente", email, subject, Instant.parse(at), seen, false, text.contains("adjunto")));
-            contents.put(key, new MailContent(text, List.of()));
+            mails.add(new StoredMail(place, key, "<m" + uid + "@x>", false, "Docente", email, subject, Instant.parse(at), seen, false, text.contains("adjunto"), List.of()));
+            contents.put(key, new MailContent(text, text.contains("adjunto")
+                    ? List.of(new MailAttachmentDto("lista.pdf", 2)) : List.of()));
         }
 
         @Override
@@ -417,7 +510,7 @@ class MailboxServiceImplTest {
         @Override
         public void markSeen(Collection<MailKey> keys, boolean seen) {
             mails.replaceAll(m -> keys.contains(m.key())
-                    ? new StoredMail(m.place(), m.key(), m.messageId(), m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), seen, m.starred(), m.attachments())
+                    ? new StoredMail(m.place(), m.key(), m.messageId(), m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), seen, m.starred(), m.attachments(), m.cc())
                     : m);
         }
 
@@ -426,8 +519,14 @@ class MailboxServiceImplTest {
             moved.addAll(keys);
             mails.replaceAll(m -> keys.contains(m.key())
                     ? new StoredMail(target, new MailKey(target.name(), m.key().uid() + 1000), m.messageId(), m.outgoing(),
-                            m.name(), m.email(), m.subject(), m.sentAt(), m.seen(), m.starred(), m.attachments())
+                            m.name(), m.email(), m.subject(), m.sentAt(), m.seen(), m.starred(), m.attachments(), m.cc())
                     : m);
+        }
+
+        @Override
+        public Optional<MailFile> attachment(MailKey key, int index) {
+            return index < contents.get(key).attachments().size()
+                    ? Optional.of(new MailFile("lista.pdf", "application/pdf", new byte[]{1, 2})) : Optional.empty();
         }
 
         @Override
@@ -439,7 +538,7 @@ class MailboxServiceImplTest {
         @Override
         public void markStarred(Collection<MailKey> keys, boolean starred) {
             mails.replaceAll(m -> keys.contains(m.key()) ? new StoredMail(m.place(), m.key(), m.messageId(),
-                    m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), m.seen(), starred, m.attachments()) : m);
+                    m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), m.seen(), starred, m.attachments(), m.cc()) : m);
         }
     }
 }

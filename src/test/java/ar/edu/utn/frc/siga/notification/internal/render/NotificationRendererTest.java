@@ -337,7 +337,7 @@ class NotificationRendererTest {
             case ROOM_REQUEST_RESOLVED -> fullModel();
             case ROOM_REQUEST_TAKEN_OVER -> takenOverModel();
             case BUILDING_ACTIVITY -> buildingActivityModel();
-            case MAILBOX_MESSAGE -> Map.of("asunto", "Re: Propuesta de aula", "lineas", List.of("Estimado/a:", "Le buscamos otra aula."));
+            case MAILBOX_MESSAGE -> Map.of("asunto", "Re: Propuesta de aula", "contenido", "<p>Estimado/a: le buscamos otra aula.</p>");
             case SYSACAD_ALERT -> sysacadModel();
             case PASSWORD_RESET -> passwordResetModel();
             case PASSWORD_CHANGED -> passwordChangedModel();

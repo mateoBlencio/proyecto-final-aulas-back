@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
+import java.nio.charset.StandardCharsets;
+import ar.edu.utn.frc.siga.mailbox.dto.response.MailAttachmentDto;
 import ar.edu.utn.frc.siga.mailbox.exception.MailboxUnavailableException;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import org.junit.jupiter.api.AfterEach;
@@ -205,6 +207,23 @@ class ImapInboxReaderTest {
 
         assertThat(mails(MailFolder.INBOX)).extracting(StoredMail::attachments).containsExactly(false, true);
         assertThat(server.commands).noneMatch(command -> command.contains("BODY.PEEK"));
+    }
+
+    @Test
+    @DisplayName("baja un adjunto de la casilla sin marcar el correo como leído")
+    void downloadsAttachments() {
+        server.deliver("INBOX", 78, "otro@frc.utn.edu.ar", "casilla@frc.utn.edu.ar", "Lista", "Va la lista", "lista.pdf");
+        MailKey key = new MailKey("INBOX", 78);
+
+        assertThat(reader.contents(List.of(key)).get(key).attachments()).extracting(MailAttachmentDto::name)
+                .containsExactly("lista.pdf");
+        MailFile file = reader.attachment(key, 0).orElseThrow();
+
+        assertThat(file.name()).isEqualTo("lista.pdf");
+        assertThat(file.contentType()).isEqualTo("application/pdf");
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).isEqualTo("contenido");
+        assertThat(reader.attachment(key, 1)).isEmpty();
+        assertThat(server.commands).noneMatch(command -> command.contains("STORE"));
     }
 
     private List<StoredMail> mails(MailFolder folder) {

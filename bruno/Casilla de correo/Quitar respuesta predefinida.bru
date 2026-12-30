@@ -1,0 +1,15 @@
+meta {
+  name: Quitar respuesta predefinida
+  type: http
+  seq: 13
+}
+
+delete {
+  url: {{baseUrl}}/v1/mailbox/canned-replies/1
+  body: none
+  auth: inherit
+}
+
+docs {
+  DELETE /v1/mailbox/canned-replies/{id}. 204 sin cuerpo.
+}
