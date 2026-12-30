@@ -27,6 +27,8 @@ public class MailboxProperties {
         private String password;
         private String sentFolder = "";
         private String spamFolder = "";
+        private String archiveFolder = "";
+        private String trashFolder = "";
         private Duration connectTimeout = Duration.ofSeconds(5);
         private Duration readTimeout = Duration.ofSeconds(10);
     }

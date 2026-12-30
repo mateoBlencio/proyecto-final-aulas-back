@@ -159,6 +159,33 @@ class ImapInboxReaderTest {
                 .extracting(StoredMail::outgoing).containsExactly(false);
     }
 
+    @Test
+    @DisplayName("archivar crea la carpeta si la casilla no la tiene; la Papelera no se inventa")
+    void createsTheArchiveOnly() {
+        assertThat(reader.recent(Set.of(MailFolder.ARCHIVE, MailFolder.TRASH)).folders())
+                .containsExactly(MailFolder.ARCHIVE);
+        assertThat(server.folders()).containsExactly("INBOX");
+
+        reader.move(List.of(new MailKey("INBOX", 77)), MailFolder.ARCHIVE);
+
+        assertThat(server.uids("INBOX")).isEmpty();
+        assertThat(server.uids("Archive")).hasSize(1);
+        assertThat(mails(MailFolder.ARCHIVE)).hasSize(1);
+        assertThatThrownBy(() -> reader.move(List.of(new MailKey("Archive", 100)), MailFolder.TRASH))
+                .isInstanceOf(MailboxUnavailableException.class);
+        assertThat(server.uids("Archive")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("destacar se guarda en la casilla y se lee de ahí")
+    void starsInTheMailbox() {
+        reader.markStarred(List.of(new MailKey("INBOX", 77)), true);
+        assertThat(mails(MailFolder.INBOX)).extracting(StoredMail::starred).containsExactly(true);
+
+        reader.markStarred(List.of(new MailKey("INBOX", 77)), false);
+        assertThat(mails(MailFolder.INBOX)).extracting(StoredMail::starred).containsExactly(false);
+    }
+
     private List<StoredMail> mails(MailFolder folder) {
         return reader.recent(Set.of(folder)).mails();
     }

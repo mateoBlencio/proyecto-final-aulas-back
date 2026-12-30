@@ -42,6 +42,7 @@ public class MailboxController {
     @Operation(summary = "Listar conversaciones",
                description = "Conversaciones por asunto y correo, de la más nueva a la más vieja. INBOX trae las que tienen "
                        + "un correo recibido, SENT las que tienen uno enviado y SPAM lo que apartó el filtro del correo. "
+                       + "STARRED, ARCHIVE y TRASH traen lo destacado, lo archivado y lo eliminado. "
                        + "folders dice qué carpetas existen en la casilla. itemId sale del número de pedido del asunto. "
                        + "reception avisa si la casilla no está configurada o no responde: en ese caso solo llegan los "
                        + "correos que envió SIGA. q busca en asunto, nombre y correo.")
@@ -66,7 +67,8 @@ public class MailboxController {
 
     @PostMapping("/threads/actions")
     @Operation(summary = "Aplicar un cambio a varias conversaciones",
-               description = "READ y UNREAD marcan leído y no leído; SPAM y RESTORE mueven lo recibido a Spam o a Recibidos. "
+               description = "READ y UNREAD marcan leído y no leído; STAR y UNSTAR, destacado. ARCHIVE, SPAM, TRASH y RESTORE "
+                       + "mueven lo recibido; RESTORE lo devuelve a Recibidos. Nada se elimina definitivamente. "
                        + "Los cambios se ven también en el correo institucional. 404 si no queda ninguna de las pedidas.")
     public ResponseEntity<Void> applyToMailThreads(@Valid @RequestBody MailThreadActionRequestDto dto) {
         mailboxService.apply(dto.ids(), dto.action());

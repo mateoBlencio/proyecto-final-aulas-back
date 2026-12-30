@@ -5,8 +5,9 @@ import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import java.util.Set;
 
 enum MailArea {
-    CONVERSATIONS("", Set.of(MailFolder.INBOX, MailFolder.SENT)),
-    SPAM("spam-", Set.of(MailFolder.SPAM));
+    CONVERSATIONS("", Set.of(MailFolder.INBOX, MailFolder.SENT, MailFolder.ARCHIVE)),
+    SPAM("spam-", Set.of(MailFolder.SPAM)),
+    TRASH("trash-", Set.of(MailFolder.TRASH));
 
     private final String idPrefix;
     private final Set<MailFolder> places;

@@ -16,5 +16,7 @@ interface InboxReader {
 
     void markSeen(Collection<MailKey> keys, boolean seen);
 
+    void markStarred(Collection<MailKey> keys, boolean starred);
+
     void move(Collection<MailKey> keys, MailFolder target);
 }

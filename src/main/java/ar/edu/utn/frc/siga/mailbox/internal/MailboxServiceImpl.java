@@ -9,7 +9,7 @@ import ar.edu.utn.frc.siga.mailbox.dto.response.MailMessageDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadSummaryDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailboxDto;
-import ar.edu.utn.frc.siga.mailbox.exception.MailInSpamException;
+import ar.edu.utn.frc.siga.mailbox.exception.MailNotAnswerableException;
 import ar.edu.utn.frc.siga.mailbox.exception.MailNotSentException;
 import ar.edu.utn.frc.siga.mailbox.exception.MailboxUnavailableException;
 import ar.edu.utn.frc.siga.notification.api.NotificationRecipient;
@@ -47,8 +47,9 @@ class MailboxServiceImpl implements MailboxService {
 
     private static final Set<NotificationTemplate> SHOWN_TEMPLATES =
             Set.of(NotificationTemplate.ROOM_REQUEST_RESOLVED, NotificationTemplate.MAILBOX_MESSAGE);
-    private static final InboxContent ONLY_SENT =
-            new InboxContent(Set.of(MailFolder.INBOX, MailFolder.SENT), List.of());
+    private static final InboxContent ONLY_SENT = new InboxContent(Set.of(), List.of());
+    private static final Set<MailFolder> STORED_FOLDERS =
+            EnumSet.complementOf(EnumSet.of(MailFolder.STARRED));
     private static final int PREVIEW_LENGTH = 140;
     private static final long MAX_CACHED_CHARS = 50_000_000;
 
@@ -83,8 +84,7 @@ class MailboxServiceImpl implements MailboxService {
                 .filter(thread -> matches(thread, q)).toList();
         List<MailThread> shown = matching.stream().skip((long) page * size).limit(size).toList();
         Bodies bodies = previews(shown.stream().map(MailThread::last).toList());
-        return new MailboxDto(properties.getAddress(), current.reception(),
-                current.content().folders().stream().sorted().toList(), unread(all, MailFolder.INBOX),
+        return new MailboxDto(properties.getAddress(), current.reception(), folders(current), unread(all, MailFolder.INBOX),
                 unread(all, MailFolder.SPAM), matching.size(),
                 shown.stream().map(thread -> toSummary(thread, bodies)).toList());
     }
@@ -95,7 +95,7 @@ class MailboxServiceImpl implements MailboxService {
         MailThread thread = find(all, id);
         Bodies bodies = bodies(thread.entries());
         return new MailThreadDto(id, thread.folder(), spamIdOf(all, thread), thread.subject(), thread.key().itemId(),
-                thread.name(), thread.email(),
+                thread.starred(), thread.name(), thread.email(),
                 thread.entries().stream().map(entry -> toMessage(entry, bodies.of(entry))).toList());
     }
 
@@ -109,14 +109,34 @@ class MailboxServiceImpl implements MailboxService {
         switch (action) {
             case READ -> inbox.markSeen(keys(threads, thread -> thread.keysToMark(true)), true);
             case UNREAD -> inbox.markSeen(keys(threads, thread -> thread.keysToMark(false)), false);
-            case SPAM -> inbox.move(keys(threads, MailThread::receivedKeys), MailFolder.SPAM);
-            case RESTORE -> inbox.move(keys(threads, MailThread::receivedKeys), MailFolder.INBOX);
+            case STAR -> inbox.markStarred(keys(threads, thread -> thread.keysToStar(true)), true);
+            case UNSTAR -> inbox.markStarred(keys(threads, thread -> thread.keysToStar(false)), false);
+            case ARCHIVE -> move(threads, MailFolder.ARCHIVE);
+            case SPAM -> move(threads, MailFolder.SPAM);
+            case TRASH -> move(threads, MailFolder.TRASH);
+            case RESTORE -> {
+                move(threads, MailFolder.INBOX);
+                inbox.move(keys(threads, MailThread::ownKeysOutsideSent), MailFolder.SENT);
+            }
         }
         forgetSnapshot();
     }
 
+    private void move(List<MailThread> threads, MailFolder target) {
+        inbox.move(keys(threads, thread -> thread.keysToMove(target)), target);
+    }
+
     private static List<MailKey> keys(List<MailThread> threads, Function<MailThread, List<MailKey>> toKeys) {
         return threads.stream().map(toKeys).flatMap(List::stream).toList();
+    }
+
+    private static List<MailFolder> folders(Snapshot current) {
+        Set<MailFolder> folders = EnumSet.of(MailFolder.INBOX, MailFolder.SENT);
+        folders.addAll(current.content().folders());
+        if (current.reception() == MailReception.AVAILABLE) {
+            folders.add(MailFolder.STARRED);
+        }
+        return List.copyOf(folders);
     }
 
     private static long unread(List<MailThread> threads, MailFolder folder) {
@@ -135,7 +155,7 @@ class MailboxServiceImpl implements MailboxService {
     public MailThreadDto reply(String id, String body, String authorEmail) {
         MailThread thread = find(threads(snapshot()), id);
         if (!thread.inConversations()) {
-            throw new MailInSpamException();
+            throw new MailNotAnswerableException();
         }
         deliver(new NotificationRecipient(thread.name(), thread.email()), "Re: " + thread.subject(), body,
                 thread.lastIncomingMessageId(), authorEmail);
@@ -189,7 +209,7 @@ class MailboxServiceImpl implements MailboxService {
             return new Snapshot(now, MailReception.NOT_CONFIGURED, ONLY_SENT);
         }
         try {
-            return new Snapshot(now, MailReception.AVAILABLE, inbox.recent(EnumSet.allOf(MailFolder.class)));
+            return new Snapshot(now, MailReception.AVAILABLE, inbox.recent(STORED_FOLDERS));
         } catch (MailboxUnavailableException e) {
             return new Snapshot(now, MailReception.UNAVAILABLE, ONLY_SENT);
         }
@@ -264,7 +284,7 @@ class MailboxServiceImpl implements MailboxService {
         MailThread.Entry last = thread.last();
         return new MailThreadSummaryDto(thread.key().id(), thread.subject(), thread.key().itemId(), thread.name(),
                 thread.email(), preview(bodies.of(last).text()), last.at(), thread.entries().size(), thread.unread(),
-                !last.outgoing(), thread.received());
+                !last.outgoing(), thread.received(), thread.starred());
     }
 
     private static String preview(String text) {

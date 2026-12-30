@@ -4,11 +4,13 @@ import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import ar.edu.utn.frc.siga.notification.api.SentMail;
 
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
 record MailThread(MailThreadKey key, List<Entry> entries) {
+
+    private static final List<MailFolder> FOLDERS_BY_PRIORITY =
+            List.of(MailFolder.INBOX, MailFolder.ARCHIVE, MailFolder.SENT, MailFolder.SPAM, MailFolder.TRASH);
 
     record Entry(StoredMail stored, SentMail sent) {
 
@@ -26,6 +28,10 @@ record MailThread(MailThreadKey key, List<Entry> entries) {
 
         boolean unread() {
             return stored != null && !stored.outgoing() && !stored.seen();
+        }
+
+        boolean starred() {
+            return stored != null && stored.starred();
         }
 
         String subject() {
@@ -64,15 +70,25 @@ record MailThread(MailThreadKey key, List<Entry> entries) {
 
     boolean isIn(MailFolder folder) {
         return switch (folder) {
-            case INBOX -> inConversations() && entries.stream()
-                    .anyMatch(entry -> !entry.outgoing() && entry.stored().place() == MailFolder.INBOX);
+            case INBOX -> hasReceivedIn(MailFolder.INBOX);
             case SENT -> inConversations() && entries.stream().anyMatch(Entry::outgoing);
+            case STARRED -> inConversations() && starred();
+            case ARCHIVE -> !isIn(MailFolder.INBOX) && hasReceivedIn(MailFolder.ARCHIVE);
             case SPAM -> key.area() == MailArea.SPAM;
+            case TRASH -> key.area() == MailArea.TRASH;
         };
     }
 
     MailFolder folder() {
-        return Arrays.stream(MailFolder.values()).filter(this::isIn).findFirst().orElse(MailFolder.INBOX);
+        return FOLDERS_BY_PRIORITY.stream().filter(this::isIn).findFirst().orElse(MailFolder.INBOX);
+    }
+
+    private boolean hasReceivedIn(MailFolder place) {
+        return entries.stream().anyMatch(entry -> !entry.outgoing() && entry.stored().place() == place);
+    }
+
+    boolean starred() {
+        return entries.stream().anyMatch(Entry::starred);
     }
 
     boolean inConversations() {
@@ -92,8 +108,20 @@ record MailThread(MailThreadKey key, List<Entry> entries) {
                 .map(entry -> entry.stored().messageId()).orElse(null);
     }
 
-    List<MailKey> receivedKeys() {
-        return entries.stream().filter(entry -> !entry.outgoing()).map(entry -> entry.stored().key()).toList();
+    List<MailKey> keysToMove(MailFolder target) {
+        return entries.stream().filter(entry -> !entry.outgoing() && entry.stored().place() != target)
+                .map(entry -> entry.stored().key()).toList();
+    }
+
+    List<MailKey> ownKeysOutsideSent() {
+        return entries.stream().filter(entry -> !inConversations() && entry.outgoing())
+                .map(entry -> entry.stored().key()).toList();
+    }
+
+    List<MailKey> keysToStar(boolean star) {
+        return star ? entries.reversed().stream().filter(entry -> !entry.outgoing()).limit(1)
+                .map(entry -> entry.stored().key()).toList()
+                : entries.stream().filter(Entry::starred).map(entry -> entry.stored().key()).toList();
     }
 
     List<MailKey> keysToMark(boolean seen) {

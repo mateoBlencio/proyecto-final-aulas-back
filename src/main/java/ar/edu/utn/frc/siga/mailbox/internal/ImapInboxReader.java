@@ -65,6 +65,8 @@ class ImapInboxReader implements InboxReader {
                 if (folder.isPresent()) {
                     found.add(place);
                     mails.addAll(readFolder(folder.get(), place));
+                } else if (place == MailFolder.ARCHIVE) {
+                    found.add(place);
                 }
             }
             return new InboxContent(found, mails);
@@ -95,6 +97,15 @@ class ImapInboxReader implements InboxReader {
 
     @Override
     public void markSeen(Collection<MailKey> keys, boolean seen) {
+        setFlag(keys, Flags.Flag.SEEN, seen);
+    }
+
+    @Override
+    public void markStarred(Collection<MailKey> keys, boolean starred) {
+        setFlag(keys, Flags.Flag.FLAGGED, starred);
+    }
+
+    private void setFlag(Collection<MailKey> keys, Flags.Flag flag, boolean set) {
         if (keys.isEmpty()) {
             return;
         }
@@ -102,7 +113,7 @@ class ImapInboxReader implements InboxReader {
             for (Map.Entry<String, List<MailKey>> group : byFolder(keys).entrySet()) {
                 try (OpenFolder opened = open(store.getFolder(group.getKey()), Folder.READ_WRITE)) {
                     Folder folder = opened.folder();
-                    folder.setFlags(messages(folder, group.getValue()), new Flags(Flags.Flag.SEEN), seen);
+                    folder.setFlags(messages(folder, group.getValue()), new Flags(flag), set);
                 }
             }
             return null;
@@ -115,7 +126,8 @@ class ImapInboxReader implements InboxReader {
             return;
         }
         withStore(store -> {
-            Folder destination = new ImapFolders(store, properties.getImap()).find(target)
+            ImapFolders folders = new ImapFolders(store, properties.getImap());
+            Folder destination = target == MailFolder.ARCHIVE ? folders.archive() : folders.find(target)
                     .orElseThrow(() -> new MessagingException("No existe la carpeta " + target));
             for (Map.Entry<String, List<MailKey>> group : byFolder(keys).entrySet()) {
                 try (OpenFolder opened = open(store.getFolder(group.getKey()), Folder.READ_WRITE)) {
@@ -188,7 +200,7 @@ class ImapInboxReader implements InboxReader {
         return Optional.of(new StoredMail(place, new MailKey(folder.getFullName(), ((UIDFolder) folder).getUID(message)),
                 messageId == null ? null : messageId[0], outgoing, counterpart.getPersonal(), counterpart.getAddress(),
                 message.getSubject() == null ? "" : message.getSubject(), date.toInstant(),
-                outgoing || message.isSet(Flags.Flag.SEEN)));
+                outgoing || message.isSet(Flags.Flag.SEEN), message.isSet(Flags.Flag.FLAGGED)));
     }
 
     private boolean isOwn(String address) {

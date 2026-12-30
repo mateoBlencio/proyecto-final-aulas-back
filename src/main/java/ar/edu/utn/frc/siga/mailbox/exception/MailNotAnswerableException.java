@@ -5,12 +5,12 @@ import org.springframework.http.HttpStatus;
 
 import java.io.Serial;
 
-public class MailInSpamException extends SigaAppException {
+public class MailNotAnswerableException extends SigaAppException {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
-    public MailInSpamException() {
-        super(HttpStatus.CONFLICT, "Correo en Spam", "Pase el correo a Recibidos para poder responderlo.");
+    public MailNotAnswerableException() {
+        super(HttpStatus.CONFLICT, "Correo fuera de Recibidos", "Pase el correo a Recibidos para poder responderlo.");
     }
 }

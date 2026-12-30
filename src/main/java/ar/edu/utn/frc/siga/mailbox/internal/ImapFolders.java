@@ -24,7 +24,11 @@ final class ImapFolders {
                     Set.of("sent", "sent items", "sent messages", "enviados", "elementos enviados")),
             MailFolder.SPAM, new Role("\\Junk",
                     Set.of("spam", "junk", "junk e-mail", "junk email", "junk mail", "bulk mail", "correo no deseado",
-                            "correo basura", "no deseado", "no deseados")));
+                            "correo basura", "no deseado", "no deseados")),
+            MailFolder.ARCHIVE, new Role("\\Archive", Set.of("archive", "archives", "archivo", "archivados")),
+            MailFolder.TRASH, new Role("\\Trash",
+                    Set.of("trash", "deleted items", "deleted messages", "papelera", "papelera de reciclaje", "basura",
+                            "elementos eliminados", "eliminados")));
 
     private final Store store;
     private final MailboxProperties.Imap properties;
@@ -55,11 +59,30 @@ final class ImapFolders {
                 .findFirst();
     }
 
+    /** Archivar no puede fallar porque la casilla nunca tuvo la carpeta; Spam y Papelera las define el servidor. */
+    Folder archive() throws MessagingException {
+        Optional<Folder> existing = find(MailFolder.ARCHIVE);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        String configured = configuredName(MailFolder.ARCHIVE);
+        String name = configured == null || configured.isBlank() ? "Archive" : configured;
+        Optional<Folder> sibling = find(MailFolder.SENT);
+        Folder created = sibling.isPresent() && name.equals("Archive")
+                ? sibling.get().getParent().getFolder(name) : store.getFolder(name);
+        if (!created.create(Folder.HOLDS_MESSAGES)) {
+            throw new MessagingException("No se pudo crear la carpeta de archivo");
+        }
+        return created;
+    }
+
     private String configuredName(MailFolder place) {
         return switch (place) {
             case SENT -> properties.getSentFolder();
             case SPAM -> properties.getSpamFolder();
-            default -> null;
+            case ARCHIVE -> properties.getArchiveFolder();
+            case TRASH -> properties.getTrashFolder();
+            case INBOX, STARRED -> null;
         };
     }
 

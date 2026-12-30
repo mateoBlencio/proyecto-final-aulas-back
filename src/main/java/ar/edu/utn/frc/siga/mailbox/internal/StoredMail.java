@@ -5,5 +5,5 @@ import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import java.time.Instant;
 
 record StoredMail(MailFolder place, MailKey key, String messageId, boolean outgoing, String name, String email,
-                  String subject, Instant sentAt, boolean seen) {
+                  String subject, Instant sentAt, boolean seen, boolean starred) {
 }
