@@ -186,6 +186,27 @@ class ImapInboxReaderTest {
         assertThat(mails(MailFolder.INBOX)).extracting(StoredMail::starred).containsExactly(false);
     }
 
+    @Test
+    @DisplayName("busca en el texto de los correos de todas las carpetas, con todas las palabras")
+    void searchesBodies() {
+        server.folder("Junk", "\\Junk").deliver("Junk", 5, "x@example.com", "Aula", "El proyector no anda");
+        server.deliver("INBOX", 78, "otro@frc.utn.edu.ar", "Aula", "Pido un proyector para la química");
+
+        assertThat(reader.search(List.of("proyector")))
+                .containsExactlyInAnyOrder(new MailKey("INBOX", 78), new MailKey("Junk", 5));
+        assertThat(reader.search(List.of("proyector", "química"))).containsExactly(new MailKey("INBOX", 78));
+        assertThat(reader.search(List.of("inexistente"))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("sabe qué correos traen adjuntos sin bajarlos")
+    void knowsAttachments() {
+        server.deliver("INBOX", 78, "otro@frc.utn.edu.ar", "casilla@frc.utn.edu.ar", "Lista", "Va la lista", "lista.pdf");
+
+        assertThat(mails(MailFolder.INBOX)).extracting(StoredMail::attachments).containsExactly(false, true);
+        assertThat(server.commands).noneMatch(command -> command.contains("BODY.PEEK"));
+    }
+
     private List<StoredMail> mails(MailFolder folder) {
         return reader.recent(Set.of(folder)).mails();
     }

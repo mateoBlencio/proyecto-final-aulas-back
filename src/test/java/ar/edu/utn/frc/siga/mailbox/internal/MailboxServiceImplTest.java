@@ -1,6 +1,7 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
+import ar.edu.utn.frc.siga.mailbox.dto.MailFilter;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import ar.edu.utn.frc.siga.mailbox.dto.MailThreadAction;
 import ar.edu.utn.frc.siga.mailbox.dto.MailReception;
@@ -26,13 +27,16 @@ import org.mockito.ArgumentCaptor;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -103,9 +107,9 @@ class MailboxServiceImplTest {
         inbox.receive(1, "Consulta por una charla", "otro@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "Hola");
         inbox.receive(2, "Re: " + SUBJECT, "graciela@frc.utn.edu.ar", "2026-09-09T15:00:00Z", true, "Hola");
 
-        assertThat(service.list(MailFolder.INBOX, "QUIMICA", 0, 25).threads()).hasSize(1);
-        assertThat(service.list(MailFolder.INBOX, "otro@", 0, 25).threads()).hasSize(1);
-        assertThat(service.list(MailFolder.INBOX, "nada", 0, 25).threads()).isEmpty();
+        assertThat(service.list(MailFolder.INBOX, "QUIMICA", MailFilter.NONE, 0, 25).threads()).hasSize(1);
+        assertThat(service.list(MailFolder.INBOX, "otro@", MailFilter.NONE, 0, 25).threads()).hasSize(1);
+        assertThat(service.list(MailFolder.INBOX, "nada", MailFilter.NONE, 0, 25).threads()).isEmpty();
     }
 
     @Test
@@ -114,11 +118,11 @@ class MailboxServiceImplTest {
         inbox.receive(1, "Vieja", "a@frc.utn.edu.ar", "2026-09-01T14:00:00Z", true, "1");
         inbox.receive(2, "Nueva", "b@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "2");
 
-        MailboxDto first = service.list(MailFolder.INBOX, null, 0, 1);
+        MailboxDto first = service.list(MailFolder.INBOX, null, MailFilter.NONE, 0, 1);
 
         assertThat(first.threads()).extracting(MailThreadSummaryDto::subject).containsExactly("Nueva");
         assertThat(first.totalThreads()).isEqualTo(2);
-        assertThat(service.list(MailFolder.INBOX, null, 1, 1).threads())
+        assertThat(service.list(MailFolder.INBOX, null, MailFilter.NONE, 1, 1).threads())
                 .extracting(MailThreadSummaryDto::subject).containsExactly("Vieja");
     }
 
@@ -324,8 +328,41 @@ class MailboxServiceImplTest {
         assertThat(only(list(MailFolder.INBOX)).starred()).isFalse();
     }
 
+    @Test
+    @DisplayName("busca también en el texto de lo recibido y de lo que envió SIGA")
+    void searchesTexts() {
+        inbox.receive(1, "Consulta", "otro@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "Necesito el proyector grande");
+
+        assertThat(service.list(MailFolder.INBOX, "Proyector grande", MailFilter.NONE, 0, 25).threads()).hasSize(1);
+        assertThat(service.list(MailFolder.INBOX, "proyector chico", MailFilter.NONE, 0, 25).threads()).isEmpty();
+        assertThat(service.list(MailFolder.SENT, "proponemos 201", MailFilter.NONE, 0, 25).threads()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("filtra por no leídas, sin responder, con adjuntos, con pedido y fechas, y cuenta lo filtrado")
+    void filters() {
+        inbox.receive(1, "Re: " + SUBJECT, "graciela@frc.utn.edu.ar", "2026-09-05T14:00:00Z", true, "Hola");
+        inbox.receive(2, "Planilla", "otro@frc.utn.edu.ar", "2026-09-10T02:30:00Z", false, "Va el adjunto");
+
+        assertThat(subjects(new MailFilter(true, false, false, false, null, null))).containsExactly("Planilla");
+        assertThat(subjects(new MailFilter(false, true, false, false, null, null))).containsExactly("Planilla");
+        assertThat(subjects(new MailFilter(false, false, true, false, null, null))).containsExactly("Planilla");
+        assertThat(subjects(new MailFilter(false, false, false, true, null, null))).containsExactly(SUBJECT);
+        LocalDate ninth = LocalDate.of(2026, 9, 9);
+        assertThat(subjects(new MailFilter(false, false, false, false, ninth, ninth)))
+                .as("las 02:30 UTC del 10 son las 23:30 del 9 en Córdoba").containsExactly("Planilla", SUBJECT);
+        assertThat(subjects(new MailFilter(false, false, false, false, ninth.plusDays(1), null))).isEmpty();
+        assertThat(service.list(MailFolder.INBOX, null, new MailFilter(true, false, false, false, null, null), 0, 25)
+                .totalThreads()).isEqualTo(1);
+    }
+
+    private List<String> subjects(MailFilter filter) {
+        return service.list(MailFolder.INBOX, null, filter, 0, 25).threads().stream()
+                .map(MailThreadSummaryDto::subject).toList();
+    }
+
     private MailboxDto list(MailFolder folder) {
-        return service.list(folder, null, 0, 25);
+        return service.list(folder, null, MailFilter.NONE, 0, 25);
     }
 
     private static MailThreadSummaryDto only(MailboxDto mailbox) {
@@ -352,7 +389,7 @@ class MailboxServiceImplTest {
 
         void receive(MailFolder place, long uid, String subject, String email, String at, boolean seen, String text) {
             MailKey key = new MailKey(place.name(), uid);
-            mails.add(new StoredMail(place, key, "<m" + uid + "@x>", false, "Docente", email, subject, Instant.parse(at), seen, false));
+            mails.add(new StoredMail(place, key, "<m" + uid + "@x>", false, "Docente", email, subject, Instant.parse(at), seen, false, text.contains("adjunto")));
             contents.put(key, new MailContent(text, List.of()));
         }
 
@@ -380,7 +417,7 @@ class MailboxServiceImplTest {
         @Override
         public void markSeen(Collection<MailKey> keys, boolean seen) {
             mails.replaceAll(m -> keys.contains(m.key())
-                    ? new StoredMail(m.place(), m.key(), m.messageId(), m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), seen, m.starred())
+                    ? new StoredMail(m.place(), m.key(), m.messageId(), m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), seen, m.starred(), m.attachments())
                     : m);
         }
 
@@ -389,14 +426,20 @@ class MailboxServiceImplTest {
             moved.addAll(keys);
             mails.replaceAll(m -> keys.contains(m.key())
                     ? new StoredMail(target, new MailKey(target.name(), m.key().uid() + 1000), m.messageId(), m.outgoing(),
-                            m.name(), m.email(), m.subject(), m.sentAt(), m.seen(), m.starred())
+                            m.name(), m.email(), m.subject(), m.sentAt(), m.seen(), m.starred(), m.attachments())
                     : m);
+        }
+
+        @Override
+        public Set<MailKey> search(List<String> words) {
+            return mails.stream().map(StoredMail::key).filter(key -> words.stream()
+                    .map(word -> word.toLowerCase(Locale.ROOT)).allMatch(contents.get(key).text().toLowerCase(Locale.ROOT)::contains)).collect(Collectors.toSet());
         }
 
         @Override
         public void markStarred(Collection<MailKey> keys, boolean starred) {
             mails.replaceAll(m -> keys.contains(m.key()) ? new StoredMail(m.place(), m.key(), m.messageId(),
-                    m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), m.seen(), starred) : m);
+                    m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), m.seen(), starred, m.attachments()) : m);
         }
     }
 }

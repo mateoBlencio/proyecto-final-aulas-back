@@ -1,6 +1,7 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
+import ar.edu.utn.frc.siga.mailbox.dto.MailFilter;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import ar.edu.utn.frc.siga.mailbox.dto.MailReception;
 import ar.edu.utn.frc.siga.mailbox.dto.MailThreadAction;
@@ -39,6 +40,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
@@ -76,12 +78,13 @@ class MailboxServiceImpl implements MailboxService {
     }
 
     @Override
-    public MailboxDto list(MailFolder folder, String q, int page, int size) {
+    public MailboxDto list(MailFolder folder, String q, MailFilter filter, int page, int size) {
         Snapshot current = snapshot();
         List<MailThread> all = threads(current);
-        List<MailThread> matching = all.stream()
-                .filter(thread -> thread.isIn(folder))
-                .filter(thread -> matches(thread, q)).toList();
+        List<MailThread> inFolder = all.stream()
+                .filter(thread -> thread.isIn(folder) && thread.matches(filter))
+                .toList();
+        List<MailThread> matching = inFolder.stream().filter(matching(inFolder, q)).toList();
         List<MailThread> shown = matching.stream().skip((long) page * size).limit(size).toList();
         Bodies bodies = previews(shown.stream().map(MailThread::last).toList());
         return new MailboxDto(properties.getAddress(), current.reception(), folders(current), unread(all, MailFolder.INBOX),
@@ -268,12 +271,35 @@ class MailboxServiceImpl implements MailboxService {
         }
     }
 
-    private static boolean matches(MailThread thread, String q) {
+    private Predicate<MailThread> matching(List<MailThread> threads, String q) {
         if (q == null || q.isBlank()) {
-            return true;
+            return thread -> true;
         }
-        String text = plain(String.join(" ", thread.subject(), thread.name(), thread.email()));
-        return Arrays.stream(plain(q.strip()).split("\\s+")).allMatch(text::contains);
+        List<String> words = List.of(plain(q.strip()).split("\\s+"));
+        Set<MailKey> received = searchReceived(List.of(q.strip().split("\\s+")));
+        Set<Long> sent = searchSent(threads, words);
+        return thread -> containsAll(String.join(" ", thread.subject(), thread.name(), thread.email()), words)
+                || thread.entries().stream().anyMatch(entry -> entry.stored() == null
+                        ? sent.contains(entry.sent().id()) : received.contains(entry.stored().key()));
+    }
+
+    private Set<MailKey> searchReceived(List<String> words) {
+        try {
+            return inbox.isConfigured() ? inbox.search(words) : Set.of();
+        } catch (MailboxUnavailableException e) {
+            return Set.of();
+        }
+    }
+
+    private Set<Long> searchSent(List<MailThread> threads, List<String> words) {
+        Set<Long> ids = threads.stream().flatMap(thread -> thread.entries().stream()).filter(e -> e.stored() == null)
+                .map(entry -> entry.sent().id()).collect(Collectors.toSet());
+        return sentMails.bodies(ids).entrySet().stream().filter(body -> containsAll(body.getValue(), words))
+                .map(Map.Entry::getKey).collect(Collectors.toSet());
+    }
+
+    private static boolean containsAll(String text, List<String> words) {
+        return words.stream().allMatch(plain(text)::contains);
     }
 
     private static String plain(String text) {
@@ -284,7 +310,7 @@ class MailboxServiceImpl implements MailboxService {
         MailThread.Entry last = thread.last();
         return new MailThreadSummaryDto(thread.key().id(), thread.subject(), thread.key().itemId(), thread.name(),
                 thread.email(), preview(bodies.of(last).text()), last.at(), thread.entries().size(), thread.unread(),
-                !last.outgoing(), thread.received(), thread.starred());
+                thread.awaitsReply(), thread.received(), thread.starred());
     }
 
     private static String preview(String text) {

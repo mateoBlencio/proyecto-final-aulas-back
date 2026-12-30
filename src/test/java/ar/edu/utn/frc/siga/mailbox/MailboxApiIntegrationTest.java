@@ -76,6 +76,8 @@ class MailboxApiIntegrationTest extends AbstractIntegrationTest {
                 .content("{\"ids\":[\"nada\"],\"action\":\"READ\"}")).andExpect(status().isNotFound());
         mockMvc.perform(post(THREADS + "/actions").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ids\":[],\"action\":\"READ\"}")).andExpect(status().isBadRequest());
+        mockMvc.perform(get(THREADS).param("from", "2026-09-10").param("to", "2026-09-01"))
+                .andExpect(status().isBadRequest());
         mockMvc.perform(get(THREADS).param("size", "500")).andExpect(status().isBadRequest());
     }
 

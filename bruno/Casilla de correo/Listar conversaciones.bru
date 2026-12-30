@@ -12,6 +12,7 @@ get {
 
 docs {
   GET /v1/mailbox/threads. Permiso: PERM_MAILBOX_USE (Administrador).
-  folder: INBOX o SENT. q busca en asunto, nombre y correo. size hasta 50.
+  folder: INBOX, STARRED, SENT, ARCHIVE, SPAM o TRASH. q busca en asunto, nombre, correo y texto.
+  Filtros: unread, awaitsReply, withAttachments, withRequest (true o false), from y to (AAAA-MM-DD). size hasta 50.
   reception: AVAILABLE, NOT_CONFIGURED o UNAVAILABLE.
 }

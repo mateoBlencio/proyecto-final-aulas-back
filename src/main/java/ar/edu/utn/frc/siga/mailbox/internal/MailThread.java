@@ -1,9 +1,12 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
+import ar.edu.utn.frc.siga.common.util.Zones;
+import ar.edu.utn.frc.siga.mailbox.dto.MailFilter;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import ar.edu.utn.frc.siga.notification.api.SentMail;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 
@@ -16,6 +19,14 @@ record MailThread(MailThreadKey key, List<Entry> entries) {
 
         Instant at() {
             return stored == null ? sent.at() : stored.sentAt();
+        }
+
+        LocalDate day() {
+            return LocalDate.ofInstant(at(), Zones.LOCAL);
+        }
+
+        boolean withAttachments() {
+            return stored != null && stored.attachments();
         }
 
         MailArea area() {
@@ -85,6 +96,20 @@ record MailThread(MailThreadKey key, List<Entry> entries) {
 
     private boolean hasReceivedIn(MailFolder place) {
         return entries.stream().anyMatch(entry -> !entry.outgoing() && entry.stored().place() == place);
+    }
+
+    boolean awaitsReply() {
+        return !last().outgoing();
+    }
+
+    boolean matches(MailFilter filter) {
+        return (!filter.unread() || unread())
+                && (!filter.awaitsReply() || awaitsReply())
+                && (!filter.withAttachments() || entries.stream().anyMatch(Entry::withAttachments))
+                && (!filter.withRequest() || key.itemId() != null)
+                && entries.stream().map(Entry::day).anyMatch(day ->
+                        (filter.from() == null || !day.isBefore(filter.from()))
+                                && (filter.to() == null || !day.isAfter(filter.to())));
     }
 
     boolean starred() {

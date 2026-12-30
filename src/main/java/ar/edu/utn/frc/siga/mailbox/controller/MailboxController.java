@@ -1,5 +1,7 @@
 package ar.edu.utn.frc.siga.mailbox.controller;
 
+import ar.edu.utn.frc.siga.common.util.DateRanges;
+import ar.edu.utn.frc.siga.mailbox.dto.MailFilter;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import ar.edu.utn.frc.siga.mailbox.dto.request.MailThreadActionRequestDto;
 import ar.edu.utn.frc.siga.mailbox.dto.request.NewMailRequestDto;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
+import java.time.LocalDate;
 
 @Slf4j
 @RestController
@@ -45,14 +48,23 @@ public class MailboxController {
                        + "STARRED, ARCHIVE y TRASH traen lo destacado, lo archivado y lo eliminado. "
                        + "folders dice qué carpetas existen en la casilla. itemId sale del número de pedido del asunto. "
                        + "reception avisa si la casilla no está configurada o no responde: en ese caso solo llegan los "
-                       + "correos que envió SIGA. q busca en asunto, nombre y correo.")
+                       + "correos que envió SIGA. q busca en asunto, nombre, correo y texto. "
+                       + "from y to filtran por el día de alguno de sus correos.")
     public ResponseEntity<MailboxDto> listMailThreads(
             @RequestParam(defaultValue = "INBOX") MailFolder folder,
             @RequestParam(required = false) @Size(max = 100) String q,
+            @RequestParam(defaultValue = "false") boolean unread,
+            @RequestParam(defaultValue = "false") boolean awaitsReply,
+            @RequestParam(defaultValue = "false") boolean withAttachments,
+            @RequestParam(defaultValue = "false") boolean withRequest,
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(50) int size) {
         log.debug("GET /v1/mailbox/threads: folder={}, page={}", folder, page);
-        return ResponseEntity.ok(mailboxService.list(folder, q, page, size));
+        DateRanges.requireNotBefore(to, from);
+        MailFilter filter = new MailFilter(unread, awaitsReply, withAttachments, withRequest, from, to);
+        return ResponseEntity.ok(mailboxService.list(folder, q, filter, page, size));
     }
 
     @GetMapping("/threads/{id}")

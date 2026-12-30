@@ -3,6 +3,7 @@ package ar.edu.utn.frc.siga.mailbox.internal;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -13,6 +14,8 @@ interface InboxReader {
     InboxContent recent(Set<MailFolder> wanted);
 
     Map<MailKey, MailContent> contents(Collection<MailKey> keys);
+
+    Set<MailKey> search(List<String> words);
 
     void markSeen(Collection<MailKey> keys, boolean seen);
 

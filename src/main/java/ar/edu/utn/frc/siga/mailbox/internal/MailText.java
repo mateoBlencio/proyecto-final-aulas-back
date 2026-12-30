@@ -51,6 +51,35 @@ final class MailText {
                 parts.html.isEmpty() ? null : MailHtml.of(shown, images));
     }
 
+    static boolean hasAttachments(Part mail) {
+        try {
+            return hasAttachments(mail, 0);
+        } catch (MessagingException | IOException e) {
+            return false;
+        }
+    }
+
+    private static boolean hasAttachments(Part part, int depth) throws MessagingException, IOException {
+        if (depth > MAX_DEPTH) {
+            return false;
+        }
+        if (part.isMimeType("multipart/*")) {
+            Multipart multipart = (Multipart) part.getContent();
+            for (int i = 0; i < multipart.getCount(); i++) {
+                if (hasAttachments(multipart.getBodyPart(i), depth + 1)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        boolean inlineImage = part.isMimeType("image/*") && contentId(part) != null;
+        return !inlineImage && isAttachment(part);
+    }
+
+    private static boolean isAttachment(Part part) throws MessagingException {
+        return part.getFileName() != null || Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition());
+    }
+
     static Split splitQuoted(String text) {
         String[] lines = text.split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
@@ -93,7 +122,7 @@ final class MailText {
             }
         } else if (part.isMimeType("image/*") && contentId(part) != null) {
             parts.images.add(part);
-        } else if (part.getFileName() != null || Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())) {
+        } else if (isAttachment(part)) {
             parts.attachments.add(part.getFileName() == null ? "Adjunto sin nombre" : part.getFileName());
         } else if (part.isMimeType("text/plain")) {
             String text = read(part, MAX_CHARS);

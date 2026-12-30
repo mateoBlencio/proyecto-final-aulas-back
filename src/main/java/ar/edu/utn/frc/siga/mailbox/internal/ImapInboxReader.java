@@ -14,7 +14,11 @@ import jakarta.mail.UIDFolder;
 import jakarta.mail.internet.InternetAddress;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import jakarta.mail.search.AndTerm;
+import jakarta.mail.search.BodyTerm;
+import jakarta.mail.search.SearchTerm;
 import org.eclipse.angus.mail.imap.IMAPFolder;
+import org.eclipse.angus.mail.imap.IMAPMessage;
 import org.eclipse.angus.mail.imap.IMAPStore;
 import org.springframework.stereotype.Component;
 
@@ -27,6 +31,7 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,6 +98,38 @@ class ImapInboxReader implements InboxReader {
             }
             return contents;
         });
+    }
+
+    @Override
+    public Set<MailKey> search(List<String> words) {
+        SearchTerm allWords = new AndTerm(words.stream().map(BodyTerm::new).toArray(SearchTerm[]::new));
+        return withStore(store -> {
+            ImapFolders folders = new ImapFolders(store, properties.getImap());
+            Set<MailKey> found = new HashSet<>();
+            for (MailFolder place : EnumSet.complementOf(EnumSet.of(MailFolder.STARRED))) {
+                Optional<Folder> source = folders.find(place);
+                if (source.isPresent()) {
+                    try (OpenFolder opened = open(source.get(), Folder.READ_ONLY)) {
+                        Folder folder = opened.folder();
+                        if (folder.getMessageCount() > 0) {
+                            found.addAll(keysOf(folder, folder.search(allWords)));
+                        }
+                    }
+                }
+            }
+            return found;
+        });
+    }
+
+    private static List<MailKey> keysOf(Folder folder, Message[] messages) throws MessagingException {
+        FetchProfile profile = new FetchProfile();
+        profile.add(UIDFolder.FetchProfileItem.UID);
+        folder.fetch(messages, profile);
+        List<MailKey> keys = new ArrayList<>();
+        for (Message message : messages) {
+            keys.add(new MailKey(folder.getFullName(), ((UIDFolder) folder).getUID(message)));
+        }
+        return keys;
     }
 
     @Override
@@ -170,6 +207,7 @@ class ImapInboxReader implements InboxReader {
             FetchProfile profile = new FetchProfile();
             profile.add(FetchProfile.Item.ENVELOPE);
             profile.add(FetchProfile.Item.FLAGS);
+            profile.add(FetchProfile.Item.CONTENT_INFO);
             profile.add(UIDFolder.FetchProfileItem.UID);
             folder.fetch(messages, profile);
 
@@ -196,11 +234,11 @@ class ImapInboxReader implements InboxReader {
         if (counterpart == null || counterpart.getAddress() == null || date == null) {
             return Optional.empty();
         }
-        String[] messageId = message.getHeader("Message-ID");
         return Optional.of(new StoredMail(place, new MailKey(folder.getFullName(), ((UIDFolder) folder).getUID(message)),
-                messageId == null ? null : messageId[0], outgoing, counterpart.getPersonal(), counterpart.getAddress(),
+                ((IMAPMessage) message).getMessageID(), outgoing, counterpart.getPersonal(), counterpart.getAddress(),
                 message.getSubject() == null ? "" : message.getSubject(), date.toInstant(),
-                outgoing || message.isSet(Flags.Flag.SEEN), message.isSet(Flags.Flag.FLAGGED)));
+                outgoing || message.isSet(Flags.Flag.SEEN), message.isSet(Flags.Flag.FLAGGED),
+                MailText.hasAttachments(message)));
     }
 
     private boolean isOwn(String address) {
