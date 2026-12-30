@@ -1,9 +1,12 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
+import ar.edu.utn.frc.siga.mailbox.dto.MailThreadAction;
 import ar.edu.utn.frc.siga.mailbox.dto.request.NewMailRequestDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailboxDto;
+
+import java.util.List;
 
 public interface MailboxService {
 
@@ -11,7 +14,7 @@ public interface MailboxService {
 
     MailThreadDto thread(String id);
 
-    void markSeen(String id, boolean seen);
+    void apply(List<String> ids, MailThreadAction action);
 
     MailThreadDto reply(String id, String body, String authorEmail);
 

@@ -357,6 +357,7 @@ siga:
       username: ${MAIL_USERNAME:}
       password: ${MAIL_PASSWORD:}
       sent-folder: ${MAIL_IMAP_SENT_FOLDER:}
+      spam-folder: ${MAIL_IMAP_SPAM_FOLDER:}
 
 logging:
   level:

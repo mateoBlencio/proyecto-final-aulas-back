@@ -1,6 +1,7 @@
 package ar.edu.utn.frc.siga.mailbox.controller;
 
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
+import ar.edu.utn.frc.siga.mailbox.dto.request.MailThreadActionRequestDto;
 import ar.edu.utn.frc.siga.mailbox.dto.request.NewMailRequestDto;
 import ar.edu.utn.frc.siga.mailbox.dto.request.ReplyRequestDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadDto;
@@ -20,7 +21,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -41,7 +41,8 @@ public class MailboxController {
     @GetMapping("/threads")
     @Operation(summary = "Listar conversaciones",
                description = "Conversaciones por asunto y correo, de la más nueva a la más vieja. INBOX trae las que tienen "
-                       + "un correo recibido y SENT las que tienen uno enviado. itemId sale del número de pedido del asunto. "
+                       + "un correo recibido, SENT las que tienen uno enviado y SPAM lo que apartó el filtro del correo. "
+                       + "folders dice qué carpetas existen en la casilla. itemId sale del número de pedido del asunto. "
                        + "reception avisa si la casilla no está configurada o no responde: en ese caso solo llegan los "
                        + "correos que envió SIGA. q busca en asunto, nombre y correo.")
     public ResponseEntity<MailboxDto> listMailThreads(
@@ -56,17 +57,20 @@ public class MailboxController {
     @GetMapping("/threads/{id}")
     @Operation(summary = "Leer una conversación",
                description = "Correos del más viejo al más nuevo, en texto plano y con la cita aparte. No la marca como leída. "
+                       + "spamThreadId apunta a los correos de la misma conversación que cayeron en Spam. "
                        + "delivery y authorEmail solo vienen en los correos que envió SIGA.")
     public ResponseEntity<MailThreadDto> readMailThread(@PathVariable String id) {
         log.debug("GET /v1/mailbox/threads/{}", id);
         return ResponseEntity.ok(mailboxService.thread(id));
     }
 
-    @PutMapping("/threads/{id}/seen")
-    @Operation(summary = "Marcar como leída o no leída", description = "El cambio se ve también en el correo institucional.")
-    public ResponseEntity<Void> markMailThreadSeen(@PathVariable String id, @RequestParam boolean seen) {
-        log.debug("PUT /v1/mailbox/threads/{}/seen: seen={}", id, seen);
-        mailboxService.markSeen(id, seen);
+    @PostMapping("/threads/actions")
+    @Operation(summary = "Aplicar un cambio a varias conversaciones",
+               description = "READ y UNREAD marcan leído y no leído; SPAM y RESTORE mueven lo recibido a Spam o a Recibidos. "
+                       + "Los cambios se ven también en el correo institucional. 404 si no queda ninguna de las pedidas.")
+    public ResponseEntity<Void> applyToMailThreads(@Valid @RequestBody MailThreadActionRequestDto dto) {
+        mailboxService.apply(dto.ids(), dto.action());
+        log.info("Casilla de correo: {} sobre {} conversaciones", dto.action(), dto.ids().size());
         return ResponseEntity.noContent().build();
     }
 

@@ -1,8 +1,10 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
+import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import ar.edu.utn.frc.siga.notification.api.SentMail;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -12,6 +14,10 @@ record MailThread(MailThreadKey key, List<Entry> entries) {
 
         Instant at() {
             return stored == null ? sent.at() : stored.sentAt();
+        }
+
+        MailArea area() {
+            return stored == null ? MailArea.CONVERSATIONS : MailArea.of(stored.place());
         }
 
         boolean outgoing() {
@@ -56,12 +62,25 @@ record MailThread(MailThreadKey key, List<Entry> entries) {
                 .findFirst().orElse(email());
     }
 
-    boolean hasIncoming() {
-        return entries.stream().anyMatch(entry -> !entry.outgoing());
+    boolean isIn(MailFolder folder) {
+        return switch (folder) {
+            case INBOX -> inConversations() && entries.stream()
+                    .anyMatch(entry -> !entry.outgoing() && entry.stored().place() == MailFolder.INBOX);
+            case SENT -> inConversations() && entries.stream().anyMatch(Entry::outgoing);
+            case SPAM -> key.area() == MailArea.SPAM;
+        };
     }
 
-    boolean hasOutgoing() {
-        return entries.stream().anyMatch(Entry::outgoing);
+    MailFolder folder() {
+        return Arrays.stream(MailFolder.values()).filter(this::isIn).findFirst().orElse(MailFolder.INBOX);
+    }
+
+    boolean inConversations() {
+        return key.area() == MailArea.CONVERSATIONS;
+    }
+
+    boolean received() {
+        return entries.stream().anyMatch(entry -> !entry.outgoing());
     }
 
     boolean unread() {
@@ -71,6 +90,10 @@ record MailThread(MailThreadKey key, List<Entry> entries) {
     String lastIncomingMessageId() {
         return entries.reversed().stream().filter(entry -> !entry.outgoing()).findFirst()
                 .map(entry -> entry.stored().messageId()).orElse(null);
+    }
+
+    List<MailKey> receivedKeys() {
+        return entries.stream().filter(entry -> !entry.outgoing()).map(entry -> entry.stored().key()).toList();
     }
 
     List<MailKey> keysToMark(boolean seen) {

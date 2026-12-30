@@ -1,16 +1,20 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
 import ar.edu.utn.frc.siga.mailbox.exception.MailboxUnavailableException;
+import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,7 +48,7 @@ class ImapInboxReaderTest {
     @Test
     @DisplayName("lee remitente, asunto, fecha y si está sin leer")
     void readsEnvelopes() {
-        List<StoredMail> mails = reader.recent();
+        List<StoredMail> mails = mails(MailFolder.INBOX);
 
         assertThat(mails).hasSize(1);
         StoredMail mail = mails.getFirst();
@@ -78,7 +82,7 @@ class ImapInboxReaderTest {
     @DisplayName("sin host no hay recepción; con el servidor caído avisa que no está disponible")
     void reportsConfigurationAndOutage() throws IOException {
         server.close();
-        assertThatThrownBy(() -> reader.recent()).isInstanceOf(MailboxUnavailableException.class);
+        assertThatThrownBy(() -> mails(MailFolder.INBOX)).isInstanceOf(MailboxUnavailableException.class);
 
         properties.getImap().setHost("");
         assertThat(reader.isConfigured()).isFalse();
@@ -92,5 +96,70 @@ class ImapInboxReaderTest {
         reader.markSeen(List.of(new MailKey("INBOX", 77)), true);
 
         assertThat(server.uids("INBOX")).containsExactly(77L, 78L);
+    }
+
+    @Test
+    @DisplayName("encuentra Spam por el atributo del servidor aunque el nombre no lo diga")
+    void findsSpamBySpecialUse() {
+        server.folder("Filtrados", "\\HasNoChildren \\Junk").deliver("Filtrados", 5, "graciela@frc.utn.edu.ar", "Re: Aula", "Sí");
+
+        InboxContent content = reader.recent(Set.of(MailFolder.INBOX, MailFolder.SPAM));
+
+        assertThat(content.folders()).containsExactlyInAnyOrder(MailFolder.INBOX, MailFolder.SPAM);
+        assertThat(content.mails()).filteredOn(mail -> mail.place() == MailFolder.SPAM)
+                .extracting(StoredMail::key).containsExactly(new MailKey("Filtrados", 5));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Junk", "spam", "INBOX/Spam", "Correo no deseado", "Junk E-mail"})
+    @DisplayName("sin atributo, encuentra Spam por los nombres habituales")
+    void findsSpamByName(String name) {
+        server.folder(name, "\\HasNoChildren");
+
+        assertThat(reader.recent(Set.of(MailFolder.SPAM)).folders()).containsExactly(MailFolder.SPAM);
+    }
+
+    @Test
+    @DisplayName("el nombre configurado manda sobre la detección, y sin carpeta de Spam no la ofrece")
+    void prefersTheConfiguredFolder() {
+        server.folder("Junk", "\\Junk").folder("Cuarentena", "\\HasNoChildren")
+                .deliver("Cuarentena", 9, "graciela@frc.utn.edu.ar", "Aula", "Sí");
+        properties.getImap().setSpamFolder("Cuarentena");
+
+        assertThat(mails(MailFolder.SPAM)).hasSize(1);
+
+        properties.getImap().setSpamFolder("No existe");
+        assertThat(reader.recent(Set.of(MailFolder.SPAM)).folders()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MOVE UIDPLUS", "UIDPLUS", ""})
+    @DisplayName("mover pasa solo el correo pedido y no elimina lo que otro programa marcó para borrar")
+    void movesOnlyWhatWasAsked(String capabilities) throws IOException {
+        server.close();
+        server = new FakeImapServer(capabilities);
+        properties.getImap().setPort(server.port());
+        server.folder("Junk", "\\Junk").deliver("Junk", 5, "graciela@frc.utn.edu.ar", "Rescatado", "Sí");
+        server.deliver("Junk", 6, "otro@frc.utn.edu.ar", "Marcado por otro", "No").flags.add("\\Deleted");
+
+        reader.move(List.of(new MailKey("Junk", 5)), MailFolder.INBOX);
+
+        assertThat(server.subjects("INBOX")).containsExactly("Rescatado");
+        assertThat(server.subjects("Junk")).contains("Marcado por otro");
+        assertThat(mails(MailFolder.SPAM)).isEmpty();
+        assertThat(mails(MailFolder.INBOX)).extracting(StoredMail::subject).containsExactly("Rescatado");
+    }
+
+    @Test
+    @DisplayName("un correo que la casilla se manda a sí misma figura como recibido")
+    void selfMailIsIncoming() {
+        server.deliver("INBOX", 80, "casilla@frc.utn.edu.ar", "Nota", "Recordar");
+
+        assertThat(mails(MailFolder.INBOX)).filteredOn(mail -> mail.subject().equals("Nota"))
+                .extracting(StoredMail::outgoing).containsExactly(false);
+    }
+
+    private List<StoredMail> mails(MailFolder folder) {
+        return reader.recent(Set.of(folder)).mails();
     }
 }

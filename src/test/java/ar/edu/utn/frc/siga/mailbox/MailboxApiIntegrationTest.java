@@ -16,7 +16,6 @@ import org.springframework.http.MediaType;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -73,7 +72,10 @@ class MailboxApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.errors.subject").exists())
                 .andExpect(jsonPath("$.errors.body").exists());
         mockMvc.perform(get(THREADS + "/nada")).andExpect(status().isNotFound());
-        mockMvc.perform(put(THREADS + "/nada/seen").param("seen", "true")).andExpect(status().isNotFound());
+        mockMvc.perform(post(THREADS + "/actions").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ids\":[\"nada\"],\"action\":\"READ\"}")).andExpect(status().isNotFound());
+        mockMvc.perform(post(THREADS + "/actions").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ids\":[],\"action\":\"READ\"}")).andExpect(status().isBadRequest());
         mockMvc.perform(get(THREADS).param("size", "500")).andExpect(status().isBadRequest());
     }
 

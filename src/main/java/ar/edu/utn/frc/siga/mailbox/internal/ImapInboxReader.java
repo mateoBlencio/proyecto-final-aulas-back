@@ -1,6 +1,7 @@
 package ar.edu.utn.frc.siga.mailbox.internal;
 
 import ar.edu.utn.frc.siga.mailbox.exception.MailboxUnavailableException;
+import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import jakarta.mail.Address;
 import jakarta.mail.FetchProfile;
 import jakarta.mail.Flags;
@@ -13,6 +14,8 @@ import jakarta.mail.UIDFolder;
 import jakarta.mail.internet.InternetAddress;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.angus.mail.imap.IMAPFolder;
+import org.eclipse.angus.mail.imap.IMAPStore;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -22,10 +25,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
@@ -35,10 +39,6 @@ import java.util.stream.Collectors;
 @Component
 @RequiredArgsConstructor
 class ImapInboxReader implements InboxReader {
-
-    private static final String INBOX = "INBOX";
-    private static final Set<String> SENT_NAMES = Set.of("sent", "sent items", "sent messages", "enviados",
-            "elementos enviados");
 
     private final MailboxProperties properties;
     private final Clock clock;
@@ -55,14 +55,19 @@ class ImapInboxReader implements InboxReader {
     }
 
     @Override
-    public List<StoredMail> recent() {
+    public InboxContent recent(Set<MailFolder> wanted) {
         return withStore(store -> {
-            List<StoredMail> mails = new ArrayList<>(readFolder(store.getFolder(INBOX), false));
-            Optional<Folder> sent = findSentFolder(store);
-            if (sent.isPresent()) {
-                mails.addAll(readFolder(sent.get(), true));
+            ImapFolders folders = new ImapFolders(store, properties.getImap());
+            Set<MailFolder> found = EnumSet.noneOf(MailFolder.class);
+            List<StoredMail> mails = new ArrayList<>();
+            for (MailFolder place : wanted) {
+                Optional<Folder> folder = folders.find(place);
+                if (folder.isPresent()) {
+                    found.add(place);
+                    mails.addAll(readFolder(folder.get(), place));
+                }
             }
-            return mails;
+            return new InboxContent(found, mails);
         });
     }
 
@@ -97,17 +102,52 @@ class ImapInboxReader implements InboxReader {
             for (Map.Entry<String, List<MailKey>> group : byFolder(keys).entrySet()) {
                 try (OpenFolder opened = open(store.getFolder(group.getKey()), Folder.READ_WRITE)) {
                     Folder folder = opened.folder();
-                    long[] uids = group.getValue().stream().mapToLong(MailKey::uid).toArray();
-                    Message[] messages = Arrays.stream(((UIDFolder) folder).getMessagesByUID(uids))
-                            .filter(message -> message != null).toArray(Message[]::new);
-                    folder.setFlags(messages, new Flags(Flags.Flag.SEEN), seen);
+                    folder.setFlags(messages(folder, group.getValue()), new Flags(Flags.Flag.SEEN), seen);
                 }
             }
             return null;
         });
     }
 
-    private List<StoredMail> readFolder(Folder source, boolean outgoing) throws MessagingException {
+    @Override
+    public void move(Collection<MailKey> keys, MailFolder target) {
+        if (keys.isEmpty()) {
+            return;
+        }
+        withStore(store -> {
+            Folder destination = new ImapFolders(store, properties.getImap()).find(target)
+                    .orElseThrow(() -> new MessagingException("No existe la carpeta " + target));
+            for (Map.Entry<String, List<MailKey>> group : byFolder(keys).entrySet()) {
+                try (OpenFolder opened = open(store.getFolder(group.getKey()), Folder.READ_WRITE)) {
+                    move((IMAPFolder) opened.folder(), messages(opened.folder(), group.getValue()), destination);
+                }
+            }
+            return null;
+        });
+    }
+
+    private static void move(IMAPFolder source, Message[] messages, Folder destination) throws MessagingException {
+        if (messages.length == 0) {
+            return;
+        }
+        if (((IMAPStore) source.getStore()).hasCapability("MOVE")) {
+            source.moveMessages(messages, destination);
+            return;
+        }
+        source.copyMessages(messages, destination);
+        source.setFlags(messages, new Flags(Flags.Flag.DELETED), true);
+        if (((IMAPStore) source.getStore()).hasCapability("UIDPLUS")) {
+            source.expunge(messages);
+        }
+    }
+
+    private static Message[] messages(Folder folder, List<MailKey> keys) throws MessagingException {
+        long[] uids = keys.stream().mapToLong(MailKey::uid).toArray();
+        return Arrays.stream(((UIDFolder) folder).getMessagesByUID(uids)).filter(Objects::nonNull)
+                .toArray(Message[]::new);
+    }
+
+    private List<StoredMail> readFolder(Folder source, MailFolder place) throws MessagingException {
         try (OpenFolder opened = open(source, Folder.READ_ONLY)) {
             Folder folder = opened.folder();
             int total = folder.getMessageCount();
@@ -124,23 +164,28 @@ class ImapInboxReader implements InboxReader {
             Instant since = clock.instant().minus(properties.getLookback());
             List<StoredMail> mails = new ArrayList<>();
             for (Message message : messages) {
-                toStoredMail(folder, message, outgoing).filter(mail -> mail.sentAt().isAfter(since)).ifPresent(mails::add);
+                toStoredMail(folder, message, place).filter(mail -> mail.sentAt().isAfter(since)).ifPresent(mails::add);
             }
             return mails;
         }
     }
 
-    private Optional<StoredMail> toStoredMail(Folder folder, Message message, boolean inSentFolder)
+    private Optional<StoredMail> toStoredMail(Folder folder, Message message, MailFolder place)
             throws MessagingException {
+        if (message.isSet(Flags.Flag.DELETED)) {
+            return Optional.empty();
+        }
         InternetAddress from = first(message.getFrom());
-        boolean outgoing = inSentFolder || (from != null && isOwn(from.getAddress()));
-        InternetAddress counterpart = outgoing ? first(message.getRecipients(Message.RecipientType.TO)) : from;
+        InternetAddress to = first(message.getRecipients(Message.RecipientType.TO));
+        boolean outgoing = place == MailFolder.SENT
+                || (from != null && isOwn(from.getAddress()) && to != null && !isOwn(to.getAddress()));
+        InternetAddress counterpart = outgoing ? to : from;
         Date date = message.getReceivedDate() == null ? message.getSentDate() : message.getReceivedDate();
         if (counterpart == null || counterpart.getAddress() == null || date == null) {
             return Optional.empty();
         }
         String[] messageId = message.getHeader("Message-ID");
-        return Optional.of(new StoredMail(new MailKey(folder.getFullName(), ((UIDFolder) folder).getUID(message)),
+        return Optional.of(new StoredMail(place, new MailKey(folder.getFullName(), ((UIDFolder) folder).getUID(message)),
                 messageId == null ? null : messageId[0], outgoing, counterpart.getPersonal(), counterpart.getAddress(),
                 message.getSubject() == null ? "" : message.getSubject(), date.toInstant(),
                 outgoing || message.isSet(Flags.Flag.SEEN)));
@@ -153,16 +198,6 @@ class ImapInboxReader implements InboxReader {
     private static InternetAddress first(Address[] addresses) {
         return addresses != null && addresses.length > 0 && addresses[0] instanceof InternetAddress address
                 ? address : null;
-    }
-
-    private Optional<Folder> findSentFolder(Store store) throws MessagingException {
-        String configured = properties.getImap().getSentFolder();
-        if (configured != null && !configured.isBlank()) {
-            Folder folder = store.getFolder(configured);
-            return folder.exists() ? Optional.of(folder) : Optional.empty();
-        }
-        return Arrays.stream(store.getDefaultFolder().list("*"))
-                .filter(folder -> SENT_NAMES.contains(folder.getName().toLowerCase(Locale.ROOT))).findFirst();
     }
 
     private static OpenFolder open(Folder folder, int mode) throws MessagingException {

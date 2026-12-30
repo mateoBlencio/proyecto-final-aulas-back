@@ -3,11 +3,13 @@ package ar.edu.utn.frc.siga.mailbox.internal;
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
 import ar.edu.utn.frc.siga.mailbox.dto.MailReception;
+import ar.edu.utn.frc.siga.mailbox.dto.MailThreadAction;
 import ar.edu.utn.frc.siga.mailbox.dto.request.NewMailRequestDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailMessageDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadSummaryDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailboxDto;
+import ar.edu.utn.frc.siga.mailbox.exception.MailInSpamException;
 import ar.edu.utn.frc.siga.mailbox.exception.MailNotSentException;
 import ar.edu.utn.frc.siga.mailbox.exception.MailboxUnavailableException;
 import ar.edu.utn.frc.siga.notification.api.NotificationRecipient;
@@ -26,6 +28,7 @@ import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -35,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -43,6 +47,8 @@ class MailboxServiceImpl implements MailboxService {
 
     private static final Set<NotificationTemplate> SHOWN_TEMPLATES =
             Set.of(NotificationTemplate.ROOM_REQUEST_RESOLVED, NotificationTemplate.MAILBOX_MESSAGE);
+    private static final InboxContent ONLY_SENT =
+            new InboxContent(Set.of(MailFolder.INBOX, MailFolder.SENT), List.of());
     private static final int PREVIEW_LENGTH = 140;
     private static final long MAX_CACHED_CHARS = 50_000_000;
 
@@ -55,7 +61,7 @@ class MailboxServiceImpl implements MailboxService {
     private final Map<MailKey, MailContent> contents = new LinkedHashMap<>(16, 0.75f, true);
     private Snapshot snapshot;
 
-    private record Snapshot(Instant readAt, MailReception reception, List<StoredMail> mails) {
+    private record Snapshot(Instant readAt, MailReception reception, InboxContent content) {
     }
 
     private record Bodies(Map<MailKey, MailContent> stored, Map<Long, String> sent) {
@@ -73,32 +79,64 @@ class MailboxServiceImpl implements MailboxService {
         Snapshot current = snapshot();
         List<MailThread> all = threads(current);
         List<MailThread> matching = all.stream()
-                .filter(folder == MailFolder.INBOX ? MailThread::hasIncoming : MailThread::hasOutgoing)
+                .filter(thread -> thread.isIn(folder))
                 .filter(thread -> matches(thread, q)).toList();
         List<MailThread> shown = matching.stream().skip((long) page * size).limit(size).toList();
         Bodies bodies = previews(shown.stream().map(MailThread::last).toList());
         return new MailboxDto(properties.getAddress(), current.reception(),
-                all.stream().filter(MailThread::unread).count(), matching.size(),
+                current.content().folders().stream().sorted().toList(), unread(all, MailFolder.INBOX),
+                unread(all, MailFolder.SPAM), matching.size(),
                 shown.stream().map(thread -> toSummary(thread, bodies)).toList());
     }
 
     @Override
     public MailThreadDto thread(String id) {
-        MailThread thread = find(id);
+        List<MailThread> all = threads(snapshot());
+        MailThread thread = find(all, id);
         Bodies bodies = bodies(thread.entries());
-        return new MailThreadDto(id, thread.subject(), thread.key().itemId(), thread.name(), thread.email(),
+        return new MailThreadDto(id, thread.folder(), spamIdOf(all, thread), thread.subject(), thread.key().itemId(),
+                thread.name(), thread.email(),
                 thread.entries().stream().map(entry -> toMessage(entry, bodies.of(entry))).toList());
     }
 
     @Override
-    public void markSeen(String id, boolean seen) {
-        inbox.markSeen(find(id).keysToMark(seen), seen);
+    public void apply(List<String> ids, MailThreadAction action) {
+        List<MailThread> threads = threads(snapshot()).stream().filter(thread -> ids.contains(thread.key().id()))
+                .toList();
+        if (threads.isEmpty()) {
+            throw ResourceNotFoundException.of("MailThread", ids.getFirst());
+        }
+        switch (action) {
+            case READ -> inbox.markSeen(keys(threads, thread -> thread.keysToMark(true)), true);
+            case UNREAD -> inbox.markSeen(keys(threads, thread -> thread.keysToMark(false)), false);
+            case SPAM -> inbox.move(keys(threads, MailThread::receivedKeys), MailFolder.SPAM);
+            case RESTORE -> inbox.move(keys(threads, MailThread::receivedKeys), MailFolder.INBOX);
+        }
         forgetSnapshot();
+    }
+
+    private static List<MailKey> keys(List<MailThread> threads, Function<MailThread, List<MailKey>> toKeys) {
+        return threads.stream().map(toKeys).flatMap(List::stream).toList();
+    }
+
+    private static long unread(List<MailThread> threads, MailFolder folder) {
+        return threads.stream().filter(thread -> thread.isIn(folder) && thread.unread()).count();
+    }
+
+    private static String spamIdOf(List<MailThread> threads, MailThread thread) {
+        if (!thread.inConversations()) {
+            return null;
+        }
+        MailThreadKey spam = thread.key().in(MailArea.SPAM);
+        return threads.stream().map(MailThread::key).filter(spam::equals).findFirst().map(MailThreadKey::id).orElse(null);
     }
 
     @Override
     public MailThreadDto reply(String id, String body, String authorEmail) {
-        MailThread thread = find(id);
+        MailThread thread = find(threads(snapshot()), id);
+        if (!thread.inConversations()) {
+            throw new MailInSpamException();
+        }
         deliver(new NotificationRecipient(thread.name(), thread.email()), "Re: " + thread.subject(), body,
                 thread.lastIncomingMessageId(), authorEmail);
         return thread(id);
@@ -108,7 +146,7 @@ class MailboxServiceImpl implements MailboxService {
     public MailThreadDto send(NewMailRequestDto mail, String authorEmail) {
         String to = mail.to().strip();
         deliver(new NotificationRecipient(null, to), mail.subject().strip(), mail.body(), null, authorEmail);
-        return thread(MailThreadKey.of(mail.subject(), to).id());
+        return thread(MailThreadKey.of(MailArea.CONVERSATIONS, mail.subject(), to).id());
     }
 
     private void deliver(NotificationRecipient recipient, String subject, String body, String inReplyTo,
@@ -121,19 +159,19 @@ class MailboxServiceImpl implements MailboxService {
         }
     }
 
-    private MailThread find(String id) {
-        return threads(snapshot()).stream().filter(thread -> thread.key().id().equals(id)).findFirst()
+    private static MailThread find(List<MailThread> threads, String id) {
+        return threads.stream().filter(thread -> thread.key().id().equals(id)).findFirst()
                 .orElseThrow(() -> ResourceNotFoundException.of("MailThread", id));
     }
 
     private List<MailThread> threads(Snapshot current) {
         List<MailThread.Entry> entries = new ArrayList<>();
-        current.mails().forEach(mail -> entries.add(new MailThread.Entry(mail, null)));
+        current.content().mails().forEach(mail -> entries.add(new MailThread.Entry(mail, null)));
         for (SentMail mail : sentMails.findSince(SHOWN_TEMPLATES, clock.instant().minus(properties.getLookback()))) {
             entries.add(new MailThread.Entry(null, mail));
         }
         return entries.stream().sorted(Comparator.comparing(MailThread.Entry::at))
-                .collect(Collectors.groupingBy(entry -> MailThreadKey.of(entry.subject(), entry.email())))
+                .collect(Collectors.groupingBy(entry -> MailThreadKey.of(entry.area(), entry.subject(), entry.email())))
                 .entrySet().stream().map(group -> new MailThread(group.getKey(), group.getValue()))
                 .sorted(Comparator.comparing((MailThread thread) -> thread.last().at()).reversed()).toList();
     }
@@ -148,12 +186,12 @@ class MailboxServiceImpl implements MailboxService {
 
     private Snapshot read(Instant now) {
         if (!inbox.isConfigured()) {
-            return new Snapshot(now, MailReception.NOT_CONFIGURED, List.of());
+            return new Snapshot(now, MailReception.NOT_CONFIGURED, ONLY_SENT);
         }
         try {
-            return new Snapshot(now, MailReception.AVAILABLE, inbox.recent());
+            return new Snapshot(now, MailReception.AVAILABLE, inbox.recent(EnumSet.allOf(MailFolder.class)));
         } catch (MailboxUnavailableException e) {
-            return new Snapshot(now, MailReception.UNAVAILABLE, List.of());
+            return new Snapshot(now, MailReception.UNAVAILABLE, ONLY_SENT);
         }
     }
 
@@ -226,7 +264,7 @@ class MailboxServiceImpl implements MailboxService {
         MailThread.Entry last = thread.last();
         return new MailThreadSummaryDto(thread.key().id(), thread.subject(), thread.key().itemId(), thread.name(),
                 thread.email(), preview(bodies.of(last).text()), last.at(), thread.entries().size(), thread.unread(),
-                !last.outgoing());
+                !last.outgoing(), thread.received());
     }
 
     private static String preview(String text) {

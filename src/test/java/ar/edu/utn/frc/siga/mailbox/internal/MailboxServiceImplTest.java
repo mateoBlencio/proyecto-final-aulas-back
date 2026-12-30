@@ -2,12 +2,14 @@ package ar.edu.utn.frc.siga.mailbox.internal;
 
 import ar.edu.utn.frc.siga.common.exception.ResourceNotFoundException;
 import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
+import ar.edu.utn.frc.siga.mailbox.dto.MailThreadAction;
 import ar.edu.utn.frc.siga.mailbox.dto.MailReception;
 import ar.edu.utn.frc.siga.mailbox.dto.request.NewMailRequestDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailMessageDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailThreadSummaryDto;
 import ar.edu.utn.frc.siga.mailbox.dto.response.MailboxDto;
+import ar.edu.utn.frc.siga.mailbox.exception.MailInSpamException;
 import ar.edu.utn.frc.siga.mailbox.exception.MailNotSentException;
 import ar.edu.utn.frc.siga.mailbox.exception.MailboxUnavailableException;
 import ar.edu.utn.frc.siga.notification.api.NotificationRequest;
@@ -30,6 +32,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -144,7 +147,7 @@ class MailboxServiceImplTest {
         inbox.receive(1, "Consulta", "otro@frc.utn.edu.ar", "2026-09-09T14:00:00Z", false, "Hola");
         String id = only(list(MailFolder.INBOX)).id();
 
-        service.markSeen(id, true);
+        service.apply(List.of(id), MailThreadAction.READ);
 
         assertThat(only(list(MailFolder.INBOX)).unread()).isFalse();
         assertThat(list(MailFolder.INBOX).unreadThreads()).isZero();
@@ -198,6 +201,68 @@ class MailboxServiceImplTest {
         assertThat(thread.messages().getFirst().authorEmail()).isEqualTo("admin@frc.utn.edu.ar");
     }
 
+    @Test
+    @DisplayName("una respuesta en Spam no figura en Recibidos: se ve en Spam y la conversación la avisa")
+    void announcesARepliedMailInSpam() {
+        inbox.receive(MailFolder.SPAM, 1, "Re: " + SUBJECT, "graciela@frc.utn.edu.ar", "2026-09-09T14:00:00Z", false, "Acepto.");
+
+        assertThat(list(MailFolder.INBOX).threads()).isEmpty();
+        assertThat(list(MailFolder.INBOX).unreadThreads()).isZero();
+        assertThat(list(MailFolder.INBOX).unreadSpam()).isEqualTo(1);
+        MailThreadSummaryDto spam = only(list(MailFolder.SPAM));
+        MailThreadSummaryDto conversation = only(list(MailFolder.SENT));
+        assertThat(spam.id()).isNotEqualTo(conversation.id());
+        assertThat(service.thread(conversation.id()).spamThreadId()).isEqualTo(spam.id());
+        assertThat(service.thread(conversation.id()).messages()).hasSize(1);
+        assertThat(service.thread(spam.id()).folder()).isEqualTo(MailFolder.SPAM);
+        assertThat(service.thread(spam.id()).spamThreadId()).isNull();
+    }
+
+    @Test
+    @DisplayName("No es spam pasa el correo a Recibidos y se suma a su conversación")
+    void rescuesFromSpam() {
+        inbox.receive(MailFolder.SPAM, 1, "Re: " + SUBJECT, "graciela@frc.utn.edu.ar", "2026-09-09T14:00:00Z", false, "Acepto.");
+
+        service.apply(List.of(only(list(MailFolder.SPAM)).id()), MailThreadAction.RESTORE);
+
+        assertThat(list(MailFolder.SPAM).threads()).isEmpty();
+        assertThat(only(list(MailFolder.INBOX)).messageCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("marcar como spam mueve lo recibido; lo que envió SIGA queda en Enviados")
+    void movesToSpam() {
+        inbox.receive(1, "Re: " + SUBJECT, "graciela@frc.utn.edu.ar", "2026-09-09T14:00:00Z", true, "Gane dinero");
+
+        service.apply(List.of(only(list(MailFolder.INBOX)).id()), MailThreadAction.SPAM);
+
+        assertThat(list(MailFolder.INBOX).threads()).isEmpty();
+        assertThat(only(list(MailFolder.SPAM)).messageCount()).isEqualTo(1);
+        assertThat(only(list(MailFolder.SENT)).messageCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("desde Spam no se responde")
+    void doesNotReplyFromSpam() {
+        inbox.receive(MailFolder.SPAM, 1, "Premio", "x@example.com", "2026-09-09T14:00:00Z", false, "Clic");
+        String id = only(list(MailFolder.SPAM)).id();
+
+        assertThatThrownBy(() -> service.reply(id, "Hola", "admin@frc.utn.edu.ar")).isInstanceOf(MailInSpamException.class);
+        verify(sender, never()).send(any());
+    }
+
+    @Test
+    @DisplayName("si alguna conversación ya no está, aplica el cambio a las demás; si no queda ninguna, 404")
+    void appliesToWhatRemains() {
+        inbox.receive(1, "Consulta", "otro@frc.utn.edu.ar", "2026-09-09T14:00:00Z", false, "Hola");
+
+        service.apply(List.of("nada", only(list(MailFolder.INBOX)).id()), MailThreadAction.READ);
+
+        assertThat(only(list(MailFolder.INBOX)).unread()).isFalse();
+        assertThatThrownBy(() -> service.apply(List.of("nada"), MailThreadAction.READ))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
     private MailboxDto list(MailFolder folder) {
         return service.list(folder, null, 0, 25);
     }
@@ -220,8 +285,12 @@ class MailboxServiceImplTest {
         private int reads;
 
         void receive(long uid, String subject, String email, String at, boolean seen, String text) {
-            MailKey key = new MailKey("INBOX", uid);
-            mails.add(new StoredMail(key, "<m" + uid + "@x>", false, "Docente", email, subject, Instant.parse(at), seen));
+            receive(MailFolder.INBOX, uid, subject, email, at, seen, text);
+        }
+
+        void receive(MailFolder place, long uid, String subject, String email, String at, boolean seen, String text) {
+            MailKey key = new MailKey(place.name(), uid);
+            mails.add(new StoredMail(place, key, "<m" + uid + "@x>", false, "Docente", email, subject, Instant.parse(at), seen));
             contents.put(key, new MailContent(text, List.of()));
         }
 
@@ -231,12 +300,12 @@ class MailboxServiceImplTest {
         }
 
         @Override
-        public List<StoredMail> recent() {
+        public InboxContent recent(Set<MailFolder> wanted) {
             reads++;
             if (failing) {
                 throw new MailboxUnavailableException(null);
             }
-            return List.copyOf(mails);
+            return new InboxContent(wanted, mails.stream().filter(mail -> wanted.contains(mail.place())).toList());
         }
 
         @Override
@@ -249,7 +318,15 @@ class MailboxServiceImplTest {
         @Override
         public void markSeen(Collection<MailKey> keys, boolean seen) {
             mails.replaceAll(m -> keys.contains(m.key())
-                    ? new StoredMail(m.key(), m.messageId(), m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), seen)
+                    ? new StoredMail(m.place(), m.key(), m.messageId(), m.outgoing(), m.name(), m.email(), m.subject(), m.sentAt(), seen)
+                    : m);
+        }
+
+        @Override
+        public void move(Collection<MailKey> keys, MailFolder target) {
+            mails.replaceAll(m -> keys.contains(m.key())
+                    ? new StoredMail(target, new MailKey(target.name(), m.key().uid() + 1000), m.messageId(), m.outgoing(),
+                            m.name(), m.email(), m.subject(), m.sentAt(), m.seen())
                     : m);
         }
     }

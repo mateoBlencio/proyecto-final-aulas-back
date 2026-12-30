@@ -1,7 +1,9 @@
 package ar.edu.utn.frc.siga.mailbox.dto.response;
 
+import ar.edu.utn.frc.siga.mailbox.dto.MailFolder;
+
 import java.util.List;
 
-public record MailThreadDto(String id, String subject, Long itemId, String name, String email,
-                            List<MailMessageDto> messages) {
+public record MailThreadDto(String id, MailFolder folder, String spamThreadId, String subject, Long itemId, String name,
+                            String email, List<MailMessageDto> messages) {
 }
